@@ -461,6 +461,7 @@ out.run = (() => {
 		live, end: run.summary(), last: run.last,
 		labels: [0, 999, 1000, 6400, 6449, 999949, 999950, 1234567].map(ui.tokenLabel),
 		times: [0, 999, 59000, 404000, 3725000].map(ui.elapsedLabel),
+		stall: [ui.STALL_MS - 1, ui.STALL_MS, 1925000, 3725000].map(ui.stallNote),
 		footer: ui.assistantFooter({ theme: plain, model: "thoth", ms: 900, output: 5, run: { ms: 404000, output: 6400 } }),
 		planFooter: ui.assistantFooter({ theme: plain, model: "thoth", agent: "plan", run: { ms: 5000, output: 10 } }),
 		estimate: ui.streamedTokens({ content: [{ type: "text", text: "x".repeat(400) }, { type: "thinking", thinking: "y".repeat(200) }, { type: "toolCall", arguments: { path: "a" } }] }),

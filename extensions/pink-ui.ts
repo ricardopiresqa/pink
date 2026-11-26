@@ -104,11 +104,12 @@ export function inputBox({ theme, content, width, label, inline = false, hints =
 	// os botões do microfone (opcional) vão antes das dicas; sem lugar para os dois, as dicas saem
 	const tip = mic ? (visible(left) + 1 + visible(mic) + 3 + visible(hint) <= text ? `${mic}   ${hint}` : mic) : hint;
 	// a coluna onde os botões começam dentro da caixa (a barra e um espaço vêm antes), para o clique
-	const at = (rowIndex) => Object.assign(out, mic ? { micAt: { y: rowIndex, x: 2 + Math.max(visible(left) + 1, text - visible(tip)) } } : {});
+	const at = (rowIndex) => Object.assign(out, mic ? { micAt: { y: rowIndex, x: own ? 2 : 2 + Math.max(visible(left) + 1, text - visible(tip)) } } : {});
 	let out;
 	if (own) {
-		// rótulo e dicas não cabem juntos: o rótulo ganha a linha dele, em vez de cortar as dicas
-		out = [row(""), ...lines.map(row), row(""), row(theme.fg("muted", label)), row(footerLine({ theme, width: text, left: "", right: tip })), row("")];
+		// rótulo e dicas não cabem juntos: o rótulo ganha a linha dele, em vez de cortar as dicas; as dicas embaixo,
+		// alinhadas à esquerda com o rótulo (à direita ficavam com um recuo solto na tela dividida, owner 2026-11-26)
+		out = [row(""), ...lines.map(row), row(""), row(theme.fg("muted", label)), row(tip), row("")];
 		return at(out.length - 2);
 	}
 	// linha vazia também embaixo do rótulo, como a caixa do OpenCode (owner 2026-11-24)
@@ -891,6 +892,9 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 				if (globalThis.__pinkAgentSendNow?.(text)) return void this.setText("");
 				return void super.handleInput("\r");
 			}
+			// Esc com texto na caixa (e sem lista de sugestões aberta): limpa a caixa primeiro, como o Claude Code; o próximo
+			// Esc interrompe. Antes o Esc só interrompia, e um prompt longo na caixa não tinha como sair (owner 2026-11-26)
+			if (matchesKey?.(data, "escape") && String(this.getText?.() ?? "") !== "" && !(Number(this.renderedAutocompleteHeight) > 0)) return void this.setText("");
 			super.handleInput(data);
 		}
 
@@ -1375,6 +1379,9 @@ export function tokenLabel(n) {
 export const runLabel = ({ ms, output }) => `${elapsedLabel(ms)} · ↓ ${tokenLabel(output)} tokens`;
 // "Trabalhando… (6s · ↓ 306 tokens)", como o "Thinking… (...)" do Claude Code; o /agente usa o mesmo
 export const workingLabel = (run) => `${t("Trabalhando", "Trabajando", "Working")}… (${runLabel(run)})`;
+// 3 min sem token novo: avisa (um comando longo, como um build, também cai aqui; por isso "sem resposta", não "travou")
+export const STALL_MS = 3 * 60 * 1000;
+export const stallNote = (quietMs) => (quietMs >= STALL_MS ? ` · ${t("sem resposta há", "sin respuesta hace", "no output for")} ${elapsedLabel(quietMs).replace(/ \d+s$/, "")} · ${t("esc interrompe", "esc interrumpe", "esc stops")}` : "");
 
 // os provedores só mandam usage.output no fim de cada passo: durante o passo, estima pelo texto que já chegou (~4 caracteres/token)
 export function streamedTokens(message) {

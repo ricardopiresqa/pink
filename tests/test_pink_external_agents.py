@@ -219,6 +219,11 @@ out.acpStep = [
 	(await ext.acpStep({ exited: never() }, "opencode", "initialize", Promise.resolve({ result: "ok" }), 5000)).result,
 ];
 clearInterval(hold);
+// Esc num agente preso: no Windows, mata a árvore (o kill do cmd do npm deixava o opencode.exe vivo)
+const killed = [], liveFake = () => ({ live: { child: { pid: 4321, stdin: { end() {} }, kill() {} } } });
+ext.closeKept(liveFake(), true, (cmd, args) => (killed.push([cmd, ...args]), { on() {} }));
+ext.closeKept(liveFake(), false, (cmd, args) => (killed.push([cmd, ...args]), { on() {} }));
+out.forceKill = killed;
 const fsx = await import("node:fs");
 process.env.FAKE_LOG = path.join(root, "log.jsonl");
 r = await ext.runExternal({ ...agent("claude", "claude", ["-p"]), extras }, "x", root, undefined, fresh(), () => {}, fake(claudeJs));
@@ -429,6 +434,12 @@ def test_acp_setup_steps_time_out_and_notice_the_agent_died(ext: dict) -> None:
     assert late.startswith("o opencode não respondeu session/new em 0 s") and "MCP" in late
     assert died == "o opencode saiu (código 3) durante initialize"
     assert ok == "ok"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a árvore de processos só é morta com taskkill no Windows")
+def test_esc_kills_the_whole_agent_tree_on_windows(ext: dict) -> None:
+    # owner 2026-11-26: Esc várias vezes e o opencode (preso num subagente) não parava; fechar normal não força
+    assert ext["forceKill"] == [["taskkill", "/PID", "4321", "/T", "/F"]]
 
 
 def test_acp_agents_run_a_prompt_and_permissions_become_questions(ext: dict) -> None:

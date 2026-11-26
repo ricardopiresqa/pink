@@ -1018,6 +1018,8 @@ def test_each_request_shows_its_time_and_output_tokens_like_claude_code(ui_facts
     assert run["end"] == {"ms": 404000, "output": 6400} and run["last"] == 2
     assert run["labels"] == ["0", "999", "1k", "6.4k", "6.4k", "999.9k", "1M", "1.2M"]
     assert run["times"] == ["0s", "0s", "59s", "6m 44s", "1h 2m 5s"]
+    # owner 2026-11-26: 30 min sem token e o "Trabalhando" não dizia nada; a partir de 3 min avisa e lembra do esc
+    assert run["stall"] == ["", " · sem resposta há 3m · esc interrompe", " · sem resposta há 32m · esc interrompe", " · sem resposta há 1h 2m · esc interrompe"]
     assert run["footer"] == "Pink · thoth · 6m 44s · ↓ 6.4k tokens"
     assert run["planFooter"] == "Pink · Plano · thoth · 5s · ↓ 10 tokens"
     assert run["estimate"] == 153  # (400 + 200 + len('{"path":"a"}')) / 4: o provedor só manda usage.output no fim do passo

@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { closeKept, externalAgents, listModels, pinkExtras, runExternal, warmKept } from "../examples/extensions/subagent/external.ts";
-import { bulleted, elapsedLabel, fit, runLabel, shortModel, streamedTokens, thinkingLabel, toolSummary, userLines, workingLabel } from "./pink-ui.ts";
+import { bulleted, elapsedLabel, fit, runLabel, shortModel, stallNote, streamedTokens, thinkingLabel, toolSummary, userLines, workingLabel } from "./pink-ui.ts";
 
 // o Pink junto (card 1dfwh7kgfjx): MCPs do mcp.json, AGENTS.md e skills do Pink, mais o próprio Pink como MCP
 const readJson = (file: string) => {
@@ -358,7 +358,14 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		lastUi = ui;
 		if (!ui?.setWidget) return;
 		const started = Date.now();
-		const message = () => workingLabel({ ms: Date.now() - started, output: output() });
+		// sem token novo por muito tempo, o "Trabalhando" contava igual e não dava para saber se o agente tinha travado
+		// (owner 2026-11-26: o OpenCode ficou 30 min esperando um stream que nunca veio)
+		let seen = -1, since = started;
+		const message = () => {
+			const now = Date.now(), out = output();
+			if (out !== seen) (seen = out), (since = now);
+			return workingLabel({ ms: now - started, output: out }) + stallNote(now - since);
+		};
 		(globalThis as any).__pinkAgentBusy = true; // a caixa mostra "esc interromper · ctrl+enter envia agora" (pink-ui)
 		// a área dos widgets já deixa uma linha em branco antes: a linha vazia do topo do Loader sai
 		if (tui?.Loader) {

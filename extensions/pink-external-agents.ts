@@ -425,12 +425,15 @@ export function acpModels(session: any): ModelChoice[] {
 // /agente com ACP (opencode, cline...): o processo fica aberto entre as mensagens (keep), porque subir o agente e abrir a
 // sessão custa ~10 s e uma mensagem no processo aberto ~3 s; fecha com closeKept (off, troca, cancelar, erro, saída do Pink)
 export type Resume = { id?: string; keep?: boolean; live?: AcpConn };
-export function closeKept(resume?: Resume) {
+// `force` (Esc): um agente preso (ex.: opencode esperando um subagente que não abre) ignora o fim da entrada, e no Windows
+// o kill pega só o cmd do npm: o opencode.exe seguia vivo, segurando os pipes, e o Esc não soltava (owner 2026-11-26)
+export function closeKept(resume?: Resume, force = false, kill: typeof spawn = spawn) {
 	const conn = resume?.live;
 	if (resume) resume.live = undefined;
 	if (!conn) return;
 	try {
 		conn.child.stdin?.end?.(); // fim da entrada: o agente sai sozinho (o kill do .cmd do npm pega só o shell)
+		if (force && process.platform === "win32" && conn.child.pid) kill("taskkill", ["/PID", String(conn.child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true }).on?.("error", () => undefined);
 		conn.child.kill();
 	} catch {
 		/* já saiu */
@@ -480,14 +483,17 @@ export function warmKept(agent: ExternalAgent, cwd: string, resume: Resume, star
 async function runAcpKept(agent: ExternalAgent, task: string, cwd: string, signal: AbortSignal | undefined, result: any, emit: () => void, start: typeof spawn, ask: () => Ask | undefined, resume: Resume): Promise<any> {
 	const conn = openKept(agent, cwd, start, resume);
 	let aborted = false;
+	let release: (code: number) => void = () => undefined;
+	const released = new Promise<number>((resolve) => (release = resolve));
 	const stop = () => {
 		aborted = true;
-		closeKept(resume); // a próxima mensagem abre de novo e retoma a sessão pelo id
+		closeKept(resume, true); // a próxima mensagem abre de novo e retoma a sessão pelo id
+		release(1); // o Esc solta já, sem esperar o processo fechar os pipes
 	};
 	if (signal?.aborted) stop();
 	else signal?.addEventListener?.("abort", stop, { once: true });
 	try {
-		result.exitCode = aborted ? 1 : await runAcp(conn.child, agent.name, task, cwd, result, emit, ask, conn.exited, resume, agent.model, agent.extras, conn);
+		result.exitCode = aborted ? 1 : await Promise.race([runAcp(conn.child, agent.name, task, cwd, result, emit, ask, conn.exited, resume, agent.model, agent.extras, conn), released]);
 	} finally {
 		signal?.removeEventListener?.("abort", stop);
 	}

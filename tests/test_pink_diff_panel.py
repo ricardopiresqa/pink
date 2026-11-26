@@ -172,6 +172,14 @@ def test_a_line_of_wide_characters_fits_the_screen(cli: Path, fake_provider: int
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="o terminal de teste usa ConPTY (pywinpty)")
+def test_esc_with_text_in_the_box_clears_the_box(cli: Path, fake_provider: int, tmp_path: Path) -> None:
+    # owner 2026-11-26: um prompt longo na caixa e o Esc não tirava; Esc com texto limpa, sem fechar o Pink
+    screens = tui(cli, tmp_path, fake_provider, "read-line", [(None, 6.0), ("\r", 6.0), ("texto-para-sumir", 1.5), ("\x1b", 2.0)])
+    assert "texto-para-sumir" in text(screens[-2]), text(screens[-2])
+    assert "texto-para-sumir" not in text(screens[-1]) and "ctrl+p comandos" in text(screens[-1]), text(screens[-1])
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="o terminal de teste usa ConPTY (pywinpty)")
 def test_a_write_of_5000_lines_shows_40_and_4960_more(cli: Path, fake_provider: int, tmp_path: Path) -> None:
     screen = text(tui(cli, tmp_path, fake_provider, "write-5000", OPEN + [(None, 14.0)])[-1])
     assert "… +4960 linhas (ctrl+o)" in screen, screen

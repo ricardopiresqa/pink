@@ -3,6 +3,15 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.16] - 2026-11-26
+
+- Esc com o /agente preso (ex.: opencode esperando um subagente que nunca abre) agora encerra o agente de verdade: no
+  Windows o Pink matava só o cmd do npm e o opencode.exe seguia vivo, segurando o "Trabalhando" para sempre.
+- O "Trabalhando" avisa quando o agente fica 3 min sem mandar nada: "sem resposta há 32m · esc interrompe".
+- Esc com texto na caixa limpa a caixa primeiro (como no Claude Code); o próximo Esc interrompe.
+- Na tela dividida, quando o rótulo e as dicas não cabem juntos, as dicas ficam embaixo alinhadas à esquerda, sem o
+  recuo solto.
+
 ## [1.0.15] - 2026-11-26
 
 - /agente funciona como um modelo logado:
