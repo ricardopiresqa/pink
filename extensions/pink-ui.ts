@@ -895,6 +895,8 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 			// Esc com texto na caixa (e sem lista de sugestões aberta): limpa a caixa primeiro, como o Claude Code; o próximo
 			// Esc interrompe. Antes o Esc só interrompia, e um prompt longo na caixa não tinha como sair (owner 2026-11-26)
 			if (matchesKey?.(data, "escape") && String(this.getText?.() ?? "") !== "" && !(Number(this.renderedAutocompleteHeight) > 0)) return void this.setText("");
+			// caixa vazia e /agente trabalhando: o Esc interrompe o agente e não chega ao Pi (o duplo Esc do Pi abre a árvore)
+			if (matchesKey?.(data, "escape") && globalThis.__pinkAgentInterrupt?.()) return;
 			super.handleInput(data);
 		}
 

@@ -299,10 +299,12 @@ out.status = status.filter(Boolean).slice(0, 3);
 input("devagar");
 await new Promise((r) => setTimeout(r, 20));
 await input("fila antes");
+out.interruptBusy = globalThis.__pinkAgentInterrupt();
 out.sendNow = globalThis.__pinkAgentSendNow("agora");
 release(); // o run falso ignora o sinal; solta o "devagar" como o abort faria
 await new Promise((r) => setTimeout(r, 20));
 out.afterSendNow = runs.slice(-2).map((r) => r.text);
+out.interruptIdle = globalThis.__pinkAgentInterrupt();
 out.sendNowNoAgent = (() => { const saved = globalThis.__pinkAgentSendNow; return typeof saved; })();
 answers.push("codex", "GPT mini — gpt-mini", "high");
 await commands.agente.handler("", ctx);
@@ -702,6 +704,11 @@ def test_agente_ctrl_enter_interrupts_and_sends_the_queue_now(session: dict) -> 
     # owner 2026-11-25: ctrl+enter com o agente trabalhando interrompe e manda já, junto com o que estava na fila
     assert session["sendNow"] is True
     assert session["afterSendNow"] == ["devagar", "fila antes\n\nagora"]
+
+
+def test_agente_esc_interrupts_the_agent_only_while_it_works(session: dict) -> None:
+    # owner 2026-11-26: o Esc não parava o /agente e o duplo Esc do Pi voltava a sessão para antes do pedido
+    assert session["interruptBusy"] is True and session["interruptIdle"] is False
 
 
 def test_agente_resumes_the_agents_conversation_when_the_pink_session_is_reopened(session: dict) -> None:

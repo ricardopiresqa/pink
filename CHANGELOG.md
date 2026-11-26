@@ -3,6 +3,12 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.17] - 2026-11-26
+
+- Esc com o /agente trabalhando interrompe o agente. Antes o Esc ia para o Pi, que não sabe do /agente: dois Esc abriam a
+  árvore da conversa, voltavam a sessão para antes do pedido (a resposta ficava num galho sem ele e o /resume parecia
+  vazio) e punham o prompt inteiro de volta na caixa.
+
 ## [1.0.16] - 2026-11-26
 
 - Esc com o /agente preso (ex.: opencode esperando um subagente que nunca abre) agora encerra o agente de verdade: no

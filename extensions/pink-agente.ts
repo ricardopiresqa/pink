@@ -431,6 +431,13 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		active.controller.abort();
 		return true;
 	};
+	// Esc com o agente trabalhando: interrompe ele. Antes o Esc ia para o Pi, que não sabe do /agente: dois Esc abriam a árvore
+	// da conversa, voltavam a sessão para antes do pedido e punham o prompt de volta na caixa (owner 2026-11-26)
+	(globalThis as any).__pinkAgentInterrupt = () => {
+		if (!active?.controller) return false;
+		active.controller.abort();
+		return true;
+	};
 	const stop = (ctx?: any) => {
 		(ctx?.ui ?? lastUi)?.setWidget?.(QUEUE, undefined); // fila de versões antigas do widget (a de agora some junto com o agente)
 		if (active) active.queue = []; // a fila é descartada junto
