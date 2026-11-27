@@ -170,10 +170,28 @@ function codexCollab(item: any, result: any): boolean {
 	return changed;
 }
 
+// pedaço do que está chegando (texto ou pensamento), para a tela ao vivo; some quando o bloco inteiro chega
+const partial = (result: any, kind: "text" | "thinking", delta: unknown) => {
+	if (typeof delta !== "string" || !delta) return;
+	const before = result.partial?.kind === kind ? result.partial.text : "";
+	result.partial = { kind, text: `${before}${delta}`.slice(-2000) };
+};
+
 // ---------- Claude Code: stream-json ----------
 export function applyClaudeEvent(event: any, result: any, emit: () => void): void {
 	if (event?.type === "system" && event.subtype === "init") {
 		if (typeof event.model === "string") result.model = event.model;
+		return;
+	}
+	// --include-partial-messages: o texto e o pensamento enquanto chegam (os dos subagentes ficam de fora)
+	if (event?.type === "stream_event") {
+		if (event.parent_tool_use_id) return;
+		const inner = event.event ?? {};
+		if (inner.type === "content_block_start") result.partial = undefined;
+		else if (inner.type === "content_block_delta") {
+			if (inner.delta?.type === "text_delta") partial(result, "text", inner.delta.text);
+			else if (inner.delta?.type === "thinking_delta") partial(result, "thinking", inner.delta.thinking);
+		}
 		return;
 	}
 	// subagente em segundo plano do Claude Code: o fim chega neste aviso, não no resultado da ferramenta
@@ -182,9 +200,12 @@ export function applyClaudeEvent(event: any, result: any, emit: () => void): voi
 		return;
 	}
 	if (event?.type === "assistant" && Array.isArray(event.message?.content)) {
+		result.partial = undefined;
 		const content = event.message.content
 			.map((part: any) =>
-				part?.type === "text" && typeof part.text === "string"
+				part?.type === "thinking" && typeof part.thinking === "string" && part.thinking.trim()
+					? { type: "thinking", thinking: part.thinking, ms: 0 }
+					: part?.type === "text" && typeof part.text === "string"
 					? { type: "text", text: part.text }
 					: part?.type === "tool_use"
 						? tool(String(part.name ?? "tool"), part.input && typeof part.input === "object" ? part.input : {}, String(part.id ?? ""))
@@ -229,7 +250,11 @@ export function applyClaudeEvent(event: any, result: any, emit: () => void): voi
 // ---------- Codex: itens do app-server ----------
 export function applyCodexItem(item: any, result: any, emit: () => void): void {
 	if (!item || typeof item !== "object") return;
-	if (item.type === "agentMessage" && typeof item.text === "string" && item.text) push(result, [{ type: "text", text: item.text }]);
+	// o comando aparece ao começar (item/started): ao terminar, não entra de novo
+	if (item.id && result.messages.some((message: any) => message.content?.some((part: any) => part.type === "toolCall" && part.id === item.id))) return;
+	const thought = item.type === "reasoning" ? [...(item.summary ?? []), ...(item.content ?? [])].join("\n").trim() : "";
+	if (thought) push(result, [{ type: "thinking", thinking: thought, ms: 0 }]);
+	else if (item.type === "agentMessage" && typeof item.text === "string" && item.text) push(result, [{ type: "text", text: item.text }]);
 	else if (item.type === "commandExecution") push(result, [tool("bash", { command: String(item.command ?? "") }, item.id)]);
 	else if (item.type === "fileChange") push(result, (item.changes ?? []).map((change: any) => tool(change?.kind?.type === "add" || change?.kind === "add" ? "write" : "edit", { path: String(change?.path ?? "") }, item.id)));
 	else if (item.type === "mcpToolCall") push(result, [tool(`mcp__${item.server}__${item.tool}`, item.arguments && typeof item.arguments === "object" ? item.arguments : {}, item.id)]);
@@ -282,17 +307,20 @@ const flushThinking = (result: any, state: any) => {
 	if (state.thinking) push(result, [{ type: "thinking", thinking: state.thinking, ms: Date.now() - state.thoughtAt }]);
 	state.thinking = "";
 	state.thoughtAt = undefined;
+	result.partial = undefined;
 };
 export function applyAcpUpdate(update: any, result: any, state: { text: string; thinking?: string; thoughtAt?: number }, emit: () => void): void {
 	if (!update || typeof update !== "object") return;
 	if (update.sessionUpdate === "agent_thought_chunk" && update.content?.type === "text") {
 		state.thoughtAt ??= Date.now();
 		state.thinking = (state.thinking ?? "") + String(update.content.text ?? "");
+		result.partial = { kind: "thinking", text: state.thinking.slice(-2000) };
 		return;
 	}
 	if (update.sessionUpdate === "agent_message_chunk" && update.content?.type === "text") {
 		flushThinking(result, state);
 		state.text += String(update.content.text ?? "");
+		result.partial = { kind: "text", text: state.text.slice(-2000) };
 		return;
 	}
 	if (update.sessionUpdate === "tool_call") {
@@ -537,7 +565,7 @@ export async function runExternal(agent: ExternalAgent, task: string, cwd: strin
 		if (agent.extras.mcp.pink) extra.push("--allowedTools", "mcp__pink__pink_tarefa,mcp__pink__pink_tela"); // a tela confirma cada ação no Pink
 		extra.push("--append-system-prompt-file", rulesFile);
 	}
-	const args = agent.external === "claude" ? [...agent.args, ...(agent.model ? ["--model", agent.model] : []), ...(agent.effort ? ["--effort", agent.effort] : []), ...extra, ...(resume?.id ? ["--resume", resume.id] : [])] : agent.args;
+	const args = agent.external === "claude" ? [...agent.args, "--include-partial-messages", ...(agent.model ? ["--model", agent.model] : []), ...(agent.effort ? ["--effort", agent.effort] : []), ...extra, ...(resume?.id ? ["--resume", resume.id] : [])] : agent.args;
 	const child = spawnAgent(agent, args, cwd, start);
 	if (scratch) {
 		const dir = scratch;
@@ -612,8 +640,13 @@ async function runCodex(child: any, task: string, cwd: string, result: any, emit
 		child,
 		"codex",
 		(method, params) => {
-			if (method === "item/completed") applyCodexItem(params?.item, result, emit);
-			else if (method === "item/started" && params?.item?.type === "collabAgentToolCall") applyCodexItem(params.item, result, emit); // o subagente aparece ao nascer
+			const mine = !main || !params?.threadId || params.threadId === main; // o que chega dos subagentes não vira "ao vivo"
+			if (method === "item/completed") {
+				if (mine) result.partial = undefined;
+				applyCodexItem(params?.item, result, emit);
+			} else if (method === "item/started" && ["collabAgentToolCall", "commandExecution", "mcpToolCall", "webSearch"].includes(params?.item?.type)) applyCodexItem(params.item, result, emit); // o subagente e o comando aparecem ao começar
+			else if (method === "item/agentMessage/delta") mine && partial(result, "text", params?.delta);
+			else if (method === "item/reasoning/summaryTextDelta" || method === "item/reasoning/textDelta") mine && partial(result, "thinking", params?.delta);
 			else if (method === "thread/tokenUsage/updated") codexUsage(params?.tokenUsage, result);
 			else if (method === "error" && params?.error?.message) result.errorMessage = String(params.error.message);
 			else if (method === "turn/completed") {

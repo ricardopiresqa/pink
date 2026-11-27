@@ -128,6 +128,17 @@ class Handler(BaseHTTPRequestHandler):
             last["usage"] = {"prompt_tokens": 7, "completion_tokens": 3, "total_tokens": 10}
             event(last)
             return event("[DONE]")
+        if model == "live-native":  # pensa, escreve e roda um comando demorado: o que a tela mostra no meio
+            delta = lambda body, reason=None: event({"id": "chatcmpl-f51", "object": "chat.completion.chunk", "model": model, "choices": [{"index": 0, "delta": body, "finish_reason": reason}]})  # noqa: E731
+            if messages[-1].get("role") != "tool":
+                delta({"reasoning_content": "preciso olhar o repositorio"})
+                time.sleep(6)
+                delta({"content": "Vou conferir o repositorio agora."})
+                delta({"tool_calls": [{"index": 0, "id": "call_live", "type": "function", "function": {"name": "bash", "arguments": json.dumps({"command": "echo ao-vivo && sleep 12"})}}]})
+                delta({}, "tool_calls")
+                return event("[DONE]")
+            delta({"content": "terminei"}, "stop")
+            return event("[DONE]")
         if model == "ask" and messages[-1].get("role") != "tool":
             # card 1dfwh7kfmqn: pede a pergunta com opções; depois do resultado da ferramenta, devolve o que a pessoa escolheu
             question = {"questions": [{"id": "deploy", "prompt": "Publicar agora?", "options": [{"value": "sim", "label": "Sim, publicar"}, {"value": "nao", "label": "Não, depois"}]}]}

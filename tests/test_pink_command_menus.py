@@ -172,3 +172,34 @@ def test_resume_with_extra_text_warns_in_the_real_editor(cli: Path, fake_provide
     steps = [(None, 8.0)] + [(ch, 0.2) for ch in "/resume zzz"] + [("\r", 3.0)]
     screen = "\n".join(run_tui(cli, tmp_path, steps, extra_env={"PINK_LANG": "pt"}, columns=140, rows=40)[-1])
     assert "nada foi enviado ao modelo" in screen, screen
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="o terminal de teste usa ConPTY (pywinpty)")
+def test_agente_shows_what_it_is_doing_while_it_works(cli: Path, fake_provider: int, tmp_path: Path) -> None:
+    """Owner 2026-11-27: só o tempo e os tokens apareciam. Aqui o OpenCode é de mentira e demora 12 s."""
+    from f50_tui_probe import run_tui
+    from test_pink_questionnaire_tui import write_models
+
+    node = shutil.which("node")
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    (stubs / "opencode.cmd").write_text(f'@"{node}" "{Path(__file__).with_name("pink_fake_acp.mjs")}"\n', encoding="utf-8")
+    write_models(tmp_path, fake_provider, "ask-long")
+    path = os.pathsep.join([str(stubs), str(Path(node).parent), os.environ["SYSTEMROOT"] + "\\System32"])
+    steps = [(None, 8.0)] + [(ch, 0.15) for ch in "/agente opencode fake/modelo"] + [("\r", 3.0)] + [(ch, 0.15) for ch in "oi"] + [("\r", 6.0)]
+    screen = "\n".join(run_tui(cli, tmp_path, steps, extra_env={"PATH": path, "PINK_LANG": "pt"}, columns=90, rows=40)[-1])
+    assert "git status --short" in screen and "muito muito" in screen and "Trabalhando" in screen, screen
+
+
+def test_a_provider_model_shows_what_it_is_doing_while_it_works(cli, fake_provider, tmp_path):
+    from f50_tui_probe import run_tui
+    target = tmp_path / ".pink" / "agent"
+    target.mkdir(parents=True)
+    (target / "models.json").write_text(json.dumps({"providers": {"fake": {"baseUrl": f"http://127.0.0.1:{fake_provider}/v1", "api": "openai-completions", "apiKey": "fake-key-0123456789", "models": [{"id": "live-native", "reasoning": True}]}}}), encoding="utf-8")
+    steps = [(None, 8.0)] + [(char, 0.15) for char in "como esta o projeto?"] + [("\r", 3.0), ("", 6.0)]
+    screens = run_tui(cli, tmp_path, steps, columns=100, rows=36, extra_env={"PINK_LANG": "pt"}, args=["--provider", "fake", "--model", "live-native"])
+    thinking, running = "\n".join(screens[-2]), "\n".join(screens[-1])
+    print(thinking)
+    assert "Trabalhando" in thinking and "Pensando" in thinking and "preciso olhar o repositorio" in thinking
+    assert "Pensando" not in running
+    assert "echo ao-vivo" in running and "Vou conferir" in running and "Trabalhando" in running

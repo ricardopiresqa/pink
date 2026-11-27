@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { closeKept, externalAgents, listModels, pinkExtras, runExternal, subagentEnd, warmKept } from "../examples/extensions/subagent/external.ts";
-import { bulleted, elapsedLabel, fit, runLabel, shortModel, stallNote, streamedTokens, thinkingLabel, stripThothRules, thothConfigured, toolSummary, userLines, workingLabel } from "./pink-ui.ts";
+import { bulleted, elapsedLabel, fit, runLabel, shortModel, stallNote, streamedTokens, thinkingLabel, cleanLine as clean, tailLine, thinkingNow, stripThothRules, thothConfigured, toolSummary, userLines, workingLabel } from "./pink-ui.ts";
 
 // o Pink junto (card 1dfwh7kgfjx): MCPs do mcp.json, AGENTS.md e skills do Pink, mais o próprio Pink como MCP
 const readJson = (file: string) => {
@@ -285,6 +285,23 @@ export function render(result: any, cwd = ""): string {
 	return body || t("(sem resposta)", "(sin respuesta)", "(no answer)");
 }
 
+// o que o agente está fazendo, ao vivo, acima do "Trabalhando" (owner 2026-11-27, como o OpenCode): os últimos passos
+// (pensou, ferramentas, textos) e o que ainda está chegando. O texto vem de fora: sem caracteres de controle
+const LIVE_STEPS = 6;
+export function liveLines(result: any, width: number, cwd = ""): string[] {
+	const room = Math.max(10, width - 4);
+	const head = (text: unknown) => { const line = clean(text); return line.length > room ? `${line.slice(0, room - 1)}…` : line; };
+	const tail = (text: unknown) => tailLine(text, room);
+	const done = compact(steps(result, cwd)).map((step: any) => (step.kind === "tool" ? `→ ${head(step.line)}` : step.kind === "thinking" ? thinkingLabel(step.ms) : `● ${head(step.text)}`));
+	const part = result.partial;
+	const now = !part?.text ? [] : part.kind === "thinking"
+		? thinkingNow(part.text, room)
+		: String(part.text).split("\n").filter((line) => clean(line)).slice(-3).map((line, index) => `${index ? " " : "●"} ${tail(line)}`);
+	const hidden = done.length - LIVE_STEPS;
+	const earlier = hidden > 0 ? [t(`  … ${hidden} passos antes`, `  … ${hidden} pasos antes`, `  … ${hidden} earlier steps`)] : [];
+	return [...earlier, ...done.slice(-LIVE_STEPS), ...now].map((line) => ` ${line}`);
+}
+
 const outputOf = (result: any) => result.usage?.output || result.messages.reduce((sum: number, message: any) => sum + streamedTokens(message), 0);
 
 const label = (agent: any) => [agent.name, agent.model, agent.effort].filter(Boolean).join(" · ");
@@ -354,7 +371,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 	};
 	// a fila em cinza fica em cima do "Trabalhando" e uma linha vazia o separa da caixa (owner 2026-11-25, como o Claude Code)
 	const around = (lines: string[], width: number, theme: any) => [...queueLines(active?.queue ?? [], width).map((line) => theme.fg("dim", line)), ...lines, ""];
-	const busy = (ui: any, output: () => number) => {
+	const busy = (ui: any, output: () => number, doing: (width: number) => string[] = () => []) => {
 		idle();
 		lastUi = ui;
 		if (!ui?.setWidget) return;
@@ -375,12 +392,12 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 				loader?.stop?.(); // a fábrica pode ser chamada de novo: o Loader anterior para de girar
 				loader = new tui.Loader(screen, (s: string) => theme.fg("accent", s), (s: string) => theme.fg("muted", s), message());
 				const own = loader;
-				return { render: (width: number) => around(own.render(width).slice(1), width, theme), invalidate: () => own.invalidate?.() };
+				return { render: (width: number) => around([...doing(width).map((line) => theme.fg("muted", tui.truncateToWidth?.(line, width) ?? line)), ...own.render(width).slice(1)], width, theme), invalidate: () => own.invalidate?.() };
 			}, { placement: "aboveEditor" });
 			ticker = setInterval(() => loader?.setMessage?.(message()), 1000);
 		} else {
 			let frame = 0;
-			const draw = () => ui.setWidget(WIDGET, (screen: any, theme: any) => ((screenRef = screen), { render: (width: number) => around([` ${FRAMES[frame % FRAMES.length]} ${message()}`], width, theme), invalidate() {} }), { placement: "aboveEditor" });
+			const draw = () => ui.setWidget(WIDGET, (screen: any, theme: any) => ((screenRef = screen), { render: (width: number) => around([...doing(width).map((line) => tui?.truncateToWidth?.(line, width) ?? line), ` ${FRAMES[frame % FRAMES.length]} ${message()}`], width, theme), invalidate() {} }), { placement: "aboveEditor" });
 			draw();
 			ticker = setInterval(() => (frame++, draw()), 120);
 		}
@@ -554,7 +571,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 			ctx.ui?.setStatus?.(STATUS, `${name} ${t("trabalhando", "trabajando", "working")}${last ? `: ${last}` : "…"}`);
 		};
 		status();
-		if (ctx.hasUI) busy(ctx.ui, () => outputOf(result));
+		if (ctx.hasUI) busy(ctx.ui, () => outputOf(result), (width) => liveLines(result, width, ctx.cwd));
 		if (ctx.hasUI) watchChildren(ctx.ui);
 		(globalThis as any).__pinkExternalAsk = ctx.hasUI ? (title: string, body: string) => ctx.ui.confirm(title, body) : undefined;
 		try {

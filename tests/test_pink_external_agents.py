@@ -378,6 +378,11 @@ await commands.agente.handler("claude", { ...ctx, hasUI: false, sessionManager: 
 await input("do zero", { ...ctx, hasUI: false });
 out.fresh = runs.at(-1).resumeId;
 out.lastSession = [mod.lastAgentSession(branch, "codex"), mod.lastAgentSession(branch, "opencode") ?? null, mod.lastAgentSession(undefined, "claude") ?? null];
+// ao vivo (card 1dfwh7kgz1a): passos já feitos e o que ainda chega, uma linha cada, sem códigos de controle
+const doing = { messages: [{ content: [{ type: "thinking", thinking: "x", ms: 1500 }, { type: "toolCall", id: "c1", name: "bash", arguments: { command: "git status" } }] }], partial: { kind: "thinking", text: "olhando o\x1b[2J repo" } };
+out.liveNow = mod.liveLines(doing, 80);
+out.liveText = mod.liveLines({ messages: [], partial: { kind: "text", text: "um\ndois\ntres\nquatro " + "z".repeat(200) } }, 40);
+out.liveMany = mod.liveLines({ messages: [{ content: Array.from({ length: 9 }, (_, i) => ({ type: "toolCall", id: `m${i}`, name: "bash", arguments: { command: `passo ${i}` } })) }] }, 80);
 // /esforco atua sobre o agente atual, sem reabrir ou trocar a sessão.
 await commands.agente.handler("codex gpt-mini low", reopened);
 await input("antes do esforço", reopened);
@@ -436,7 +441,7 @@ def test_claude_stream_json_becomes_subagent_messages(ext: dict) -> None:
     c = ext["claude"]
     assert c["stop"] == "stop" and c["model"] == "claude-fake" and c["exit"] == 0 and c["error"] is None
     assert c["parts"][0] == ["text:Vou ler.", "Read:a.ts"]
-    assert c["parts"][1] == ["text:eco: -faça algo args=-p --output-format stream-json --verbose"]  # a tarefa entrou pela entrada padrão
+    assert c["parts"][1] == ["text:eco: -faça algo args=-p --output-format stream-json --verbose --include-partial-messages"]  # a tarefa entrou pela entrada padrão
     assert c["usage"] == {"input": 12, "output": 4, "cacheRead": 100, "cacheWrite": 0, "cost": 0, "contextTokens": 0, "turns": 2}
     assert c["emits"] == 2
     assert ext["claudeLogin"]["stop"] == "error" and "faça login" in ext["claudeLogin"]["error"]
@@ -653,6 +658,30 @@ const v = fresh();
 x.applyCodexItem({ type: "subAgentActivity", id: "i0", kind: "started", agentThreadId: "th9", agentPath: "/root/revisor" }, v, emit);
 x.applyCodexItem({ type: "subAgentActivity", id: "i0b", kind: "interrupted", agentThreadId: "th9", agentPath: "/root/revisor" }, v, emit);
 out.activity = states(v);
+// ao vivo: o pensamento e o texto que ainda chegam aparecem, e a ferramenta toma o lugar deles
+const liveR = fresh(), liveSt = { text: "" };
+const upd = (u) => x.applyAcpUpdate(u, liveR, liveSt, emit);
+upd({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "olhando o\x1b[2J repo" } });
+out.partialThinking = liveR.partial?.kind;
+upd({ sessionUpdate: "tool_call", toolCallId: "c1", kind: "execute", title: "shell", rawInput: { command: "git status" } });
+out.partialTool = liveR.partial ?? null;
+upd({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "um\ndois\ntres\nquatro " + "z".repeat(200) } });
+out.partialText = liveR.partial?.kind;
+// ao vivo nos três: o Claude manda pedaços (stream_event) e o Codex mostra o comando ao começar, sem repetir no fim
+const cl = fresh();
+const delta = (type, value) => x.applyClaudeEvent({ type: "stream_event", event: { type: "content_block_delta", delta: { type, [type.split("_")[0]]: value } } }, cl, emit);
+delta("thinking_delta", "pen"); delta("thinking_delta", "sando");
+out.claudePartial = [cl.partial.kind, cl.partial.text];
+x.applyClaudeEvent({ type: "stream_event", parent_tool_use_id: "sub", event: { type: "content_block_delta", delta: { type: "text_delta", text: "do subagente" } } }, cl, emit);
+delta("text_delta", "resposta");
+out.claudeText = [cl.partial.kind, cl.partial.text];
+x.applyClaudeEvent({ type: "assistant", message: { content: [{ type: "thinking", thinking: "pensei" }, { type: "text", text: "resposta" }] } }, cl, emit);
+out.claudeAfter = [cl.partial ?? null, cl.messages.at(-1).content.map((part) => part.type)];
+const cx = fresh();
+x.applyCodexItem({ type: "commandExecution", id: "cmd1", command: "git status" }, cx, emit);
+x.applyCodexItem({ type: "commandExecution", id: "cmd1", command: "git status" }, cx, emit);
+x.applyCodexItem({ type: "reasoning", id: "r1", summary: ["olhei o repo"], content: [] }, cx, emit);
+out.codexLive = cx.messages.flatMap((message) => message.content.map((part) => part.type));
 // Codex: spawnAgent ao nascer; agentsStates diz quem terminou
 const k = fresh();
 x.applyCodexItem({ type: "collabAgentToolCall", id: "i1", tool: "spawnAgent", receiverThreadIds: ["th1", "th2"], prompt: "Escrever os testes", status: "inProgress" }, k, emit);
@@ -679,6 +708,10 @@ console.log(JSON.stringify(out));
     assert out["claudeDone"] == [["code-reviewer", "Revisar o login", "done"], ["general-purpose", "Auditar", "failed"]]
     assert out["bgOpen"] == [["general-purpose", "Varrer", "running"]] and out["bgDone"] == [["general-purpose", "Varrer", "done"]]
     assert out["activity"] == [["revisor", "", "failed"]]
+    assert [out["partialThinking"], out["partialTool"], out["partialText"]] == ["thinking", None, "text"]
+    assert out["claudePartial"] == ["thinking", "pensando"] and out["claudeText"] == ["text", "resposta"]
+    assert out["claudeAfter"] == [None, ["thinking", "text"]]
+    assert out["codexLive"] == ["toolCall", "thinking"]
     assert out["codexOpen"] == [["codex", "Escrever os testes", "running"], ["codex", "Escrever os testes", "running"]]
     assert out["codexDone"] == [["codex", "Escrever os testes", "done"], ["codex", "Escrever os testes", "failed"]]
     assert out["acpOpen"] == [["tifa", "Rodar o Gherkin", "running"]] and out["acpDone"] == [["tifa", "Rodar o Gherkin", "done"]]
@@ -691,7 +724,7 @@ def test_a_dying_agent_gives_a_clear_error_and_cancel_kills_it(ext: dict) -> Non
 
 
 def test_the_conversation_continues_between_calls(ext: dict) -> None:
-    assert ext["claudeResume"]["id"] == "claude-sess" and ext["claudeResume"]["last"].endswith("args=-p --resume claude-sess")
+    assert ext["claudeResume"]["id"] == "claude-sess" and ext["claudeResume"]["last"].endswith("args=-p --include-partial-messages --resume claude-sess")
     assert ext["codexResume"] == {"id": "th1", "model": "gpt-retomado"}
     assert ext["acpResume"]["id"] == "s-antiga" and all("HISTORICO" not in str(p) for p in ext["acpResume"]["parts"])  # o histórico repetido não aparece
 
@@ -789,6 +822,16 @@ def test_agente_effort_menu_direct_choice_and_completions(session: dict) -> None
     assert session["badEffort"] == "warning"
 
 
+def test_the_steps_show_live_while_the_agent_works(session: dict) -> None:
+    now = session["liveNow"]
+    assert now[0].strip().startswith("+ ") and "git status" in now[1] and now[-2].strip().startswith("∴") and "olhando o repo" in now[-1]
+    assert "\x1b" not in "".join(now)
+    text = session["liveText"]
+    assert len(text) == 3 and text[0].strip().startswith("●") and all(len(line) <= 40 for line in text)
+    many = session["liveMany"]
+    assert len(many) == 7 and "3" in many[0] and "passo 8" in many[-1] and "passo 2" not in "".join(many)
+
+
 def test_esforco_changes_the_active_agents_explicit_model_without_resetting_its_session(session: dict) -> None:
     effort = session["activeEffort"]
     assert effort["available"], "/esforco não está conectado ao agente ativo"
@@ -823,8 +866,8 @@ def test_agente_model_menu_direct_choice_and_validation(session: dict) -> None:
 
 
 def test_the_chosen_model_reaches_each_agent(ext: dict) -> None:
-    assert ext["claudeModel"].endswith("args=-p --model opus")
-    assert ext["claudeEffort"].endswith("args=-p --model opus --effort high")
+    assert ext["claudeModel"].endswith("args=-p --include-partial-messages --model opus")
+    assert ext["claudeEffort"].endswith("args=-p --include-partial-messages --model opus --effort high")
     assert ext["codexEffort"] == "high"  # turn/start.effort: vale para este turno e os seguintes
     assert ext["codexModel"] == "gpt-mini"
     assert ext["acpModel"] == ["stop", "b/2"]
@@ -853,7 +896,7 @@ def test_pink_extras_skip_thoth_servers_and_carry_rules_skills_and_the_pink_serv
 
 
 def test_each_agent_receives_the_pink_side(ext: dict, session: dict) -> None:
-    assert ext["claudeExtras"] == {"flags": ["--mcp-config", "--allowedTools", "--append-system-prompt-file"], "mcpGone": True}  # arquivo com cabeçalhos apagado no fim
+    assert ext["claudeExtras"] == {"flags": ["--include-partial-messages", "--mcp-config", "--allowedTools", "--append-system-prompt-file"], "mcpGone": True}  # arquivo com cabeçalhos apagado no fim
     assert ext["codexExtras"] == {"dev": True, "config": ["mcp_servers.playwright", "mcp_servers.web", "mcp_servers.pink"]}
     assert ext["acpExtras"] == {"servers": ["playwright", "pink"], "first": ["# Pink", "primei"]}  # sem http no agente; regras antes da 1ª mensagem
     assert session["extrasSeen"] == "regras do pink"  # o /agente liga o agente com o Pink junto

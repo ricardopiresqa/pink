@@ -3,6 +3,11 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.21] - 2026-11-27
+
+- Enquanto trabalha, a tela mostra o que está acontecendo (pensamento, comandos e ferramentas, texto que vai chegando), do mesmo jeito para o `/agente` (Claude Code, Codex, OpenCode), modelo de provedor logado e modelo local.
+- `/agente`: o texto e o pensamento do Claude Code aparecem enquanto chegam, e o comando do Codex aparece quando começa, não só quando termina.
+
 ## [1.0.20] - 2026-11-27
 
 - Novo `/esforco`: troca o esforço do agente ligado pelo `/agente` sem abrir outra conversa; mostra os níveis do modelo e avisa quando o agente não informa nenhum.

@@ -1027,7 +1027,12 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 	// o título do bloco aberto vem do patch thinking-header-when-shown
 	ctx.ui.setHiddenThinkingLabel?.(t("+ Pensou", "+ Pensó", "+ Thought"));
 	globalThis.__pinkThinkingHeader = t("− Pensou · clique ou ctrl+t recolhe", "− Pensó · haz clic o ctrl+t contrae", "− Thought · click or ctrl+t collapses");
-	globalThis.__pinkThinkingLabel = (message, runIndex) => thinkingLabel(PINK.thinking.get(message?.timestamp)?.[runIndex]?.ms);
+	globalThis.__pinkThinkingLabel = (message, runIndex) => {
+	const run = PINK.thinking.get(message?.timestamp)?.[runIndex];
+	// ainda pensando: o mesmo "∴ Pensando…" com o fim do raciocínio que o /agente mostra (provedor logado e modelo local)
+	if (run && run.ms === undefined) return thinkingNow(message.content?.findLast?.((part) => part?.type === "thinking")?.thinking, (process.stdout.columns || 80) - 6).join("\n");
+	return thinkingLabel(run?.ms);
+};
 	// "Pink · Build" sobre cada resposta (patch assistant-label); o agente é o da hora da resposta, desconhecido em sessão reaberta
 	// rodapé de cada resposta final (patch assistant-footer), lido a cada quadro: o tempo chega no message_end
 	globalThis.__pinkAssistantFooter = live((message, streaming, width, outputPad = 1) => {
@@ -1410,6 +1415,14 @@ export function compactToolRenderer(toolName, next) {
 	};
 }
 
+// texto de fora na tela: uma linha só, sem sequências de terminal nem caracteres de controle
+export const cleanLine = (text) => String(text ?? "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/[\u0000-\u001f\u007f-\u009f]|\p{Cf}/gu, " ").replace(/\s+/g, " ").trim();
+export const tailLine = (text, room) => { const line = cleanLine(text); return line.length > room ? `…${line.slice(1 - room)}` : line; };
+export function thinkingNow(text, room) {
+	const line = tailLine(text, Math.max(10, room));
+	return [t("∴ Pensando…", "∴ Pensando…", "∴ Thinking…"), ...(line ? [`  ${line}`] : [])];
+}
+
 export function thinkingLabel(ms) {
 	return `+ ${t("Pensou", "Pensó", "Thought")}${ms > 0 ? ` · ${(ms / 1000).toFixed(1)}s` : ""}`;
 }
@@ -1712,6 +1725,7 @@ function registerOpenCodeFunctions(pink) {
 	});
 	pink.on("message_end", async (event, ctx) => {
 		PINK.run?.add(event?.message);
+		for (const run of PINK.thinking.get(event?.message?.timestamp) ?? []) run.ms ??= Date.now() - run.start;  // interrompido no meio: não fica "Pensando" para sempre
 		const hint = chatgptLimitHint(event?.message?.errorMessage);
 		if (hint) ctx?.ui?.notify?.(hint, "warning");
 		const timing = event?.message?.role === "assistant" ? PINK.timing.get(event.message.timestamp) : undefined;
