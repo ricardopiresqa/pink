@@ -267,7 +267,8 @@ const answers = [];
 const plain = { fg: (c, s) => s, bold: (s) => s, bg: (c, s) => s };
 const shown = (v) => (typeof v === "function" ? v({ requestRender() {} }, plain).render(80) : v).join("|").trim();
 const factories = {};
-const ui = { notify: (text, level) => notes.push(level), setStatus: (k, v) => status.push(v ?? null), setWidget: (k, v, o) => (factories[k] = v, widgets.push([k, v ? shown(v) : null, o?.placement ?? null])), select: async (title, options) => (menus.push([title, options]), answers.shift()), confirm: async () => true };
+const notifications = [];
+const ui = { notify: (text, level) => (notifications.push({ text, level }), notes.push(level)), setStatus: (k, v) => status.push(v ?? null), setWidget: (k, v, o) => (factories[k] = v, widgets.push([k, v ? shown(v) : null, o?.placement ?? null])), select: async (title, options) => (menus.push([title, options]), answers.shift()), confirm: async () => true };
 answers.push("Padrão do claude");
 const ctx = { hasUI: true, cwd: "C:\\proj", ui };
 const input = (text, c = ctx) => handlers.input({ text, source: "interactive" }, c);
@@ -377,6 +378,27 @@ await commands.agente.handler("claude", { ...ctx, hasUI: false, sessionManager: 
 await input("do zero", { ...ctx, hasUI: false });
 out.fresh = runs.at(-1).resumeId;
 out.lastSession = [mod.lastAgentSession(branch, "codex"), mod.lastAgentSession(branch, "opencode") ?? null, mod.lastAgentSession(undefined, "claude") ?? null];
+// /esforco atua sobre o agente atual, sem reabrir ou trocar a sessão.
+await commands.agente.handler("codex gpt-mini low", reopened);
+await input("antes do esforço", reopened);
+const beforeEffort = runs.at(-1);
+const nativeEffort = { model: "pink-native", thinkingLevel: "minimal" };
+Object.assign(reopened, { model: nativeEffort.model, getThinkingLevel: () => nativeEffort.thinkingLevel, setThinkingLevel: (level) => (nativeEffort.thinkingLevel = level) });
+answers.push("high");
+if (commands.esforco) await commands.esforco.handler("", reopened);
+else if (typeof globalThis.__pinkExternalEffort === "function") await globalThis.__pinkExternalEffort("", reopened);
+await input("depois do esforço", reopened);
+const afterEffort = runs.at(-1);
+out.activeEffort = { available: Boolean(commands.esforco || globalThis.__pinkExternalEffort), before: [beforeEffort.agent, beforeEffort.model, beforeEffort.effort, beforeEffort.resumeId], after: [afterEffort.agent, afterEffort.model, afterEffort.effort, afterEffort.resumeId], sameSession: beforeEffort.resume === afterEffort.resume, native: nativeEffort };
+await commands.agente.handler("claude opus", reopened);
+await input("antes indisponivel", reopened);
+const beforeUnavailable = runs.at(-1);
+const noticeStart = notifications.length;
+if (commands.esforco) await commands.esforco.handler("", reopened);
+else if (typeof globalThis.__pinkExternalEffort === "function") await globalThis.__pinkExternalEffort("", reopened);
+await input("depois indisponivel", reopened);
+const afterUnavailable = runs.at(-1);
+out.unavailableEffort = { notices: notifications.slice(noticeStart), before: [beforeUnavailable.agent, beforeUnavailable.model, beforeUnavailable.effort, beforeUnavailable.resumeId], after: [afterUnavailable.agent, afterUnavailable.model, afterUnavailable.effort, afterUnavailable.resumeId], sameSession: beforeUnavailable.resume === afterUnavailable.resume };
 console.log(JSON.stringify(out));
 """
 
@@ -765,6 +787,22 @@ def test_agente_effort_menu_direct_choice_and_completions(session: dict) -> None
     assert session["completeEffort"] == [[["codex gpt-mini low", "padrão"], ["codex gpt-mini high", None]], None]  # gpt-5 não informa níveis
     assert session["directEffort"] == "agente: codex · gpt-mini · high"
     assert session["badEffort"] == "warning"
+
+
+def test_esforco_changes_the_active_agents_explicit_model_without_resetting_its_session(session: dict) -> None:
+    effort = session["activeEffort"]
+    assert effort["available"], "/esforco não está conectado ao agente ativo"
+    assert effort["before"] == ["codex", "gpt-mini", "low", "t-codex"]
+    assert effort["after"] == ["codex", "gpt-mini", "high", "t-codex"]
+    assert effort["sameSession"] is True
+    assert effort["native"] == {"model": "pink-native", "thinkingLevel": "minimal"}
+
+
+def test_esforco_reports_unavailable_without_changing_the_agent_or_session(session: dict) -> None:
+    unavailable = session["unavailableEffort"]
+    assert any(any(word in notice["text"].lower() for word in ("indispon", "não suport", "não informa", "não oferece")) for notice in unavailable["notices"]), unavailable["notices"]
+    assert unavailable["before"] == unavailable["after"] == ["claude", "opus", None, "s-ultima"]
+    assert unavailable["sameSession"] is True
 
 
 def test_agente_space_lists_agents_then_models(session: dict) -> None:

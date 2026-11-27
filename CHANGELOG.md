@@ -3,6 +3,10 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.20] - 2026-11-27
+
+- Novo `/esforco`: troca o esforço do agente ligado pelo `/agente` sem abrir outra conversa; mostra os níveis do modelo e avisa quando o agente não informa nenhum.
+
 ## [1.0.19] - 2026-11-27
 
 - `/resume`, `/settings`, `/tree` e outros comandos sem opções, quando digitados com um texto depois, não são mais enviados ao modelo: o Pink avisa.

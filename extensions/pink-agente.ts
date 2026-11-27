@@ -3,7 +3,7 @@
 // histórico dele, e a resposta aparece no Pink. A conversa continua entre mensagens (claude --resume, codex
 // thread/resume, ACP session/load). /agente off volta ao modelo do Pink, que vê a conversa (as mensagens ficam na sessão).
 // O transporte é o mesmo dos subagentes externos (examples/extensions/subagent/external.ts, cards 1dfwh7kgf8g/h/j).
-import { t } from "./pink-i18n.ts";
+import { t, unknown } from "./pink-i18n.ts";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
@@ -695,6 +695,41 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 			const again = saved ? t(" Continuando a conversa anterior dele.", " Continuando su conversación anterior.", " Continuing its previous conversation.") : "";
 			ctx.ui?.notify?.(t(`Agora suas mensagens vão para o ${label(active.agent)}, com o login e a cota dele.${again} /agente off volta ao Pink.`, `Ahora tus mensajes van a ${label(active.agent)}, con su login y su cuota.${again} /agente off vuelve a Pink.`, `Your messages now go to ${label(active.agent)}, with its own login and quota.${again} /agente off returns to Pink.`), "info");
 			if (busyAsk) void send(handoffText(t("modelo do Pink", "modelo de Pink", "Pink model"), [textOfContent(busyAsk.message.content)]), ctx);
+		},
+	});
+
+	// /esforco: troca o esforço do agente ligado sem abrir outra conversa. claude e codex sobem um processo por mensagem,
+	// então o novo nível já vale na próxima; os demais agentes não informam níveis
+	const effortsOf = async (agent: any, cwd: string): Promise<string[]> => {
+		const choices: any[] = await models(agent, cwd).catch(() => []);
+		const chosen = choices.find((choice) => choice.id === agent.model) ?? (agent.model ? undefined : choices.find((choice) => choice.current));
+		return chosen?.efforts ?? [];
+	};
+	pink.registerCommand("esforco", {
+		description: t("Troca o esforço do agente ligado pelo /agente (low, medium, high...), na mesma conversa", "Cambia el esfuerzo del agente encendido con /agente (low, medium, high...), en la misma conversación", "Change the effort of the agent turned on with /agente (low, medium, high...), same conversation"),
+		getArgumentCompletions: async (prefix: string) => {
+			if (!active) return null;
+			const typed = String(prefix ?? "").trim().toLowerCase();
+			const hits = (await effortsOf(active.agent, process.cwd())).filter((level) => level.startsWith(typed)).map((level) => ({ value: level, label: level }));
+			return hits.length ? hits : null;
+		},
+		handler: async (args: string, ctx: any) => {
+			if (!active) return ctx.ui?.notify?.(t("Nenhum agente ligado. Ligue um com /agente; o esforço do modelo do Pink troca com ctrl+t ou /thinking.", "Ningún agente encendido. Enciende uno con /agente; el esfuerzo del modelo de Pink cambia con ctrl+t o /thinking.", "No agent on. Turn one on with /agente; the Pink model's effort changes with ctrl+t or /thinking."), "warning");
+			const current = active;
+			const name = current.agent.name;
+			const levels = await effortsOf(current.agent, ctx.cwd);
+			if (!levels.length) return ctx.ui?.notify?.(t(`Esforço indisponível: ${label(current.agent)} não informa níveis. Troque o modelo com /agente ${name}.`, `Esfuerzo no disponible: ${label(current.agent)} no informa niveles. Cambia el modelo con /agente ${name}.`, `Effort unavailable: ${label(current.agent)} reports no levels. Change the model with /agente ${name}.`), "warning");
+			let level = String(args ?? "").trim().toLowerCase();
+			if (!level) {
+				level = (await pick(ctx, t(`Esforço do ${name}`, `Esfuerzo de ${name}`, `${name} effort`), levels, load)) ?? ""; // sem tela o select não responde e nada muda
+				if (!level) return;
+			}
+			if (!levels.includes(level)) return unknown(ctx, "/esforco", level, levels.map((value) => ({ value })));
+			if (active !== current) return; // trocaram ou desligaram o agente com o menu aberto
+			current.agent = { ...current.agent, effort: level };
+			(globalThis as any).__pinkExternalAgent = { name, model: current.agent.model, effort: level };
+			ctx.ui?.setStatus?.(STATUS, `${t("agente", "agente", "agent")}: ${label(current.agent)}`);
+			ctx.ui?.notify?.(t(`Esforço do ${name}: ${level}. Vale a partir da próxima mensagem, na mesma conversa.`, `Esfuerzo de ${name}: ${level}. Vale desde el próximo mensaje, en la misma conversación.`, `${name} effort: ${level}. Applies from the next message, same conversation.`), "info");
 		},
 	});
 
