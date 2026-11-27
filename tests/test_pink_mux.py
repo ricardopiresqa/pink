@@ -484,7 +484,20 @@ def test_closed_sessions_leave_the_list_and_the_next_plain_start_reopens_only_th
     assert reopened() == ["pasta-a", "pasta-b"]  # o proximo Pink reabre so as duas
 
 
-def run_mux_with_list(tmp_path: Path, cli: Path, entries: list[dict], args: list[str]) -> tuple[list[dict], bytes, bytes]:
+@pytest.mark.skipif(sys.platform != "win32", reason="the terminal test uses ConPTY (pywinpty)")
+def test_a_session_that_crashes_is_reopened_with_the_same_file_at_most_three_times(cli: Path, tmp_path: Path) -> None:
+    sessions, folder = tmp_path / "sessoes", tmp_path / "pasta-queda"
+    sessions.mkdir()
+    folder.mkdir()
+    file = sessions / "queda.jsonl"
+    file.write_text("", encoding="utf-8")
+    rows, _, _ = run_mux_with_list(tmp_path, cli, [{"file": str(file), "cwd": str(folder)}], [], wait=20.0)
+    crashed = [row for row in rows if Path(row["cwd"]).name == "pasta-queda"]
+    assert len(crashed) == 4, rows  # a primeira e mais três reaberturas
+    assert all(row["args"][-2:] == ["--session", str(file)] for row in crashed)
+
+
+def run_mux_with_list(tmp_path: Path, cli: Path, entries: list[dict], args: list[str], wait: float = 7.0) -> tuple[list[dict], bytes, bytes]:
     """Roda o mux instalado com um abertas.json valido (dono morto), o filho falso e os argumentos dados.
     Devolve (o que o filho recebeu, o abertas.json antes, o abertas.json depois). O projeto e tmp_path/work."""
     from f50_tui_probe import run_tui
@@ -497,7 +510,7 @@ def run_mux_with_list(tmp_path: Path, cli: Path, entries: list[dict], args: list
     list_file.write_text(json.dumps({"pid": 4194301, "sessions": entries}), encoding="utf-8")
     before = list_file.read_bytes()
     extra = {"PINK_CODING_AGENT_SESSION_DIR": str(sessions), "PINK_MUX_CLI": str(fake), "PINK_FAKE_LOG": str(log)}
-    run_tui(mux, tmp_path, [(None, 7.0)], extra_env=extra, columns=120, rows=30, args=args)
+    run_tui(mux, tmp_path, [(None, wait)], extra_env=extra, columns=120, rows=30, args=args)
     rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
     return rows, before, list_file.read_bytes()
 
