@@ -5,7 +5,7 @@
 // atualiza, lê, lista e apaga; texto com cara de segredo é recusado. O AGENTS.md é da pessoa e fica de fora.
 // Pasta não confiável: nem entra no prompt nem grava (Argus A1: repositório estranho induziria o agente a guardar
 // instruções que voltariam no prompt de sistema de toda sessão). Subagente não lê nem grava.
-import { type Choice, choose, completeFrom, t } from "./pink-i18n.ts";
+import { type Choice, choose, completeFrom, t, unknown } from "./pink-i18n.ts";
 
 const MEMORY_CHOICES = (): Choice[] => [
 	{ value: "mostrar", description: t("a pasta e o índice (MEMORY.md)", "la carpeta y el índice (MEMORY.md)", "the folder and the index (MEMORY.md)") },
@@ -233,6 +233,7 @@ export default function (pink: any) {
 				ctx.ui.notify(t(`Abrindo ${dir}`, `Abriendo ${dir}`, `Opening ${dir}`), "info");
 				return;
 			}
+			if (verb && !["mostrar", "show"].includes(verb)) return unknown(ctx, "/memoria", verb, MEMORY_CHOICES());
 			const off = isTrusted(ctx) ? "" : `\n\n${UNTRUSTED}`;
 			ctx.ui.notify(`${t("Pasta", "Carpeta", "Folder")}: ${memoryDir(here)}${off}\n\n${readIndex(here) || t("Nenhuma memória neste projeto.", "Ninguna memoria en este proyecto.", "No memories in this project.")}`, "info");
 		},

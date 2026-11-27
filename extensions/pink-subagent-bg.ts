@@ -4,7 +4,7 @@
 // a sessão (session_shutdown) os filhos são abortados e nada é entregue: o resultado nunca cai em outra conversa.
 // Copiado para examples/extensions/subagent/background.ts pelo build (rebrand.json); o index.ts do subagente o importa.
 
-import { choose, t } from "./pink-i18n.ts";
+import { type Choice, choose, completeFrom, t, unknown } from "./pink-i18n.ts";
 export const MAX_BACKGROUND = 4;
 const OUTPUT_CAP = 50 * 1024;
 const WIDGET = "pink-subagents";
@@ -117,26 +117,31 @@ export function createBackground(pink: any, { now = Date.now, write = muxWrite }
 		return targets.length;
 	}
 
+	const none = () => t("Nenhum subagente em segundo plano. Peça ao agente para rodar um subagente em segundo plano.", "No hay subagentes en segundo plano. Pide al agente que ejecute un subagente en segundo plano.", "No background subagents. Ask the agent to run a background subagent.");
+	const options = (): Choice[] => [
+		{ value: "listar", description: jobs.size ? t("mostra os que estão rodando", "muestra los que están corriendo", "shows the running ones") : t("nada rodando agora", "nada corriendo ahora", "nothing running now") },
+		...(jobs.size ? [{ value: "cancelar todos", description: t("cancela todos", "cancela todos", "cancels all") }] : []),
+		...[...jobs.keys()].map((id) => ({ value: `cancelar ${id}` })),
+	];
 	pink.registerCommand("subagentes", {
 		description: t("Subagentes em segundo plano: lista; 'cancelar <n>' ou 'cancelar todos'", "Subagentes en segundo plano: lista; 'cancelar <n>' o 'cancelar todos'", "Background subagents: list; 'cancel <n>' or 'cancel all'"),
-		getArgumentCompletions: (prefix: string) =>
-			["cancelar todos", ...[...jobs.keys()].map((id) => `cancelar ${id}`)].filter((item) => item.startsWith(prefix)).map((value) => ({ value, label: value })),
+		getArgumentCompletions: completeFrom(options),
 		handler: async (args: string, ctx: any) => {
 			if (!args.trim() && jobs.size) {
-				const choice = await choose(ctx, "/subagentes", [
-					{ value: "listar", description: t("mostra os que estão rodando", "muestra los que están corriendo", "shows the running ones") },
-					...["cancelar todos", ...[...jobs.keys()].map((id) => `cancelar ${id}`)].map((value) => ({ value })),
-				]);
+				const choice = await choose(ctx, "/subagentes", options());
 				if (choice === undefined) return;
-				args = choice === "listar" ? "" : choice;
+				args = choice;
 			}
 			const [verb, target] = args.trim().split(/\s+/);
+			if (verb && !["listar", "list", "cancelar", "cancel"].includes(verb)) return unknown(ctx, "/subagentes", args.trim(), options());
+			if ((verb === "cancelar" || verb === "cancel") && !jobs.size) return void ctx.ui.notify(none(), "warning");
 			if (verb === "cancelar" || verb === "cancel") {
 				const count = target ? cancel(target) : 0;
-				ctx.ui.notify(count ? t(`Cancelando ${count} subagente(s).`, `Cancelando ${count} subagente(s).`, `Cancelling ${count} subagent(s).`) : t("Use /subagentes cancelar <n> ou /subagentes cancelar todos.", "Usa /subagentes cancelar <n> o /subagentes cancelar todos.", "Use /subagentes cancel <n> or /subagentes cancel all."), count ? "info" : "warning");
+				if (!count) return unknown(ctx, "/subagentes", args.trim(), options());
+				ctx.ui.notify(t(`Cancelando ${count} subagente(s).`, `Cancelando ${count} subagente(s).`, `Cancelling ${count} subagent(s).`), "info");
 				return;
 			}
-			ctx.ui.notify(jobs.size ? lines().slice(0, -1).join("\n") : t("Nenhum subagente em segundo plano.", "No hay subagentes en segundo plano.", "No background subagents."), "info");
+			ctx.ui.notify(jobs.size ? lines().slice(0, -1).join("\n") : none(), "info");
 		},
 	});
 

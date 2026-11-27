@@ -589,6 +589,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 
 	// "/agente " lista as opções, como os outros comandos: off e os agentes; "/agente codex " lista os modelos dele
 	const modelCache = new Map<string, Promise<any[]>>();
+	const INSTALL = () => t("Instale um deles (ex.: Claude Code, Codex ou OpenCode), faça o login e abra o Pink de novo.", "Instala uno (ej.: Claude Code, Codex u OpenCode), inicia sesión y vuelve a abrir Pink.", "Install one (e.g. Claude Code, Codex or OpenCode), log in and reopen Pink.");
 	const completions = async (prefix: string) => {
 		const text = String(prefix ?? "").replace(/^\s+/, "");
 		const space = text.indexOf(" ");
@@ -598,6 +599,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 				...(active ? [{ value: "off", label: "off", description: t(`volta ao Pink (desliga o ${active.agent.name})`, `vuelve a Pink (apaga ${active.agent.name})`, `back to Pink (turns ${active.agent.name} off)`) }] : []),
 				...agents.map((agent) => ({ value: agent.name, label: agent.name, description: t(`conversar com o ${agent.name}, com o login dele`, `conversar con ${agent.name}, con su login`, `talk to ${agent.name}, with its own login`) })),
 			];
+			if (!agents.length && !text) items.push({ value: "", label: t("nenhum agente instalado", "ningún agente instalado", "no agent installed"), description: INSTALL() });
 			const hits = items.filter((item) => item.value.startsWith(text.toLowerCase()));
 			return hits.length ? hits : null;
 		}
@@ -635,7 +637,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 			}
 			let name = wanted;
 			if (!name) {
-				if (!agents.length) return ctx.ui?.notify?.(t("Nenhum agente instalado encontrado (claude, codex, opencode, cline, copilot, qwen, goose, gemini).", "No se encontró ningún agente instalado (claude, codex, opencode, cline, copilot, qwen, goose, gemini).", "No installed agent found (claude, codex, opencode, cline, copilot, qwen, goose, gemini)."), "warning");
+				if (!agents.length) return ctx.ui?.notify?.(`${t("Nenhum agente instalado encontrado (claude, codex, opencode, cline, copilot, qwen, goose, gemini).", "No se encontró ningún agente instalado (claude, codex, opencode, cline, copilot, qwen, goose, gemini).", "No installed agent found (claude, codex, opencode, cline, copilot, qwen, goose, gemini).")} ${INSTALL()}`, "warning");
 				// com um agente ligado, o primeiro item volta ao modelo/provedor do Pink (o mesmo que /agente off)
 				const back = active ? t(`Voltar ao Pink (desliga o ${active.agent.name})`, `Volver a Pink (apaga ${active.agent.name})`, `Back to Pink (turns ${active.agent.name} off)`) : undefined;
 				name = ctx.hasUI ? ((await pick(ctx, t("Conversar com qual agente?", "¿Con qué agente conversar?", "Talk to which agent?"), [...(back ? [back] : []), ...agents.map((agent) => agent.name)], load)) ?? "") : "";
@@ -647,9 +649,9 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 				}
 			}
 			const agent = agents.find((item) => item.name === name);
-			if (!agent) return ctx.ui?.notify?.(t(`${name} não está instalado. Disponíveis: ${agents.map((a) => a.name).join(", ") || "nenhum"}.`, `${name} no está instalado. Disponibles: ${agents.map((a) => a.name).join(", ") || "ninguno"}.`, `${name} is not installed. Available: ${agents.map((a) => a.name).join(", ") || "none"}.`), "warning");
-			if (rest.length > 2 || (model && !/^[\w./:@-]+$/.test(model))) return ctx.ui?.notify?.(t(`Nome de modelo inválido: ${rest.join(" ")}`, `Nombre de modelo no válido: ${rest.join(" ")}`, `Invalid model name: ${rest.join(" ")}`), "warning");
-			if (effort && !/^[a-z]+$/.test(effort)) return ctx.ui?.notify?.(t(`Esforço inválido: ${effort}`, `Esfuerzo no válido: ${effort}`, `Invalid effort: ${effort}`), "warning");
+			if (!agent) return ctx.ui?.notify?.(t(`${name} não está instalado. Disponíveis: ${agents.map((a) => a.name).join(", ") || "nenhum"}. /agente off volta ao Pink.`, `${name} no está instalado. Disponibles: ${agents.map((a) => a.name).join(", ") || "ninguno"}. /agente off vuelve a Pink.`, `${name} is not installed. Available: ${agents.map((a) => a.name).join(", ") || "none"}. /agente off returns to Pink.`) + (agents.length ? "" : ` ${INSTALL()}`), "warning");
+			if (rest.length > 2 || (model && !/^[\w./:@-]+$/.test(model))) return ctx.ui?.notify?.(t(`Nome de modelo inválido: ${rest.join(" ")}. Use /agente ${name} <modelo> <esforço>; digite "/agente ${name} " para ver os modelos.`, `Nombre de modelo no válido: ${rest.join(" ")}. Usa /agente ${name} <modelo> <esfuerzo>; escribe "/agente ${name} " para ver los modelos.`, `Invalid model name: ${rest.join(" ")}. Use /agente ${name} <model> <effort>; type "/agente ${name} " to see the models.`), "warning");
+			if (effort && !/^[a-z]+$/.test(effort)) return ctx.ui?.notify?.(t(`Esforço inválido: ${effort}. É uma palavra como low, medium ou high; digite "/agente ${name} ${model} " para ver os do modelo.`, `Esfuerzo no válido: ${effort}. Es una palabra como low, medium o high; escribe "/agente ${name} ${model} " para ver los del modelo.`, `Invalid effort: ${effort}. It is a word like low, medium or high; type "/agente ${name} ${model} " to see the model's.`), "warning");
 			if (!model && ctx.hasUI) {
 				// menu com os modelos que o agente informa; o primeiro item mantém o padrão dele
 				ctx.ui?.setStatus?.(STATUS, t(`${name}: buscando modelos…`, `${name}: buscando modelos…`, `${name}: fetching models…`));

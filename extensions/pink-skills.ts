@@ -6,7 +6,7 @@
 // O evento input roda depois dos comandos de extensão e antes da expansão de skills e templates (agent-session.prompt);
 // os comandos nativos (/model, /new...) são tratados pela interface antes de chegar aqui. Template com o mesmo nome vence.
 
-import { t } from "./pink-i18n.ts";
+import { noArgs, t } from "./pink-i18n.ts";
 const NAME = /^\/([a-z0-9][a-z0-9._-]*)(?=\s|$)/i;
 
 type Command = { name: string; description?: string; source: string; sourceInfo?: { scope?: string; path?: string } };
@@ -51,7 +51,7 @@ export default function (pink: any) {
 	});
 	pink.registerCommand("skills", {
 		description: t("Lista as skills (SKILL.md) desta sessão; chame uma com /nome", "Lista las skills (SKILL.md) de esta sesión; llama una con /nombre", "Lists this session's skills (SKILL.md); call one with /name"),
-		handler: async (_args: string, ctx: any) => {
+		handler: noArgs("/skills", async (_args: string, ctx: any) => {
 			const skills = skillsOf(commands());
 			if (!skills.length) {
 				const off = ctx?.isProjectTrusted?.() === false ? t(" As skills do projeto só carregam em pasta confiável.", " Las skills del proyecto solo se cargan en una carpeta de confianza.", " Project skills only load in a trusted folder.") : "";
@@ -59,6 +59,6 @@ export default function (pink: any) {
 			}
 			const lines = skills.map((skill) => `/${skill.name} (${SCOPE[skill.scope] ?? (skill.scope || t("pacote", "paquete", "package"))}) · ${skill.description}`);
 			ctx.ui.notify(`Skills:\n${lines.join("\n")}`, "info");
-		},
+		}),
 	});
 }

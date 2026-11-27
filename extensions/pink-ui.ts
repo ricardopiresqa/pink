@@ -10,7 +10,7 @@
 // assistant-footer, user-bar) that only call globalThis.__pinkFrame, __pinkAssistantFooter and __pinkUserBar.
 // The layout functions are pure and exported for tests.
 
-import { t } from "./pink-i18n.ts";
+import { builtinWithArgs, completeFrom, noArgs, t, unknown } from "./pink-i18n.ts";
 import { micBar } from "./pink-microfone.ts";
 export const LOGO = [
 	"██████╗ ██╗███╗   ██╗██╗  ██╗",
@@ -1544,6 +1544,12 @@ export function setMode(ctx, mode) {
 Object.defineProperty(globalThis, "__pinkPermissionMode", { get: () => currentMode(), configurable: true });
 const MODE_ARGS = { perguntar: "ask", preguntar: "ask", ask: "ask", editar: "edits", edit: "edits", plano: "plan", plan: "plan" };
 
+const modeChoices = () => [
+	{ value: t("perguntar", "preguntar", "ask"), description: t("pergunta antes de cada ação", "pregunta antes de cada acción", "asks before each action") },
+	{ value: t("editar", "editar", "edit"), description: t("aceita edições de arquivo", "acepta ediciones de archivos", "accepts file edits") },
+	{ value: t("plano", "plan", "plan"), description: t("só lê e planeja", "solo lee y planifica", "reads and plans only") },
+];
+
 export const INIT_PROMPT = "Analise este repositório e crie o arquivo AGENTS.md na raiz (ou atualize, se já existir, sem perder o que vale). Inclua, de forma concisa: os comandos de build, teste e lint (e como rodar um único teste), a arquitetura em alto nível e as convenções de código que um agente precisa seguir. Não invente o que não estiver no repositório.";
 
 const DELETE_ITEM = t("× Apagar uma sessão…", "× Borrar una sesión…", "× Delete a session…");
@@ -1569,13 +1575,16 @@ async function deleteSession(ctx) {
 }
 
 function registerOpenCodeFunctions(pink) {
-	const command = (name, description, handler) => pink.registerCommand?.(name, { description, handler });
+	const command = (name, description, handler) => pink.registerCommand?.(name, { description, handler: noArgs(`/${name}`, handler) });
+	let session;
+	pink.on?.("session_start", async (_event, ctx) => { session = ctx; });
+	const themeChoices = () => (session?.ui?.getAllThemes?.() ?? []).map((theme) => ({ value: theme.name }));
 	command("plan", t("Agente Plano: só lê e planeja, não edita (tab troca)", "Agente Plan: solo lee y planifica, no edita (tab cambia)", "Plan agent: reads and plans, does not edit (tab switches)"), async (_args, ctx) => switchAgent(ctx, "plan"));
 	command("build", t("Agente Build: edita e roda comandos (tab troca)", "Agente Build: edita y ejecuta comandos (tab cambia)", "Build agent: edits and runs commands (tab switches)"), async (_args, ctx) => switchAgent(ctx, "build"));
 	pink.registerShortcut?.("alt+m", { description: t("Troca o modo de permissão: pergunta tudo, aceita edições, plano", "Cambia el modo de permisos: pregunta todo, acepta ediciones, plan", "Switches the permission mode: ask everything, accept edits, plan"), handler: (ctx) => setMode(ctx, nextMode()) });
 	pink.registerCommand?.("modo", {
 		description: t("Modo de permissão: perguntar, editar ou plano (sem nome, troca para o próximo; alt+m)", "Modo de permisos: preguntar, editar o plan (sin nombre, pasa al siguiente; alt+m)", "Permission mode: ask, edit or plan (no name, moves to the next; alt+m)"),
-		getArgumentCompletions: (prefix) => Object.keys(MODE_ARGS).filter((name) => name.startsWith(prefix)).map((name) => ({ value: name, label: name })),
+		getArgumentCompletions: completeFrom(modeChoices),
 		handler: async (args, ctx) => {
 			const name = String(args ?? "").trim().toLowerCase();
 			if (name && !MODE_ARGS[name]) return void ctx.ui.notify?.(t("Use /modo perguntar, /modo editar ou /modo plano", "Usa /modo preguntar, /modo editar o /modo plan", "Use /modo ask, /modo edit or /modo plan"), "warning");
@@ -1585,28 +1594,32 @@ function registerOpenCodeFunctions(pink) {
 	command("help", t("Paleta de comandos (ctrl+p)", "Paleta de comandos (ctrl+p)", "Command palette (ctrl+p)"), async (_args, ctx) => openPalette(pink, ctx));
 	command("details", t("Mostra ou esconde a saída das ferramentas (ctrl+o)", "Muestra u oculta la salida de las herramientas (ctrl+o)", "Show or hide tool output (ctrl+o)"), async (_args, ctx) => ctx.ui.setToolsExpanded?.(!ctx.ui.getToolsExpanded?.()));
 	command("init", t("Cria ou atualiza o AGENTS.md do projeto", "Crea o actualiza el AGENTS.md del proyecto", "Create or update the project's AGENTS.md"), async () => pink.sendUserMessage?.(INIT_PROMPT));
-	command("themes", t("Escolhe o tema (fica salvo)", "Elige el tema (queda guardado)", "Choose the theme (it is saved)"), async (_args, ctx) => {
-		const name = await ctx.ui.select?.("Temas", (ctx.ui.getAllThemes?.() ?? []).map((theme) => theme.name));
+	pink.registerCommand?.("themes", { description: t("Escolhe o tema (fica salvo)", "Elige el tema (queda guardado)", "Choose the theme (it is saved)"), getArgumentCompletions: completeFrom(themeChoices), handler: async (args, ctx) => {
+		const themes = (ctx.ui.getAllThemes?.() ?? []).map((theme) => theme.name);
+		const typed = String(args ?? "").trim();
+		if (typed && !themes.includes(typed)) return void unknown(ctx, "/themes", typed, themes.map((value) => ({ value })));
+		const name = typed || (await ctx.ui.select?.("Temas", themes));
 		if (!name) return;
 		const done = ctx.ui.setTheme?.(name);
 		ctx.ui.notify?.(done?.success ? t(`Tema ${name}`, `Tema ${name}`, `Theme ${name}`) : t(`Tema ${name} não carregou: ${done?.error ?? "?"}`, `El tema ${name} no se cargó: ${done?.error ?? "?"}`, `Theme ${name} did not load: ${done?.error ?? "?"}`), done?.success ? "info" : "error");
-	});
+	} });
 	command("sessions", t("Lista as sessões desta pasta e troca de sessão", "Lista las sesiones de esta carpeta y cambia de sesión", "Lists this folder's sessions and switches session"), async (_args, ctx) => {
 		const { SessionManager } = await import("@earendil-works/pi-coding-agent");
 		const list = (await SessionManager.list(ctx.cwd)).sort((a, b) => b.modified - a.modified).slice(0, 40);
-		if (!list.length) return void ctx.ui.notify?.(t("Nenhuma sessão salva nesta pasta", "Ninguna sesión guardada en esta carpeta", "No saved sessions in this folder"), "info");
+		if (!list.length) return void ctx.ui.notify?.(t("Nenhuma sessão salva nesta pasta ainda (ela é salva quando você conversa). /resume mostra as de outras pastas.", "Todavía no hay sesiones guardadas en esta carpeta (se guarda cuando conversas). /resume muestra las de otras carpetas.", "No saved sessions in this folder yet (one is saved when you chat). /resume shows other folders'."), "info");
 		const labels = list.map((item, i) => `${i + 1}. ${String(item.name || item.firstMessage || t("(sem título)", "(sin título)", "(untitled)")).replace(/\s+/g, " ").slice(0, 60)}  · ${new Date(item.modified).toLocaleString(t("pt-BR", "es-419", "en-US"))}`);
 		const choice = await ctx.ui.select?.(t("Sessões", "Sesiones", "Sessions"), [DELETE_ITEM, ...labels]);
 		if (choice === DELETE_ITEM) return void (await deleteSession(ctx));
 		if (choice) await ctx.switchSession(list[labels.indexOf(choice)].path);
 	});
-	command("session-open", t("Abrir uma sessão pelo arquivo (o clique e alt+↑/↓ na coluna SESSÕES usam este)", "Abre una sesión por archivo (el clic y alt+↑/↓ en la columna SESIONES usan este)", "Open a session by file (the click and alt+↑/↓ in the SESSIONS column use this)"), async (args, ctx) => {
+	pink.registerCommand?.("session-open", { description: t("Abrir uma sessão pelo arquivo (o clique e alt+↑/↓ na coluna SESSÕES usam este)", "Abre una sesión por archivo (el clic y alt+↑/↓ en la columna SESIONES usan este)", "Open a session by file (the click and alt+↑/↓ in the SESSIONS column use this)"), handler: async (args, ctx) => {
 		const target = String(args ?? "").trim();
-		if (target) await ctx.switchSession(target);
-	});
+		if (target && node("node:fs").existsSync(target)) return void (await ctx.switchSession(target));
+		ctx.ui.notify?.(target ? t(`Sessão não encontrada: ${target}. Use /sessions para escolher na lista.`, `Sesión no encontrada: ${target}. Usa /sessions para elegir de la lista.`, `Session not found: ${target}. Use /sessions to pick from the list.`) : t("/session-open pede o arquivo da sessão. Use /sessions para escolher na lista.", "/session-open pide el archivo de la sesión. Usa /sessions para elegir de la lista.", "/session-open needs the session file. Use /sessions to pick from the list."), "warning");
+	} });
 	command("delete-session", t("Apagar sessão (vai para a lixeira .trash, com confirmação)", "Borrar sesión (va a la papelera .trash, con confirmación)", "Delete session (moves it to the .trash bin, with confirmation)"), async (_args, ctx) => deleteSession(ctx));
 	command("todos", t("Mostra a lista de tarefas do agente", "Muestra la lista de tareas del agente", "Show the agent's task list"), async (_args, ctx) => {
-		const lines = PINK.todos.length ? todoLines({ theme: ctx.ui.theme, todos: PINK.todos, width: 100 }) : [t("Sem tarefas nesta sessão", "Sin tareas en esta sesión", "No tasks in this session")];
+		const lines = PINK.todos.length ? todoLines({ theme: ctx.ui.theme, todos: PINK.todos, width: 100 }) : [t("Sem tarefas nesta sessão (o agente cria a lista quando o pedido tem vários passos)", "Sin tareas en esta sesión (el agente crea la lista cuando el pedido tiene varios pasos)", "No tasks in this session (the agent creates the list when a request has several steps)")];
 		ctx.ui.notify?.(lines.join("\n"), "info");
 	});
 	command("undo", t("Desfaz a última mensagem, as respostas e as mudanças nos arquivos", "Deshace el último mensaje, las respuestas y los cambios en los archivos", "Undo the last message, the responses and the file changes"), async (_args, ctx) => {
@@ -1784,12 +1797,13 @@ export default function (pink) {
 			globalThis.__pinkExitBanner = undefined;  // sem fechamento, o Pink imprime a linha dele
 		}
 	});
+	pink.on("input", builtinWithArgs);
 	pink.registerCommand?.("lateral", {
 		description: t("Mostra ou esconde a lateral (sessão, contexto, tokens)", "Muestra u oculta la barra lateral (sesión, contexto, tokens)", "Show or hide the sidebar (session, context, tokens)"),
-		handler: async (_args, ctx) => {
+		handler: noArgs("/lateral", async (_args, ctx) => {
 			globalThis.__pinkSidebarOn = !(globalThis.__pinkSidebarOn ?? true);
 			ctx.ui.notify?.(globalThis.__pinkSidebarOn ? t("Lateral visível", "Barra lateral visible", "Sidebar shown") : t("Lateral escondida", "Barra lateral oculta", "Sidebar hidden"), "info");
-		},
+		}),
 	});
 	registerOpenCodeFunctions(pink);
 	pink.registerToolRenderer?.(compactToolRenderer);

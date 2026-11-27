@@ -132,6 +132,7 @@ export default function (pink: any) {
 		description: t("Propõe uma skill a partir do que deu certo nesta sessão (você vê e aprova antes de gravar): /skill-nova [assunto]", "Propone una skill a partir de lo que funcionó en esta sesión (tú lo ves y apruebas antes de guardar): /skill-nova [asunto]", "Proposes a skill from what worked in this session (you see and approve it before it is saved): /skill-nova [topic]"),
 		handler: async (args: string, ctx: any) => {
 			const prompt = PROPOSE_PROMPT(String(args ?? "").trim());
+			ctx?.ui?.notify?.(t("Pedindo ao agente uma skill desta sessão; você vê e aprova antes de gravar.", "Pidiendo al agente una skill de esta sesión; la ves y apruebas antes de guardar.", "Asking the agent for a skill from this session; you see and approve it before it is saved."), "info");
 			if (ctx?.isIdle?.() === false) pink.sendUserMessage?.(prompt, { deliverAs: "followUp" });
 			else pink.sendUserMessage?.(prompt);
 		},

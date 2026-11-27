@@ -2,7 +2,7 @@
 // com globs no frontmatter, em <pasta do agente>/rules (da pessoa) e em .pink/rules (do projeto, só em pasta confiável).
 // A regra entra no contexto uma vez por sessão, no resultado do read/write/edit de um arquivo que casa com o glob; assim o
 // AGENTS.md não cresce com instrução que só vale para um tipo de arquivo. /regras lista as regras e quais já entraram.
-import { t } from "./pink-i18n.ts";
+import { noArgs, t } from "./pink-i18n.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -194,6 +194,6 @@ export default function (pink: any) {
 	for (const name of ["session_start", "session_compact", "session_tree"]) pink.on(name, async () => rules.reset());
 	pink.registerCommand("regras", {
 		description: t("Lista as regras por tipo de arquivo (globs) e quais já entraram no contexto", "Lista las reglas por tipo de archivo (globs) y cuáles ya entraron en el contexto", "Lists the rules by file type (globs) and which ones are already in context"),
-		handler: async (_args: string, ctx: any) => ctx.ui.notify(rules.list(ctx), "info"),
+		handler: noArgs("/regras", async (_args: string, ctx: any) => ctx.ui.notify(rules.list(ctx), "info")),
 	});
 }

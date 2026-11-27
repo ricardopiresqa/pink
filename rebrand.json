@@ -4,7 +4,7 @@
   "package_json": {
     "set": {
       "name": "@thothdev/pink",
-      "version": "1.0.18",
+      "version": "1.0.19",
       "description": "Pink: coding agent of the Thoth project, with a pink theme",
       "homepage": "https://pink.thothdev.ia.br",
       "repository": {
@@ -2764,6 +2764,13 @@
       "file": "dist/bundle/chunks/chunk-T726RZZU.js",
       "find": "suggestions.prefix);this.state.lines=result.lines,this.state.cursorLine=result.cursorLine,this.setCursorCol(result.cursorCol),this.onChange&&this.onChange(this.getText()),this.tui.requestRender()",
       "replace": "suggestions.prefix);this.state.lines=result.lines,this.state.cursorLine=result.cursorLine,this.setCursorCol(result.cursorCol),this.onChange&&this.onChange(this.getText()),this.tui.requestRender(),/^\\/[^\\s/]+ $/.test(this.state.lines[this.state.cursorLine]??\"\")&&setTimeout(()=>this.tryTriggerAutocomplete(),0)",
+      "count": 1
+    },
+    {
+      "id": "space-after-command-shows-its-options",
+      "file": "dist/bundle/chunks/chunk-T726RZZU.js",
+      "find": "this.autocompleteState)this.updateAutocomplete();else if(char===\"/\"&&this.isAtStartOfMessage())this.tryTriggerAutocomplete();",
+      "replace": "this.autocompleteState)this.updateAutocomplete();else if(char===\"/\"&&this.isAtStartOfMessage())this.tryTriggerAutocomplete();else if(char===\" \"&&this.isInSlashCommandContext((this.state.lines[this.state.cursorLine]||\"\").slice(0,this.state.cursorCol)))this.tryTriggerAutocomplete();",
       "count": 1
     },
     {

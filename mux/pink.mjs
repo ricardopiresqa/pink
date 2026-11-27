@@ -348,34 +348,52 @@ export function sessionsDir(env = process.env, home = homedir()) {
 	return path.join(env.PINK_CODING_AGENT_DIR || path.join(home, ".pink", "agent"), "sessions");
 }
 
-// cabeçalho (cwd), nome (/name) e primeira mensagem de uma sessão
-// shortcut: lê só os primeiros 32 KB (o cabeçalho é a 1ª linha); um /name gravado depois disso não aparece, fica a 1ª mensagem
-const HEAD = Buffer.alloc(32768);
+// cabeçalho (cwd), nome (/name) e primeira mensagem de uma sessão. A 1ª mensagem vem depois do contexto do sistema, que
+// passa de centenas de KB: lê em blocos até achá-la (no máximo 4 MB) e procura o nome também no fim do arquivo
+// shortcut: um /name gravado no meio de um arquivo grande não aparece, fica a 1ª mensagem
+const BLOCK = Buffer.alloc(262144);
 function readHead(file) {
-	let text = "";
+	let cwd;
+	let name = "";
+	let first = "";
+	const take = (line) => {
+		let entry;
+		try {
+			entry = JSON.parse(line);
+		} catch {
+			return; // linha cortada pelo começo ou fim do bloco
+		}
+		if (entry?.type === "session" && !cwd && typeof entry.cwd === "string" && entry.cwd) cwd = entry.cwd;
+		else if (entry?.type === "session_info" && entry.name) name = oneLine(entry.name);
+		else if (!first && entry?.type === "message" && entry.message?.role === "user") first = oneLine(textOf(entry.message.content));
+	};
 	try {
 		const fd = openSync(file, "r");
 		try {
-			text = HEAD.toString("utf8", 0, readSync(fd, HEAD, 0, HEAD.length, 0));
+			const size = statSync(file).size;
+			let at = 0;
+			let rest = Buffer.alloc(0);
+			while (at < size && at < 4 << 20 && !(cwd && first)) {
+				const read = readSync(fd, BLOCK, 0, BLOCK.length, at);
+				if (!read) break;
+				at += read;
+				let data = Buffer.concat([rest, BLOCK.subarray(0, read)]);
+				for (let end = data.indexOf(10); end >= 0; end = data.indexOf(10)) {
+					take(data.toString("utf8", 0, end));
+					data = data.subarray(end + 1);
+				}
+				rest = Buffer.from(data);
+			}
+			if (at >= size && rest.length) take(rest.toString("utf8"));
+			if (at < size) {
+				const read = readSync(fd, BLOCK, 0, BLOCK.length, Math.max(at, size - BLOCK.length));
+				for (const line of BLOCK.toString("utf8", 0, read).split("\n")) if (line.includes("session_info")) take(line);
+			}
 		} finally {
 			closeSync(fd);
 		}
 	} catch {
 		return {};
-	}
-	let cwd;
-	let name = "";
-	let first = "";
-	for (const line of text.split("\n")) {
-		let entry;
-		try {
-			entry = JSON.parse(line);
-		} catch {
-			continue; // a última linha lida pode vir cortada
-		}
-		if (entry?.type === "session" && !cwd && typeof entry.cwd === "string" && entry.cwd) cwd = entry.cwd;
-		else if (entry?.type === "session_info" && entry.name) name = oneLine(entry.name);
-		else if (!first && entry?.type === "message" && entry.message?.role === "user") first = oneLine(textOf(entry.message.content));
 	}
 	return { cwd, name: name || first };
 }
@@ -465,7 +483,7 @@ const when = (ms) => {
 
 // o seletor na área da sessão: linhas com `width` colunas e onde cada clique cai (base 0): cancel, folder:N, input,
 // resume:N, delete:N. `saved[i].open` = a sessão está aberta agora (não exclui; clicar mostra ela)
-export function pickerView({ folders, saved, input = "", width, rows, scroll = 0, error = "", current = "" }) {
+export function pickerView({ folders, saved, input = "", width, rows, scroll = 0, error = "", current = "", asking }) {
 	const plain = (text) => fit(text, width);
 	const paint = (code, text) => `\x1b[${code}m${plain(text)}\x1b[0m`;
 	const lines = [];
@@ -492,13 +510,20 @@ export function pickerView({ folders, saved, input = "", width, rows, scroll = 0
 	const room = Math.max(0, rows - top - 1);
 	const start = Math.max(0, Math.min(scroll, saved.length - Math.max(1, room)));
 	const del = " excluir ";
+	const ASK = " excluir? [ sim ] [ não ] ";
 	saved.slice(start, start + room).forEach((item, offset) => {
 		const index = start + offset;
-		const tail = item.open ? "  aberta " : del;
-		hit(`resume:${index}`, 0, width - del.length);
-		if (!item.open) hit(`delete:${index}`, width - del.length);
+		const confirming = asking === item.file && !item.open;
+		const tail = confirming ? ASK : item.open ? "  aberta " : del;
+		hit(`resume:${index}`, 0, width - tail.length);
+		if (confirming) {
+			const yes = width - tail.length + tail.indexOf("[ sim ]");
+			const no = width - tail.length + tail.indexOf("[ não ]");
+			hit(`yes:${index}`, yes, yes + 7);
+			hit(`no:${index}`, no, no + 7);
+		} else if (!item.open) hit(`delete:${index}`, width - del.length);
 		const text = `   ${when(item.mtime)}  ${fit(oneLine(path.basename(item.cwd) || item.cwd), 18)} ${item.name || "(sem mensagens)"}`;
-		lines.push(`${fit(text, width - del.length)}\x1b[${item.open ? "2" : "38;2;255;140;140"}m${tail}\x1b[0m`);
+		lines.push(`${fit(text, width - tail.length)}\x1b[${confirming ? `1;${PINK}` : item.open ? "2" : "38;2;255;140;140"}m${tail}\x1b[0m`);
 	});
 	if (!saved.length) lines.push(paint("2", "   nenhuma sessão salva ainda"));
 	while (lines.length < rows - 1) lines.push(plain(""));
@@ -868,6 +893,10 @@ async function main() {
 		const index = Number(action.split(":")[1]);
 		const item = picker.saved[index];
 		if (action === "cancel") return closePicker();
+		const asked = picker.asking;
+		picker.asking = undefined; // qualquer outro clique desiste da exclusão
+		if (action.startsWith("no:")) return schedule();
+		if (action.startsWith("yes:") && item && item.file === asked && !isOpen(item)) return removeSaved(item);
 		if (action.startsWith("folder:")) return startIn(picker.folders[index]);
 		if (action.startsWith("resume:") && item) {
 			if (isOpen(item)) {
@@ -882,22 +911,22 @@ async function main() {
 			}
 			return startIn(item.cwd, ["--session", item.file], item.file);
 		}
-		if (action.startsWith("delete:") && item && !isOpen(item)) {
-			const name = item.name.length > 40 ? `${item.name.slice(0, 39)}…` : item.name || "sem mensagens";
-			return ask(`Excluir a sessão "${name}"? Ela vai para a lixeira.`, () => {
-				if (!picker) return;
-				const shown = picker;
-				shown.saved = shown.saved.filter((other) => other !== item); // some da lista já; volta se a lixeira falhar
-				shown.hits = []; // os cliques antigos apontariam para o item seguinte até o próximo desenho
-				trashFile(item.file, sessionsDir()).then((ok) => {
-					if (ok) return;
-					shown.saved = [item, ...shown.saved].sort((a, b) => b.mtime - a.mtime);
-					shown.error = "Não deu para mandar a sessão para a lixeira.";
-					cache = [];
-					schedule();
-				});
-			});
-		}
+		if (action.startsWith("delete:") && item && !isOpen(item)) picker.asking = item.file;
+		schedule();
+	};
+	const removeSaved = (item) => {
+		const shown = picker;
+		shown.saved = shown.saved.filter((other) => other !== item); // some da lista já; volta se a lixeira falhar
+		shown.hits = []; // os cliques antigos apontariam para o item seguinte até o próximo desenho
+		shown.error = "";
+		schedule();
+		trashFile(item.file, sessionsDir()).then((ok) => {
+			if (ok) return;
+			shown.saved = [item, ...shown.saved].sort((a, b) => b.mtime - a.mtime);
+			shown.error = "Não deu para mandar a sessão para a lixeira.";
+			cache = [];
+			schedule();
+		});
 	};
 	const submitPicker = () => {
 		// pasta arrastada para o terminal: aspas duplas (Windows), simples (Linux) ou espaços com \ (Mac)
@@ -916,6 +945,12 @@ async function main() {
 		return startIn(target);
 	};
 	const typeIntoPicker = (text) => {
+		if (picker.asking) {
+			const item = picker.saved.find((other) => other.file === picker.asking);
+			picker.asking = undefined;
+			if (/^[sSyY]$/.test(text) && item && !isOpen(item)) return removeSaved(item);
+			return schedule();
+		}
 		if (text === "\x1b") return closePicker();
 		const clean = text.replace(/\x1b\[20[01]~/g, "").replace(/\x1b(?:\[[0-9;?]*[A-Za-z~]|O.)/g, "");
 		picker.error = "";

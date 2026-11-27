@@ -8,7 +8,7 @@
 // (pink -p) não se registram.
 // Risco aceito (Argus R1): mesmo usuário na mesma máquina; um processo que grave direto em bus/inbox pode alegar o id de
 // outra sessão. A confiança vem do registro, não de prova criptográfica; o aviso de "dado, não pedido" vale sempre.
-import { t } from "./pink-i18n.ts";
+import { noArgs, t } from "./pink-i18n.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -279,10 +279,10 @@ export function createBus(pink: any, { env = process.env, now = Date.now, alive 
 	});
 	pink.registerCommand("sessoes", {
 		description: t("Outras sessões do Pink abertas nesta máquina (para o agente conversar com elas)", "Otras sesiones de Pink abiertas en esta máquina (para que el agente hable con ellas)", "Other Pink sessions open on this machine (so the agent can talk to them)"),
-		handler: async (_args: string, ctx: any) => {
+		handler: noArgs("/sessoes", async (_args: string, ctx: any) => {
 			const others = listSessions(env, alive, now).filter((entry) => entry.id !== me?.id);
-			ctx.ui.notify(`${me ? `${t("Esta sessão", "Esta sesión", "This session")}: ${label(me)}` : t("Esta sessão não está no barramento.", "Esta sesión no está en el bus.", "This session is not on the bus.")}\n\n${others.length ? others.map(label).join("\n") : t("Nenhuma outra sessão aberta.", "Ninguna otra sesión abierta.", "No other open session.")}`, "info");
-		},
+			ctx.ui.notify(`${me ? `${t("Esta sessão", "Esta sesión", "This session")}: ${label(me)}` : t("Esta sessão não está no barramento.", "Esta sesión no está en el bus.", "This session is not on the bus.")}\n\n${others.length ? others.map(label).join("\n") : t("Nenhuma outra sessão aberta. Abra o Pink em outra janela para o agente conversar com ela.", "Ninguna otra sesión abierta. Abre Pink en otra ventana para que el agente hable con ella.", "No other open session. Open Pink in another window so the agent can talk to it.")}`, "info");
+		}),
 	});
 
 	return { drain, register, unregister, me: () => me };

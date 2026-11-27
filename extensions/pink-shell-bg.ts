@@ -5,7 +5,7 @@
 // A ferramenta continua se chamando bash/powershell e a execução é a original (createBashToolDefinition), então
 // permissões, hooks, RTK e modo plano valem igual. Ao fechar, trocar ou recarregar a sessão os processos são encerrados.
 // Sem tela (pink -p, subagente) o processo acabaria antes do resultado: o comando espera como antes.
-import { choose, t } from "./pink-i18n.ts";
+import { type Choice, choose, completeFrom, t, unknown } from "./pink-i18n.ts";
 import { createBashToolDefinition, createPowerShellToolDefinition, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -197,27 +197,32 @@ export function createShellJobs(pink: any, { now = Date.now, write = muxWrite } 
 		},
 	});
 
+	const none = () => t("Nenhum processo em segundo plano. Peça ao agente para rodar um comando em segundo plano.", "Ningún proceso en segundo plano. Pide al agente que ejecute un comando en segundo plano.", "No background processes. Ask the agent to run a background command.");
+	const options = (): Choice[] => [
+		{ value: "listar", description: jobs.size ? t("mostra os que estão rodando", "muestra los que están corriendo", "shows the running ones") : t("nada rodando agora", "nada corriendo ahora", "nothing running now") },
+		...(jobs.size ? [{ value: "encerrar todos", description: t("para todos", "detiene todos", "stops all") }] : []),
+		...[...jobs.keys()].map((id) => ({ value: `encerrar ${id}` })),
+	];
 	pink.registerCommand("processos", {
 		description: t("Comandos em segundo plano: lista; 'encerrar <n>' ou 'encerrar todos'", "Comandos en segundo plano: lista; 'encerrar <n>' o 'encerrar todos'", "Background commands: list; 'stop <n>' or 'stop all'"),
-		getArgumentCompletions: (prefix: string) =>
-			["encerrar todos", ...[...jobs.keys()].map((id) => `encerrar ${id}`)].filter((item) => item.startsWith(prefix)).map((value) => ({ value, label: value })),
+		getArgumentCompletions: completeFrom(options),
 		handler: async (args: string, ctx: any) => {
 			if (!args.trim() && jobs.size) {
-				const choice = await choose(ctx, "/processos", [
-					{ value: "listar", description: t("mostra os que estão rodando", "muestra los que están corriendo", "shows the running ones") },
-					...["encerrar todos", ...[...jobs.keys()].map((id) => `encerrar ${id}`)].map((value) => ({ value })),
-				]);
+				const choice = await choose(ctx, "/processos", options());
 				if (choice === undefined) return;
-				args = choice === "listar" ? "" : choice;
+				args = choice;
 			}
 			const [verb, target] = args.trim().split(/\s+/);
+			if (verb && !["listar", "list", "encerrar", "stop"].includes(verb)) return unknown(ctx, "/processos", args.trim(), options());
+			if ((verb === "encerrar" || verb === "stop") && !jobs.size) return void ctx.ui.notify(none(), "warning");
 			if (verb === "encerrar" || verb === "stop") {
 				const targets = target === "todos" || target === "all" ? [...jobs.values()] : ([find(target)].filter(Boolean) as Job[]);
 				for (const job of targets) job.controller.abort();
-				ctx.ui.notify(targets.length ? t(`Encerrando ${targets.length} processo(s).`, `Deteniendo ${targets.length} proceso(s).`, `Stopping ${targets.length} process(es).`) : t("Use /processos encerrar <n> ou /processos encerrar todos.", "Usa /processos encerrar <n> o /processos encerrar todos.", "Use /processos stop <n> or /processos stop all."), targets.length ? "info" : "warning");
+				if (!targets.length) return unknown(ctx, "/processos", args.trim(), options());
+				ctx.ui.notify(t(`Encerrando ${targets.length} processo(s).`, `Deteniendo ${targets.length} proceso(s).`, `Stopping ${targets.length} process(es).`), "info");
 				return;
 			}
-			ctx.ui.notify(jobs.size ? lines().join("\n") : t("Nenhum processo em segundo plano.", "Ningún proceso en segundo plano.", "No background processes."), "info");
+			ctx.ui.notify(jobs.size ? lines().join("\n") : none(), "info");
 		},
 	});
 

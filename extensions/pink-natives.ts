@@ -5,7 +5,7 @@
 // - Headroom: o MCP da máquina (127.0.0.1:8789), só se ele se apresentar como headroom;
 // - graphify: o MCP do grafo do projeto (graphify-out/graph.json), só em pasta confiável.
 // Tudo falha aberto: sem a ferramenta, o Pink segue igual.
-import { t } from "./pink-i18n.ts";
+import { noArgs, t } from "./pink-i18n.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -171,7 +171,7 @@ export async function natives(pink, deps) {
 
 	pink.registerCommand?.("ferramentas", {
 		description: t("Liga ou desliga as ferramentas opcionais (Ponytail, RTK, Headroom, graphify)", "Activa o desactiva las herramientas opcionales (Ponytail, RTK, Headroom, graphify)", "Turns the optional tools on or off (Ponytail, RTK, Headroom, graphify)"),
-		handler: async (_args, ctx) => {
+		handler: noArgs("/ferramentas", async (_args, ctx) => {
 			// a sonda do Headroom (até 1,5 s) roda uma vez por abertura do menu, não a cada Enter
 			const headroomOnline = await installed.headroom();
 			for (;;) {
@@ -197,7 +197,7 @@ export async function natives(pink, deps) {
 				if (id === "graphify") syncGraphify(ctx);
 				if (id === "ponytail") ctx.ui.notify?.(t("O Ponytail liga ou desliga depois do /reload", "Ponytail se activa o desactiva después de /reload", "Ponytail turns on or off after /reload"), "info");
 			}
-		},
+		}),
 	});
 	return { report, headroomDone, file };
 }

@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Choice, choose, completeFrom, t } from "./pink-i18n.ts";
+import { type Choice, choose, completeFrom, t, unknown } from "./pink-i18n.ts";
 
 export const MODEL = {
 	name: "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
@@ -380,6 +380,7 @@ export default function (pink: any) {
 				const done = await install({ progress: (text) => ctx.ui.notify(text, "info") });
 				return ctx.ui.notify(done, installed() ? "info" : "error");
 			}
+			if (verb && !["status", "estado"].includes(verb)) return unknown(ctx, "/microfone", verb, MIC_CHOICES());
 			const view = microfone.view();
 			ctx.ui.notify(
 				view.installed

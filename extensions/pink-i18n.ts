@@ -58,7 +58,7 @@ export function t(pt: string, es: string, en: string): string {
 export type Choice = { value: string; label?: string; description?: string };
 export const completeFrom = (choices: () => Choice[]) => (prefix: string) => {
 	const typed = String(prefix ?? "").trimStart().toLowerCase();
-	const hits = choices().filter((choice) => choice.value.startsWith(typed));
+	const hits = choices().filter((choice) => choice.value.toLowerCase().startsWith(typed));
 	return hits.length ? hits.map((choice) => ({ label: choice.value, ...choice })) : null;
 };
 export async function choose(ctx: any, title: string, choices: Choice[]): Promise<string | undefined> {
@@ -68,6 +68,27 @@ export async function choose(ctx: any, title: string, choices: Choice[]): Promis
 	const picked = await ctx.ui.select(title, labels);
 	const at = picked === undefined ? -1 : labels.indexOf(picked);
 	return at < 0 ? undefined : choices[at].value;
+}
+
+// argumento que o comando não conhece: dizer o que vale, nunca fazer outra coisa calado (owner 2026-11-27)
+export function unknown(ctx: any, command: string, typed: string, choices: Choice[]) {
+	const list = choices.map((choice) => (choice.description ? `${choice.value} (${choice.description})` : choice.value)).join(", ");
+	ctx?.ui?.notify?.(t(`${command}: "${typed}" não é uma opção. Opções: ${list}.`, `${command}: "${typed}" no es una opción. Opciones: ${list}.`, `${command}: "${typed}" is not an option. Options: ${list}.`), "warning");
+}
+export const noArgs = (command: string, handler: (args: any, ctx: any) => any) => async (args: any, ctx: any) => {
+	const typed = String(args ?? "").trim();
+	if (typed) return void ctx?.ui?.notify?.(t(`${command} não tem opções ("${typed}" não vale). Use só ${command}.`, `${command} no tiene opciones ("${typed}" no vale). Usa solo ${command}.`, `${command} takes no options ("${typed}" is not valid). Use just ${command}.`), "warning");
+	return handler(args, ctx);
+};
+
+// comandos do motor que não aceitam argumento: com um texto depois, o motor manda a linha ao modelo como mensagem
+// shortcut: lista fixa; um comando novo do motor sem argumento entra aqui
+const BARE_BUILTINS = /^\/(resume|settings|logout|tree|fork|session|scoped-models|trust)[ \t]+\S[^\n]*$/;
+export function builtinWithArgs(event: any, ctx: any) {
+	const name = event?.source === "extension" ? undefined : BARE_BUILTINS.exec(String(event?.text ?? "").trim())?.[1];
+	if (!name) return { action: "continue" };
+	ctx?.ui?.notify?.(t(`/${name} não tem opções: nada foi enviado ao modelo. Use só /${name}.`, `/${name} no tiene opciones: no se envió nada al modelo. Usa solo /${name}.`, `/${name} takes no options: nothing was sent to the model. Use just /${name}.`), "warning");
+	return { action: "handled" };
 }
 
 // para os patches do motor (rebrand.json), que não importam módulos: globalThis.__pinkT(pt, es, en)

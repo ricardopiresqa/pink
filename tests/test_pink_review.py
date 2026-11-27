@@ -366,7 +366,7 @@ def test_an_unknown_ref_gets_a_clear_message(review_out: dict) -> None:
 
 
 def test_outside_git_gets_a_clear_message(review_out: dict) -> None:
-    assert review_out["collect"]["outside"]["error"] == "Esta pasta não é um repositório git."
+    assert review_out["collect"]["outside"]["error"] == "Esta pasta não é um repositório git. Abra o Pink numa pasta com git (ou rode git init)."
 
 
 def test_ref_validation_table(review_out: dict) -> None:
@@ -386,7 +386,7 @@ def test_a_huge_diff_is_cut_with_a_note(review_out: dict) -> None:
 
 
 def test_a_git_that_is_not_there_says_not_a_repository(review_out: dict) -> None:
-    assert review_out["noGitFake"] == "Esta pasta não é um repositório git."
+    assert review_out["noGitFake"] == "Esta pasta não é um repositório git. Abra o Pink numa pasta com git (ou rode git init)."
 
 
 def test_no_diff_and_no_untracked_is_nothing_to_review(review_out: dict) -> None:
@@ -439,7 +439,7 @@ def test_a_clean_repository_notifies_and_sends_nothing(review_out: dict) -> None
 
 def test_outside_git_notifies_an_error_and_sends_nothing(review_out: dict) -> None:
     h = review_out["hPlain"]
-    assert h["sent"] == 0 and h["notes"] == [{"t": "Esta pasta não é um repositório git.", "l": "error"}]
+    assert h["sent"] == 0 and h["notes"] == [{"t": "Esta pasta não é um repositório git. Abra o Pink numa pasta com git (ou rode git init).", "l": "error"}]
 
 
 def test_a_dirty_repository_writes_the_diff_to_a_temp_folder_and_sends_the_review(review_out: dict) -> None:

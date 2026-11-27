@@ -3,7 +3,7 @@
 // O total vem do núcleo (getContextUsage, medido na última resposta); as partes são estimadas.
 // shortcut: estimativa por caracteres/4, como o estimateTokens do núcleo; trocar por tokenizador do modelo se a diferença importar
 
-import { t } from "./pink-i18n.ts";
+import { noArgs, t } from "./pink-i18n.ts";
 export const estimate = (text: unknown) => Math.ceil(String(text ?? "").length / 4);
 const IMAGE_TOKENS = 1200; // como o núcleo: imagem conta fixo, não o base64
 
@@ -95,7 +95,7 @@ export default function (pink: any) {
 	if (process.env.PINK_SUBAGENT) return;
 	pink.registerCommand("context", {
 		description: t("Mostra o que ocupa o contexto: prompt, ferramentas, AGENTS.md, memória, skills, conversa e espaço livre", "Muestra lo que ocupa el contexto: prompt, herramientas, AGENTS.md, memoria, skills, conversación y espacio libre", "Shows what fills the context: prompt, tools, AGENTS.md, memory, skills, conversation and free space"),
-		handler: async (_args: string, ctx: any) => {
+		handler: noArgs("/context", async (_args: string, ctx: any) => {
 			const options = ctx.getSystemPromptOptions?.() ?? {};
 			const active = new Set<string>(pink.getActiveTools?.() ?? []);
 			const usage = ctx.getContextUsage?.();
@@ -111,6 +111,6 @@ export default function (pink: any) {
 				conversationEstimate: conversationEstimate(branch),
 			});
 			ctx.ui.notify(render(result), "info");
-		},
+		}),
 	});
 }

@@ -197,7 +197,7 @@ def test_3_the_widget_lists_the_running_job_and_the_command_lists_and_cancels(fa
     assert facts["completions"] == ["cancelar todos", "cancelar 1"]
     assert facts["cancelNote"] == {"text": "Cancelando 1 subagente(s).", "level": "info"}
     assert facts["afterCancelWidget"] is None and facts["sentAfterCancel"] == 1  # some do widget; o aviso de cancelado vai como nextTurn
-    assert facts["emptyListing"] == "Nenhum subagente em segundo plano."
+    assert facts["emptyListing"] == "Nenhum subagente em segundo plano. Peça ao agente para rodar um subagente em segundo plano."
     assert facts["cancelAll"]["aborted"] == [True, True] and len(facts["cancelAll"]["sent"]) == 2
     assert facts["badCancel"] == "warning"
 

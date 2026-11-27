@@ -3,7 +3,7 @@
 //   /loop confere o deploy      sem intervalo: o agente escolhe o ritmo chamando schedule_wakeup ao fim de cada rodada
 //   /loop parar  ou  Esc        encerra; /loop sozinho mostra o loop ativo
 // Tudo vive em timers desta sessão: fechar, trocar ou recarregar (session_shutdown) cancela; nada fica agendado fora dela.
-import { t } from "./pink-i18n.ts";
+import { completeFrom, t } from "./pink-i18n.ts";
 import { Type } from "typebox";
 
 export const MIN_SECONDS = 60;
@@ -186,7 +186,10 @@ export default function (pink: any) {
 	pink.on("session_shutdown", () => loop.shutdown());
 	pink.registerCommand("loop", {
 		description: t("Repete uma tarefa: /loop 5m <tarefa> (intervalo fixo), /loop <tarefa> (o agente escolhe o ritmo), /loop parar", "Repite una tarea: /loop 5m <tarea> (intervalo fijo), /loop <tarea> (el agente elige el ritmo), /loop parar", "Repeats a task: /loop 5m <task> (fixed interval), /loop <task> (the agent picks the pace), /loop stop"),
-		getArgumentCompletions: (prefix: string) => ("parar".startsWith(prefix) ? [{ value: "parar", label: "parar" }] : null),
+		getArgumentCompletions: completeFrom(() => [
+			{ value: "5m ", label: t("5m <tarefa>", "5m <tarea>", "5m <task>"), description: t("repete a cada 5 min; sem tempo (/loop <tarefa>) o agente escolhe o ritmo", "repite cada 5 min; sin tiempo (/loop <tarea>) el agente elige el ritmo", "repeats every 5 min; without a time (/loop <task>) the agent picks the pace") },
+			{ value: "parar", description: t("encerra o loop", "termina el loop", "ends the loop") },
+		]),
 		handler: async (args: string, ctx: any) => loop.start(args ?? "", ctx),
 	});
 }

@@ -14,7 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Type } from "typebox";
-import { type Choice, choose, completeFrom, t } from "./pink-i18n.ts";
+import { type Choice, choose, completeFrom, t, unknown } from "./pink-i18n.ts";
 
 const TELA_CHOICES = (): Choice[] => [
 	{ value: "status", description: t("ligada ou desligada?", "¿activada o desactivada?", "on or off?") },
@@ -662,6 +662,7 @@ export function createTela(pink: any, { env = process.env, run = mcpRun as Run, 
 				const done = await installer({ env });
 				return ctx.ui.notify(done, /^(Tela|Pantalla|Screen): cua-driver .* (instalado|installed)/.test(done) ? "info" : "error");
 			}
+			if (verb && !["ligar", "on", "activar", "desligar", "off", "desactivar", "status", "estado"].includes(verb)) return unknown(ctx, "/tela", verb, TELA_CHOICES());
 			const text = ["ligar", "on", "activar"].includes(verb) ? await turnOn() : ["desligar", "off", "desactivar"].includes(verb) ? turnOff() : status();
 			ctx.ui.notify(text, /^(Não|No pude|Could not|Tela: |Pantalla: |Screen: )/.test(text) ? "error" : "info");
 		},

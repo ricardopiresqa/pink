@@ -11,7 +11,7 @@
 // matcher: expressão regular sobre o nome da ferramenta, inteira, sem diferença de maiúsculas; vazio ou "*" = todas.
 // Diferença do Claude Code: tool_name chega como no Pink (bash, write, edit), sem session_id/transcript_path.
 // Em subagente (PINK_SUBAGENT) só rodam PreToolUse e PostToolUse.
-import { t } from "./pink-i18n.ts";
+import { noArgs, t } from "./pink-i18n.ts";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -134,12 +134,12 @@ export function hooksExtension(pink, deps = {}) {
 	pink.events?.on?.("pink:agent_settled", (data) => void Promise.resolve(fire("Stop", data?.ctx, { aborted: Boolean(data?.aborted) })).catch(() => undefined));
 	pink.registerCommand?.("hooks", {
 		description: t("Mostra os hooks em uso (usuário e projeto confiável)", "Muestra los hooks en uso (usuario y proyecto de confianza)", "Shows the hooks in use (user and trusted project)"),
-		handler: async (_args, ctx) => {
+		handler: noArgs("/hooks", async (_args, ctx) => {
 			const files = filesFor(ctx);
 			const { hooks, errors } = loadHooks(files, read);
 			const lines = [`${t("Arquivos", "Archivos", "Files")}: ${files.join(" · ")}`, ...EVENTS.map((e) => `${e}: ${hooks[e].map((h) => h.command).join(" | ") || "-"}`), ...errors.map((e) => `${t("Erro", "Error", "Error")}: ${e}`)];
 			ctx.ui.notify?.(lines.join("\n"), errors.length ? "warning" : "info");
-		},
+		}),
 	});
 }
 

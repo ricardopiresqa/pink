@@ -4,7 +4,7 @@
 // processo só grava onde o SID do Pink tem permissão (a pasta do projeto e um temporário próprio) ou onde Todos já gravam
 // (limite conhecido). Leitura e rede não mudam. O Job Object do helper mata a árvore inteira junto com ele.
 // Os comandos que a pessoa roda com ! não passam pelo sandbox: são dela. Linux e macOS ficam para depois.
-import { type Choice, choose, completeFrom, t } from "./pink-i18n.ts";
+import { type Choice, choose, completeFrom, t, unknown } from "./pink-i18n.ts";
 
 const SANDBOX_CHOICES = (): Choice[] => [
 	{ value: "status", description: t("ligado ou desligado?", "¿activado o desactivado?", "on or off?") },
@@ -297,6 +297,7 @@ export default function (pink: any) {
 			if (["ligar", "on", "activar"].includes(verb)) text = await sandbox.on(root, (note) => ctx.ui.notify(note, "info"));
 			else if (["desligar", "off", "desactivar"].includes(verb)) text = sandbox.off();
 			else if (["remover", "remove", "quitar"].includes(verb)) text = await sandbox.remove(root);
+			else if (verb && !["status", "estado"].includes(verb)) return unknown(ctx, "/sandbox", verb, SANDBOX_CHOICES());
 			else text = sandbox.status();
 			label(ctx);
 			ctx.ui.notify(text, /^(Não|No |Could not|Did not)|não consegui|não encontrad|no pude|no encontr|could not|not found/i.test(text) ? "error" : "info");

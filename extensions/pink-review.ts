@@ -3,7 +3,7 @@
 // branch (commits e o que não foi commitado). O primeiro termo é sempre o branch. O diff vai para um arquivo temporário e o
 // agente principal chama o subagente "revisor", que só lê (read, grep, find, ls, sem MCP) e não vê a conversa.
 // Só em pasta confiável: o git lê a configuração do repositório e ela pode rodar programas (textconv, fsmonitor).
-import { t } from "./pink-i18n.ts";
+import { completeFrom, t } from "./pink-i18n.ts";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -40,18 +40,23 @@ export const cleanName = (name: string) => {
 	return clean.length > MAX_NAME ? `${clean.slice(0, MAX_NAME)}…` : clean;
 };
 
+const branches = (cwd: string, run: Git = git) => String(run(["for-each-ref", "--format=%(refname:short)", "refs/heads"], cwd).out ?? "").split(/\r?\n/).filter(Boolean);
+
 type Found = { error?: string; empty?: boolean; diff?: string; files?: string[]; extra?: number; label?: string; root?: string };
 
 export function collect(cwd: string, base: string | undefined, run: Git = git): Found {
 	const top = run(["rev-parse", "--show-toplevel"], cwd);
-	if (!top.ok) return { error: t("Esta pasta não é um repositório git.", "Esta carpeta no es un repositorio git.", "This folder is not a git repository.") };
+	if (!top.ok) return { error: t("Esta pasta não é um repositório git. Abra o Pink numa pasta com git (ou rode git init).", "Esta carpeta no es un repositorio git. Abre Pink en una carpeta con git (o ejecuta git init).", "This folder is not a git repository. Open Pink in a git folder (or run git init).") };
 	const root = path.resolve(top.out.trim()); // caminhos do diff e do ls-files ficam relativos à raiz
 	let from = "HEAD";
 	let label = t("mudanças não commitadas", "cambios sin commit", "uncommitted changes");
 	if (base) {
 		if (!validRef(base)) return { error: t(`Referência inválida: ${base}`, `Referencia no válida: ${base}`, `Invalid reference: ${base}`) };
 		const mergeBase = run(["merge-base", base, "HEAD"], root);
-		if (!mergeBase.ok) return { error: t(`Não achei a base com ${base}: ${mergeBase.err || "referência desconhecida"}`, `No encontré la base con ${base}: ${mergeBase.err || "referencia desconocida"}`, `Could not find the base with ${base}: ${mergeBase.err || "unknown reference"}`) };
+		if (!mergeBase.ok) {
+			const valid = ["HEAD", ...branches(root, run)].slice(0, 20).join(", ");
+			return { error: t(`Não achei a base com ${base}: ${mergeBase.err || "referência desconhecida"}\nVale: /review, ou /review <branch> com ${valid}`, `No encontré la base con ${base}: ${mergeBase.err || "referencia desconocida"}\nVale: /review, o /review <rama> con ${valid}`, `Could not find the base with ${base}: ${mergeBase.err || "unknown reference"}\nValid: /review, or /review <branch> with ${valid}`) };
+		}
 		from = mergeBase.out.trim();
 		label = t(`mudanças desde ${base}`, `cambios desde ${base}`, `changes since ${base}`);
 	} else if (!run(["rev-parse", "--verify", "--quiet", "HEAD"], root).ok) from = EMPTY_TREE;
@@ -99,8 +104,18 @@ export function sweepStale(tmp = os.tmpdir(), now = Date.now()) {
 export default function (pink: any) {
 	if (process.env.PINK_SUBAGENT) return; // subagente não abre outro subagente
 	const dirs: string[] = [];
-	pink.on("session_start", async () => sweepStale());
+	let session: any;
+	pink.on("session_start", async (_event: any, ctx: any) => {
+		session = ctx;
+		sweepStale();
+	});
 	pink.registerCommand("review", {
+		// HEAD primeiro: Enter na primeira sugestão continua sendo "só o não commitado"
+		getArgumentCompletions: (prefix: string) => {
+			if (session?.isProjectTrusted?.() !== true) return null;
+			const found = branches(session.cwd ?? process.cwd());
+			return completeFrom(() => [{ value: "HEAD", description: t("só o que não foi commitado", "solo lo no confirmado", "only uncommitted changes") }, ...found.map((name) => ({ value: name, description: t(`tudo desde ${name}`, `todo desde ${name}`, `everything since ${name}`) }))])(prefix);
+		},
 		description: t("Revisão independente (subagente só leitura) do que não foi commitado, ou de tudo desde um branch: /review [branch] [foco]", "Revisión independiente (subagente solo lectura) de lo no confirmado, o de todo desde una rama: /review [rama] [foco]", "Independent review (read-only subagent) of uncommitted changes, or of everything since a branch: /review [branch] [focus]"),
 		handler: async (args: string, ctx: any) => {
 			if (ctx?.isProjectTrusted?.() !== true) return ctx.ui.notify(t("Pasta não confiável: o /review fica desligado (o git do projeto poderia rodar programas dele). Confie na pasta para usar.", "Carpeta no confiable: /review está desactivado (el git del proyecto podría ejecutar programas suyos). Confía en la carpeta para usarlo.", "Untrusted folder: /review is disabled (the project's git could run its programs). Trust the folder to use it."), "error");

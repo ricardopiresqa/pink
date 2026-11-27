@@ -9,6 +9,7 @@ vazia entre o "Trabalhando" e a caixa, e as personas do Thoth (~/.claude/agents/
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -23,7 +24,7 @@ from test_f50 import built, cli, fake_provider, package_dir  # noqa: E402, F401
 DRIVER = r"""
 const [i18nUrl, uiUrl, agentsUrl, home] = process.argv.slice(1);
 const out = {};
-const { choose, completeFrom, setLang } = await import(i18nUrl);
+const { builtinWithArgs, choose, completeFrom, noArgs, setLang, unknown } = await import(i18nUrl);
 setLang("pt");
 const choices = () => [{ value: "status", description: "como está" }, { value: "falar" }, { value: "instalar" }];
 out.completeAll = completeFrom(choices)("").map((item) => item.value);
@@ -35,6 +36,18 @@ out.picked = await choose(ui((labels) => labels[1]), "/microfone", choices());
 out.cancelled = (await choose(ui(() => undefined), "/microfone", choices())) ?? null;
 out.noScreen = await choose({ hasUI: false }, "/microfone", choices());
 out.asked = asked[0];
+const told = [];
+const screen = { ui: { notify: (text, level) => told.push([text, level]) } };
+unknown(screen, "/microfone", "zzz", choices());
+let ran = 0;
+const bare = noArgs("/context", () => { ran++; });
+await bare("zzz", screen);
+await bare("  ", screen);
+out.told = [...told];
+out.builtin = ["/resume abc", "  /tree x ", "/resume", "/resumex a", "/model opus", "/session a\nb", "ver /resume a"].map((text) => builtinWithArgs({ text, source: "interactive" }, screen).action);
+out.builtinExtension = builtinWithArgs({ text: "/resume a", source: "extension" }, screen).action;
+out.ran = ran;
+out.completeCase = completeFrom(() => [{ value: "HEAD" }])("he").map((item) => item.value);
 const { belowBox, agentLine } = await import(uiUrl);
 const theme = { fg: (_color, text) => text, bold: (text) => text };
 const agents = [{ agent: "tifa", task: "rodar os cenários", started: 1000 }];
@@ -89,6 +102,13 @@ def test_the_options_feed_the_autocomplete_and_the_menu(menus: dict) -> None:
     assert menus["asked"] == ["/microfone", ["status · como está", "falar", "instalar"]]
 
 
+def test_an_unknown_argument_says_what_is_valid(menus: dict) -> None:
+    (wrong, level), (extra, _) = menus["told"]
+    assert level == "warning" and '"zzz"' in wrong and "status (como está), falar, instalar" in wrong
+    assert "/context não tem opções" in extra and menus["ran"] == 1  # com argumento não roda; sem, roda
+    assert menus["completeCase"] == ["HEAD"]
+
+
 def test_subagents_show_below_the_box_only_without_the_side_column(menus: dict) -> None:
     assert menus["belowSide"] == []  # tela cheia com a coluna: eles ficam na lateral, abaixo da SESSÃO
     assert menus["belowEmpty"] == []
@@ -105,6 +125,11 @@ def test_thoth_personas_are_pink_subagents_by_their_short_name(menus: dict) -> N
     assert "tifa" not in menus["projectOnly"]  # escopo só do projeto: as do usuário ficam de fora
 
 
+def test_a_builtin_command_with_extra_text_is_not_sent_to_the_model(menus: dict) -> None:
+    assert menus["builtin"] == ["handled", "handled", "continue", "continue", "continue", "continue", "continue"]
+    assert menus["builtinExtension"] == "continue"
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="o terminal de teste usa ConPTY (pywinpty)")
 def test_tab_and_enter_on_a_command_show_its_options(cli: Path, fake_provider: int, tmp_path: Path) -> None:
     from f50_tui_probe import run_tui
@@ -117,3 +142,33 @@ def test_tab_and_enter_on_a_command_show_its_options(cli: Path, fake_provider: i
     screens = run_tui(cli, tmp_path, [(None, 8.0)] + [(ch, 0.8) for ch in "/microfone"] + [("\x1b", 1.0), ("\r", 2.5)], columns=110, rows=30)
     menu = "\n".join(screens[-1])
     assert "status · " in menu and "falar · " in menu and "instalar · " in menu, menu  # Enter sem nada: o menu
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="o terminal de teste usa ConPTY (pywinpty)")
+def test_space_opens_the_options_of_every_level(cli: Path, fake_provider: int, tmp_path: Path) -> None:
+    """Owner 2026-11-27: depois do Tab no agente o espaço não abria os modelos. O claude é de mentira (a lista dele é fixa)."""
+    from f50_tui_probe import run_tui
+    from test_pink_questionnaire_tui import write_models
+
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    (stubs / "claude.cmd").write_text("@exit /b 0\n", encoding="ascii")
+    write_models(tmp_path, fake_provider, "ask-long")
+    path = os.pathsep.join([str(stubs), str(Path(shutil.which("node")).parent), os.environ["SYSTEMROOT"] + "\\System32"])
+    steps = [(None, 8.0)] + [(ch, 0.3) for ch in "/agen"] + [("\t", 2.0), ("\t", 1.0), (" ", 2.0), ("\t", 1.0), (" ", 2.0)]
+    screens = run_tui(cli, tmp_path, steps, extra_env={"PATH": path, "PINK_LANG": "pt"}, columns=110, rows=30)
+    agents, models, efforts = ("\n".join(screens[index]) for index in (-5, -3, -1))
+    assert "conversar com o claude" in agents, agents
+    assert "opus" in models and "sonnet" in models, models
+    assert "xhigh" in efforts and "/agente claude opus" in efforts, efforts
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="o terminal de teste usa ConPTY (pywinpty)")
+def test_resume_with_extra_text_warns_in_the_real_editor(cli: Path, fake_provider: int, tmp_path: Path) -> None:
+    from f50_tui_probe import run_tui
+    from test_pink_questionnaire_tui import write_models
+
+    write_models(tmp_path, fake_provider, "ask-long")
+    steps = [(None, 8.0)] + [(ch, 0.2) for ch in "/resume zzz"] + [("\r", 3.0)]
+    screen = "\n".join(run_tui(cli, tmp_path, steps, extra_env={"PINK_LANG": "pt"}, columns=140, rows=40)[-1])
+    assert "nada foi enviado ao modelo" in screen, screen

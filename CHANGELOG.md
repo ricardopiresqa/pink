@@ -3,6 +3,18 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.19] - 2026-11-27
+
+- `/resume`, `/settings`, `/tree` e outros comandos sem opções, quando digitados com um texto depois, não são mais enviados ao modelo: o Pink avisa.
+- Excluir sessão agora pergunta na própria linha.
+- A lista de sessões mostra o nome em vez de "(sem mensagens)".
+- Comandos sem ficar no escuro: o espaço depois do comando (e de cada nível, como em /agente <agente> <modelo>) abre as
+  opções; /loop, /review, /themes, /modo, /processos e /subagentes sugerem o que vale, com descrição.
+- Argumento errado diz o que vale em vez de fazer outra coisa calado (/memoria, /microfone, /sandbox, /tela,
+  /processos, /subagentes, /themes, /review, /session-open e os comandos sem opções, como /context e /notificacoes).
+- Avisos de "nada para mostrar" ou "não instalado" dizem o que fazer (/agente, /review, /sessoes, /sessions, /todos).
+- /skill-nova avisa o que está fazendo.
+
 ## [1.0.18] - 2026-11-27
 
 - Subagentes aparecem enquanto trabalham: na lateral eles não somem mais quando a coluna está cheia, e no /agente o

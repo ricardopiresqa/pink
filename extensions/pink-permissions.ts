@@ -11,7 +11,7 @@
 // - Limite de rede de segurança: gravar por bash (echo > .env, cp, sed -i) não passa pela proteção de arquivos, e
 //   ofuscação ($(echo rm), eval) escapa do padrão. Isolamento de verdade é o sandbox do sistema, não isto.
 // - /permissoes mostra as regras em uso.
-import { t } from "./pink-i18n.ts";
+import { noArgs, t } from "./pink-i18n.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -232,7 +232,7 @@ export function permissions(pink, deps = {}) {
 	});
 	pink.registerCommand?.("permissoes", {
 		description: t("Mostra as permissões em uso (regras do usuário, do projeto e o padrão do Pink)", "Muestra los permisos en uso (reglas del usuario, del proyecto y el predeterminado de Pink)", "Shows the permissions in use (user rules, project rules and Pink's default)"),
-		handler: async (_args, ctx) => {
+		handler: noArgs("/permissoes", async (_args, ctx) => {
 			const files = filesFor(ctx);
 			const rules = loadRules(files, read);
 			const lines = [
@@ -244,7 +244,7 @@ export function permissions(pink, deps = {}) {
 				...rules.errors.map((e) => `${t("Erro", "Error", "Error")}: ${e}`),
 			];
 			ctx.ui.notify?.(lines.join("\n"), rules.errors.length ? "warning" : "info");
-		},
+		}),
 	});
 	return { sessionAllowed };
 }
