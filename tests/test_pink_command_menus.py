@@ -189,6 +189,11 @@ def test_agente_shows_what_it_is_doing_while_it_works(cli: Path, fake_provider: 
     steps = [(None, 8.0)] + [(ch, 0.15) for ch in "/agente opencode fake/modelo"] + [("\r", 3.0)] + [(ch, 0.15) for ch in "oi"] + [("\r", 6.0)]
     screen = "\n".join(run_tui(cli, tmp_path, steps, extra_env={"PATH": path, "PINK_LANG": "pt"}, columns=90, rows=40)[-1])
     assert "git status --short" in screen and "muito muito" in screen and "Trabalhando" in screen, screen
+    # tela larga: ALTERAÇÕES e SESSÃO da direita são as do agente, durante a resposta e depois dela
+    screens = run_tui(cli, tmp_path, steps + [("", 10.0)], extra_env={"PATH": path, "PINK_LANG": "pt"}, columns=170, rows=50)
+    during, after = "\n".join(screens[-2]), "\n".join(screens[-1])
+    assert "Trabalhando" in during and "alterado.txt  " in during and "SESSÃO  opencode" in during, during
+    assert "alterado.txt  " in after and "SESSÃO  opencode" in after and "1.2K entrada" in after and "modelo modelo" in after, after
 
 
 def test_a_provider_model_shows_what_it_is_doing_while_it_works(cli, fake_provider, tmp_path):

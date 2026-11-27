@@ -239,6 +239,34 @@ function tela(action: unknown, args: any = {}) {
 	return ["tela ·", String(action || "?"), what].filter(Boolean).join(" ");
 }
 
+// arquivos que o agente editou ou criou nesta resposta, para ALTERAÇÕES (mesmos nomes de ferramenta de pinkTool)
+export function fileChanges(result: any, cwd = "") {
+	const out: { path: string; status: string }[] = [];
+	for (const message of result.messages) {
+		for (const part of message.content ?? []) {
+			if (part.type !== "toolCall") continue;
+			const raw = String(part.name ?? "").toLowerCase();
+			const args = part.arguments ?? {};
+			const file = args.path ?? args.file_path ?? args.filePath ?? args.notebook_path;
+			if (!file || !["edit", "write"].includes(NAMES[raw] ?? raw)) continue;
+			out.push({ path: cwd && path.isAbsolute(String(file)) ? path.relative(cwd, String(file)) : String(file), status: args.created ? "novo" : "editado" });
+		}
+	}
+	return out;
+}
+
+// SESSÃO e ALTERAÇÕES com o agente ligado: os turnos dele nesta sessão mais o que está em andamento
+export function agentPanel(entries: any[] | undefined, name: string, model = "", live?: any, session = "", cwd = "") {
+	const turns = (entries ?? []).filter((entry) => entry?.type === "custom_message" && entry.customType === "pink-agente" && entry.details?.agent === name).map((entry) => entry.details);
+	if (live) turns.push({ usage: live.usage, model: live.model, session });
+	// o codex informa o total da conversa inteira (vale o último de cada uma); os outros, só o de cada resposta
+	const usages = name === "codex" ? [...new Map(turns.filter((turn) => turn.usage?.input || turn.usage?.output).map((turn) => [turn.session, turn.usage])).values()] : turns.map((turn) => turn.usage);
+	const sum = (key: string) => usages.reduce((total: number, usage: any) => total + (Number(usage?.[key]) || 0), 0);
+	const models = [...new Set(turns.map((turn) => turn.model).filter((used) => used && used !== name))];
+	const pending = live ? [{ type: "custom_message", customType: "pink-agente", details: { changes: fileChanges(live, cwd) } }] : [];
+	return { name, models: models.length ? models : model ? [model] : [], input: sum("input"), output: sum("output"), cost: sum("cost"), answered: turns.length - (live ? 1 : 0), pending };
+}
+
 // os passos da resposta, na ordem: pensou, ferramentas e textos (o desenho usa; o modelo do Pink lê o texto puro)
 export function steps(result: any, cwd = "") {
 	const out: any[] = [];
@@ -357,6 +385,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 	let active: { agent: any; resume: any; controller?: AbortController; queue?: string[]; live?: any; handoff?: string[] } | undefined;
 	let ticker: ReturnType<typeof setInterval> | undefined;
 	let lastUi: any;
+	(globalThis as any).__pinkAgentPanel = (entries: any[]) => active && agentPanel(entries, active.agent.name, active.agent.model, active.controller ? active.live : undefined, active.resume?.id, screenCtx?.cwd);
 
 	// "⠴ Trabalhando · 2s · ↓ 0 tokens" acima da caixa, com o mesmo Loader do Pink: o dele só aparece quando o modelo do Pink
 	// responde, e este ocupa o mesmo lugar
@@ -591,7 +620,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 			if (!current.agent.model && result.model && result.model !== name) (globalThis as any).__pinkExternalAgent = { name, model: result.model, effort: current.agent.effort };
 		}
 		const error = result.stopReason === "error" ? String(result.errorMessage ?? t("erro", "error", "error")) : undefined;
-		pink.sendMessage({ customType: "pink-agente", display: true, content: render(result, ctx.cwd), details: { agent: name, session: current.resume?.id, model: result.model, usage: result.usage, error, steps: steps(result, ctx.cwd), ms: Date.now() - started, output: outputOf(result) } });
+		pink.sendMessage({ customType: "pink-agente", display: true, content: render(result, ctx.cwd), details: { agent: name, session: current.resume?.id, model: result.model, usage: result.usage, error, steps: steps(result, ctx.cwd), changes: fileChanges(result, ctx.cwd), ms: Date.now() - started, output: outputOf(result) } });
 		pink.events?.emit?.("pink:agent_settled", { ctx, aborted: controller.signal.aborted });
 		// trocaram o modelo do Pink no meio: o que o agente fez já está na sessão; o novo modelo continua o pedido
 		if (current.handoff) return void pink.sendUserMessage?.(handoffText(name, [text, ...current.handoff]));

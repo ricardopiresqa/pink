@@ -381,6 +381,10 @@ out.lastSession = [mod.lastAgentSession(branch, "codex"), mod.lastAgentSession(b
 // ao vivo (card 1dfwh7kgz1a): passos já feitos e o que ainda chega, uma linha cada, sem códigos de controle
 const doing = { messages: [{ content: [{ type: "thinking", thinking: "x", ms: 1500 }, { type: "toolCall", id: "c1", name: "bash", arguments: { command: "git status" } }] }], partial: { kind: "thinking", text: "olhando o\x1b[2J repo" } };
 out.liveNow = mod.liveLines(doing, 80);
+const turn = (agent, session, input, files = []) => ({ type: "custom_message", customType: "pink-agente", details: { agent, session, model: `${agent}-m`, usage: { input, output: 1 }, changes: files } });
+const turns = [turn("codex", "a", 100), turn("codex", "a", 250), turn("codex", "b", 10), turn("claude", "c", 5), turn("claude", "c", 7)];
+const editing = { model: "claude-m", usage: { input: 3, output: 0 }, messages: [{ content: [{ type: "toolCall", name: "Edit", arguments: { file_path: "novo.txt" } }, { type: "toolCall", name: "read", arguments: { path: "lido.txt" } }] }] };
+out.panels = [mod.agentPanel(turns, "codex"), mod.agentPanel(turns, "claude", "", editing, "c")];
 out.liveText = mod.liveLines({ messages: [], partial: { kind: "text", text: "um\ndois\ntres\nquatro " + "z".repeat(200) } }, 40);
 out.liveMany = mod.liveLines({ messages: [{ content: Array.from({ length: 9 }, (_, i) => ({ type: "toolCall", id: `m${i}`, name: "bash", arguments: { command: `passo ${i}` } })) }] }, 80);
 // /esforco atua sobre o agente atual, sem reabrir ou trocar a sessão.
@@ -830,6 +834,12 @@ def test_the_steps_show_live_while_the_agent_works(session: dict) -> None:
     assert len(text) == 3 and text[0].strip().startswith("●") and all(len(line) <= 40 for line in text)
     many = session["liveMany"]
     assert len(many) == 7 and "3" in many[0] and "passo 8" in many[-1] and "passo 2" not in "".join(many)
+
+
+def test_the_side_panel_counts_only_the_active_agent(session: dict) -> None:
+    codex, claude = session["panels"]
+    assert codex["input"] == 260 and codex["models"] == ["codex-m"]  # codex informa o total da conversa: vale o último
+    assert claude["input"] == 15 and claude["pending"][0]["details"]["changes"] == [{"path": "novo.txt", "status": "editado"}]
 
 
 def test_esforco_changes_the_active_agents_explicit_model_without_resetting_its_session(session: dict) -> None:

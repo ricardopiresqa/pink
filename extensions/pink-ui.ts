@@ -412,10 +412,11 @@ export function rightColumn({ theme, width, height, data }) {
 	} else {
 		out.push(theme.fg("dim", t("nenhum arquivo alterado", "ningún archivo cambiado", "no files changed")));
 	}
-	out.push("", rule(theme, inner), heading(theme, t("SESSÃO", "SESIÓN", "SESSION")));
+	out.push("", rule(theme, inner), heading(theme, t("SESSÃO", "SESIÓN", "SESSION"), data.agent ? theme.fg("muted", `  ${data.agent}`) : ""));
 	out.push(`${theme.fg("text", formatTokens(data.input))} ${theme.fg("muted", t("entrada", "entrada", "in"))}${theme.fg("dim", " │ ")}${theme.fg("text", formatTokens(data.output))} ${theme.fg("muted", t("saída", "salida", "out"))}`);
 	if (data.models?.length) out.push(theme.fg("muted", `${t("modelo", "modelo", "model")} ${data.models.map(shortModel).join(", ")}`));
 	if (data.cost > 0) out.push(theme.fg("muted", `$${data.cost.toFixed(2)} ${t("gasto", "gastado", "spent")}`));
+	if (data.unreported) out.push(theme.fg("dim", t("o agente não informa o uso", "el agente no informa el uso", "the agent reports no usage")));
 	if (data.project) out.push(theme.fg("muted", `${t("projeto", "proyecto", "project")} ${data.project}`));
 	// SUBAGENTES por último, abaixo da SESSÃO (owner 2026-11-25): a lista cresce no espaço livre do fim da coluna
 	const agents = data.agents ?? [];
@@ -491,12 +492,12 @@ export function changesFromBranch(entries, created = new Set()) {
 	// arquivos que as ferramentas edit/write tocaram no ramo atual (o /undo volta o ramo, e a lista volta junto)
 	const seen = new Map();
 	for (const entry of entries ?? []) {
+		const add = (path, isNew) => { if (typeof path === "string" && path && !seen.has(path)) seen.set(path, isNew || created.has(path) ? "novo" : "editado"); };
+		// /agente: as ferramentas dele não são mensagens do Pink; a resposta guarda o que ele alterou
+		if (entry?.type === "custom_message" && entry.customType === "pink-agente") for (const item of entry.details?.changes ?? []) add(item?.path, item?.status === "novo");
 		const message = entry?.type === "message" ? entry.message : undefined;
 		if (message?.role !== "assistant" || !Array.isArray(message.content)) continue;
-		for (const part of message.content) {
-			const path = part?.type === "toolCall" && (part.name === "edit" || part.name === "write") ? part.arguments?.path : undefined;
-			if (typeof path === "string" && path && !seen.has(path)) seen.set(path, created.has(path) ? "novo" : "editado");
-		}
+		for (const part of message.content) if (part?.type === "toolCall" && (part.name === "edit" || part.name === "write")) add(part.arguments?.path);
 	}
 	return [...seen.entries()].map(([path, status]) => ({ path: path.replace(/\\/g, "/"), status }));
 }
@@ -1150,7 +1151,10 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 			if (PINK.thothOn) startThoth();
 			const stats = sessionStats(ctx.sessionManager?.getEntries?.());
 			const total = stats.models.reduce((sum, item) => ({ input: sum.input + item.input, output: sum.output + item.output }), { input: 0, output: 0 });
-			return rightColumn({ theme, width: RIGHT_WIDTH, height, data: { ...total, cost: stats.cost, models: stats.models.map((item) => item.model).filter((model) => model && model !== "?"), project: PINK.thothOn ? project : "", context: bars().context, todos: PINK.todos, thoth: PINK.thothOn ? PINK.thoth.data : { ad: true }, plan: PINK.plan.data, mcp, mcpOpen: PINK.mcpOpen, hits: (PINK.rightHits = {}), changes: changesFromBranch(ctx.sessionManager?.getBranch?.(), PINK.created), agents: [...runningSubagents(PINK.subagents, globalThis.__pinkSubagentJobs), ...(PINK.thothOn ? dagAgentsCached(ctx.cwd) : []), ...(globalThis.__pinkAgentChildren ?? [])] } });
+			const branch = ctx.sessionManager?.getBranch?.() ?? [];
+			const external = globalThis.__pinkAgentPanel?.(branch);  // com /agente, SESSÃO é a dele, não a do modelo do Pink
+			const used = external ?? { ...total, cost: stats.cost, models: stats.models.map((item) => item.model).filter((model) => model && model !== "?") };
+			return rightColumn({ theme, width: RIGHT_WIDTH, height, data: { input: used.input, output: used.output, cost: used.cost, models: used.models, agent: external?.name, unreported: Boolean(external?.answered && !external.input && !external.output), project: PINK.thothOn ? project : "", context: bars().context, todos: PINK.todos, thoth: PINK.thothOn ? PINK.thoth.data : { ad: true }, plan: PINK.plan.data, mcp, mcpOpen: PINK.mcpOpen, hits: (PINK.rightHits = {}), changes: changesFromBranch([...branch, ...(external?.pending ?? [])], PINK.created), agents: [...runningSubagents(PINK.subagents, globalThis.__pinkSubagentJobs), ...(PINK.thothOn ? dagAgentsCached(ctx.cwd) : []), ...(globalThis.__pinkAgentChildren ?? [])] } });
 		}, []),
 	};
 	// tarefas sobre a caixa de digitar quando a coluna da direita não cabe (com ela, as tarefas aparecem no PLANO)

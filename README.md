@@ -42,7 +42,7 @@ pink --help
 
 | | |
 |---|---|
-| **Use the agents you already have** | `/agente claude`, `/agente codex`, `/agente opencode`... hands the session to Claude Code, Codex, opencode, Gemini, Qwen, Cline, Goose or Copilot, with their own login and plan. No new API key. A menu picks the model; `/agente off` comes back. |
+| **Use the agents you already have** | Pink detects the coding agents installed on your machine, with nothing to configure. `/agente claude`, `/agente codex`, `/agente opencode`... hands the session to Claude Code, Codex, opencode, Gemini, Qwen, Cline, Goose or Copilot, with their own login and plan. No new API key. A menu picks the model; `/agente off` comes back. |
 | **Your rules come along** | The chosen agent gets Pink's MCP servers, `AGENTS.md` and skills, and can call Pink itself as an MCP tool (`pink_tarefa`). |
 | **Sees and uses your screen** | On Windows, `/tela ligar` lets the agent see your windows and click or type in them. Seeing never asks; every click asks for your OK, and typing into a terminal asks twice. Off by default. |
 | **Sessions side by side** | Each session runs in its own process in the left sidebar. If one hangs, the others keep going. A spinner shows who is working and `!` who is waiting for you. |
@@ -96,7 +96,7 @@ The right column shows the 5-hour and weekly quota of Claude and Codex. Pink rea
 
 ## Privacy
 
-Pink sends no install telemetry and checks no versions on third-party servers. What leaves your machine is what you send to your model provider.
+Pink sends no install telemetry. It does ask the npm registry whether a newer version exists (`PINK_SKIP_VERSION_CHECK=1` turns that off) and reads your Claude and Codex quota from those providers. Beyond that, what leaves your machine is what you send to your model provider and to the tools you use, such as external agents, MCP servers and web search.
 
 <details>
 <summary><b>Pink colors in Windows Terminal</b></summary>

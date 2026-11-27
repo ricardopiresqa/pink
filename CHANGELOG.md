@@ -3,6 +3,10 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.22] - 2026-11-27
+
+- Com o `/agente` ligado, ALTERAÇÕES lista os arquivos que ele editou (já durante a resposta) e SESSÃO mostra os tokens e o modelo dele, não os do modelo do Pink.
+
 ## [1.0.21] - 2026-11-27
 
 - Enquanto trabalha, a tela mostra o que está acontecendo (pensamento, comandos e ferramentas, texto que vai chegando), do mesmo jeito para o `/agente` (Claude Code, Codex, OpenCode), modelo de provedor logado e modelo local.

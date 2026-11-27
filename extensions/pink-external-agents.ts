@@ -256,7 +256,7 @@ export function applyCodexItem(item: any, result: any, emit: () => void): void {
 	if (thought) push(result, [{ type: "thinking", thinking: thought, ms: 0 }]);
 	else if (item.type === "agentMessage" && typeof item.text === "string" && item.text) push(result, [{ type: "text", text: item.text }]);
 	else if (item.type === "commandExecution") push(result, [tool("bash", { command: String(item.command ?? "") }, item.id)]);
-	else if (item.type === "fileChange") push(result, (item.changes ?? []).map((change: any) => tool(change?.kind?.type === "add" || change?.kind === "add" ? "write" : "edit", { path: String(change?.path ?? "") }, item.id)));
+	else if (item.type === "fileChange") push(result, (item.changes ?? []).map((change: any) => change?.kind?.type === "add" || change?.kind === "add" ? tool("write", { path: String(change?.path ?? ""), created: true }, item.id) : tool("edit", { path: String(change?.path ?? "") }, item.id)));
 	else if (item.type === "mcpToolCall") push(result, [tool(`mcp__${item.server}__${item.tool}`, item.arguments && typeof item.arguments === "object" ? item.arguments : {}, item.id)]);
 	else if (item.type === "webSearch") push(result, [tool("web_search", { query: String(item.query ?? "") }, item.id)]);
 	else if (item.type === "collabAgentToolCall") {
