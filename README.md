@@ -1,102 +1,174 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/ricardopiresqa/pink/main/docs/images/pink-logo.png" alt="PINK" width="360">
+  <img src="https://raw.githubusercontent.com/ricardopiresqa/pink/main/docs/images/pink-logo.png" alt="PINK logo" width="360">
+</p>
+
+<h3 align="center">Your agents. Your workflow. One terminal.</h3>
+
+<p align="center">
+  Pink is an open-source AI coding agent for your terminal that also drives the agents you already have<br>
+  (Claude Code, Codex, OpenCode and more) with their own login, while plan, context and changed files stay on screen.
 </p>
 
 <p align="center">
-  <b>The coding agent for your terminal that works where you can see it.</b><br>
-  Plan, changed files and context on screen, many sessions side by side, a real undo,
-  and the agents you already pay for, all in one place.
-</p>
-
-<p align="center">
-  <a href="https://www.npmjs.com/package/@thothdev/pink"><img src="https://img.shields.io/npm/v/@thothdev/pink?color=ff6eb4&label=npm" alt="npm"></a>
+  <a href="https://www.npmjs.com/package/@thothdev/pink"><img src="https://img.shields.io/npm/v/@thothdev/pink?color=ff6eb4&label=npm" alt="npm version"></a>
+  <a href="https://www.npmjs.com/package/@thothdev/pink"><img src="https://img.shields.io/npm/dm/@thothdev/pink?color=ff6eb4&label=downloads" alt="npm monthly downloads"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-ff6eb4" alt="MIT license"></a>
-  <a href="https://pink.thothdev.ia.br"><img src="https://img.shields.io/badge/site-pink.thothdev.ia.br-ff6eb4" alt="website"></a>
+  <img src="https://img.shields.io/badge/node-%E2%89%A5%2022.19-ff6eb4" alt="Node.js 22.19 or newer">
 </p>
 
 <p align="center">
-  <a href="https://ko-fi.com/thothdev">♥ Support Pink on Ko-fi</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/ricardopiresqa/pink/discussions/new?category=ideas">💡 Suggest an idea</a>
+  <b>English</b> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="https://pink.thothdev.ia.br">Website</a>
 </p>
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ricardopiresqa/pink/main/docs/images/pink-screen.png" alt="Pink in the terminal: sessions on the left, the conversation in the middle, context, plan and changed files on the right" width="900">
-</p>
-
-## Install
 
 ```bash
 npm install -g @thothdev/pink
 ```
 
-Then run `pink` inside your project folder. Needs Node.js 22.19 or newer.
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ricardopiresqa/pink/main/docs/images/pink-demo.gif" alt="Pink working on a task: plan, file edits with diffs, a test run and the changed files in the side column" width="900">
+</p>
+
+<p align="center"><sub>Real Pink screen, recorded on a demo project with a scripted model.</sub></p>
+
+## Why Pink
+
+Coding agents in a terminal tend to leave you guessing: what is it doing, what did it change, how full is the context, and which window had the other task. And if you pay for more than one agent, each lives in its own tool. Pink puts that in one screen.
+
+- **Use the agents you already have.** Pink detects the coding agents installed on your machine, with nothing to configure. `/agente claude`, `/agente codex`, `/agente opencode`... hands the conversation to one of them, with its own login and plan.
+- **See the work as it happens.** Reasoning, commands and text appear while they run; plan, changed files, context and quota stay on the side.
+- **Run sessions side by side.** Each session is its own process. If one hangs or crashes, the others keep going, and a mark shows which one is waiting for you.
+- **Undo for real.** `/undo` rolls back the last message, the replies and the file changes, without touching your git index, stash or commits.
+- **Stay in control.** Destructive commands ask first; `.env`, keys and `.git` are protected.
+
+## Quick start
+
+Needs Node.js 22.19 or newer.
+
+```bash
+npm install -g @thothdev/pink
+cd your-project
+pink
+```
+
+On the first run, use `/login` or set an API key such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. If you only want to drive an agent you already use, type `/agente` and pick it.
 
 ```bash
 pink                                # interactive session
 pink -p "explain this repository"   # one-shot answer
+pink -c                             # continue the last session
 pink --help
 ```
 
-## What only Pink does
+## Supported agents
 
-| | |
-|---|---|
-| **Use the agents you already have** | Pink detects the coding agents installed on your machine, with nothing to configure. `/agente claude`, `/agente codex`, `/agente opencode`... hands the session to Claude Code, Codex, opencode, Gemini, Qwen, Cline, Goose or Copilot, with their own login and plan. No new API key. A menu picks the model; `/agente off` comes back. |
-| **Your rules come along** | The chosen agent gets Pink's MCP servers, `AGENTS.md` and skills, and can call Pink itself as an MCP tool (`pink_tarefa`). |
-| **Sees and uses your screen** | On Windows, `/tela ligar` lets the agent see your windows and click or type in them. Seeing never asks; every click asks for your OK, and typing into a terminal asks twice. Off by default. |
-| **Sessions side by side** | Each session runs in its own process in the left sidebar. If one hangs, the others keep going. A spinner shows who is working and `!` who is waiting for you. |
-| **A real `/undo`** | Rolls back the last message, the replies and the file changes, and puts your text back in the box, without touching your git index, stash or commits. |
+Pink looks for these on your `PATH`; `/agente` lists only the ones it finds.
 
-## Everything else
+| Agent | Command Pink looks for | Uses |
+|---|---|---|
+| Claude Code | `claude` | your Claude login and quota |
+| Codex CLI | `codex` | your ChatGPT login and quota |
+| OpenCode | `opencode` | its own models and login |
+| Gemini CLI | `gemini` | your Google login |
+| GitHub Copilot CLI | `copilot` | your Copilot plan |
+| Qwen Code | `qwen` | its own setup |
+| Cline | `cline` | its own setup |
+| Goose | `goose` | its own setup |
 
-- **Build and Plan agents.** `tab` on an empty box switches. Plan only reads and plans: it asks before running a command and never edits files.
-- **Subagents.** The `subagent` tool hands work to a separate `pink` process, alone, in parallel or in a chain. Custom agents live in `~/.pink/agent/agents/*.md`.
-- **Guard before danger.** Destructive commands ask first; `.env`, `.git` and keys are protected. Rules go in `permissions.json` (`allow` / `ask` / `deny`), and hooks in `hooks.json` use the Claude Code format.
-- **MCP and the web.** `/mcp` connects MCP servers. `web_search` and `web_fetch` work with no key and no extra server.
-- **Compact transcript.** Each read, edit and command becomes one short line. `ctrl+o` opens the full tool output with the diff, `ctrl+t` opens the thinking.
-- **Adapts to the width.** Three columns from 150 columns up, two from 115, just the conversation below that.
-- **Questions with options**, a todo list in the sidebar, and a system notification when an answer finishes while the window is in the background.
+The chosen agent also receives Pink's MCP servers, `AGENTS.md` and skills, and can call Pink back as an MCP tool (`pink_tarefa`). `/esforco` changes the reasoning level when the agent reports levels, and `/agente off` returns to Pink.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ricardopiresqa/pink/main/docs/images/pink-agents.png" alt="The /agente menu listing the agents Pink detected on the machine" width="900">
+</p>
+
+## Model providers
+
+Pink's own agent works with many providers, including Anthropic, OpenAI, Google Gemini, OpenRouter, DeepSeek, Mistral, Groq, xAI, Amazon Bedrock, Google Vertex AI, Azure OpenAI and GitHub Copilot, plus local or self-hosted OpenAI-compatible servers through `~/.pink/agent/models.json`.
+
+## Features
+
+**Screen**
+- Three columns from 150 columns of width, two from 115, just the conversation below that.
+- Compact transcript: one line per read, edit and command. `ctrl+o` opens the full output and diff, `ctrl+t` opens the reasoning.
+- Side column with context usage, plan, changed files, session tokens, subagents and the Claude and Codex quota.
+
+**Work**
+- Build and Plan agents (`tab` on an empty box). Plan reads and plans, asks before running a command and never edits files.
+- Subagents, alone, in parallel or in a chain, also in the background. Custom agents live in `~/.pink/agent/agents/*.md`.
+- Background commands, with watching for a line in the output (`/processos`).
+- `/review` runs an independent, read-only review of your diff.
+- `/loop` repeats a task on an interval or at the agent's own pace.
+- Questions with clickable options, a todo list, and a system notification when an answer finishes in the background.
+
+**Knowledge**
+- Per-project memory (`/memoria`), `AGENTS.md`, skills (`/skills`, `/skill-nova`) and rules by file type (`/regras`).
+- `/context` shows what is filling the context window.
+- Language server errors fed back after edits (TypeScript and Pyright, when installed, in trusted folders).
+
+**Connections**
+- `/mcp` connects MCP servers.
+- `web_search` and `web_fetch` work without an extra key.
+- Open Pink sessions on the same machine can message each other (`/sessoes`).
+
+**Optional, off by default**
+- `/microfone`: dictate instead of typing; speech is transcribed on your machine.
+- `/tela ligar` (Windows x64): the agent can see your windows and click or type in them. Every click asks for your OK.
+- `/sandbox ligar` (Windows): agent commands can only write inside the project folder.
 
 ## Keys and commands
 
+Some command names are in Portuguese; the table says what they do.
+
 | Key / command | What it does |
 |---|---|
-| `ctrl+p` | Command palette (also `/help`) |
+| `ctrl+p` | Command palette |
 | `tab` (empty box) | Switch between Build and Plan |
 | `f2` / `shift+f2` | Next / previous model |
-| `ctrl+t` / `ctrl+o` | Open thinking / full tool output |
+| `ctrl+t` / `ctrl+o` | Open reasoning / full tool output |
 | `ctrl+n` | New session |
-| `/agente [name] [model]` | Talk to an installed agent; `/agente off` returns to Pink |
-| `/tela ligar` | Let the agent see and use the screen (Windows) |
+| `/agente [name] [model]` | Talk to an installed agent ("agent"); `/agente off` returns |
+| `/esforco` | Reasoning effort of the active agent |
 | `/undo` / `/redo` | Undo / redo the last message and its file changes |
-| `/sessions`, `/themes`, `/mcp` | Switch session, pick a theme, manage MCP servers |
+| `/sessions`, `/themes`, `/mcp` | Switch session, theme, MCP servers |
+| `/tela`, `/microfone` | Screen access, dictation |
 | `/lateral` | Hide or show the side columns |
-| `/sugestao [text]` | Open the ideas page on GitHub, with your text as the title |
+| `/sugestao [text]` | Open an idea on GitHub |
 
-## Support and ideas
+## Examples
 
-Pink is free and open source. If it saves you time, you can [buy us a coffee on Ko-fi](https://ko-fi.com/thothdev).
-Ideas and requests go to [GitHub Discussions](https://github.com/ricardopiresqa/pink/discussions/categories/ideas), where others can vote on them; bugs go to [issues](https://github.com/ricardopiresqa/pink/issues).
+```text
+> add Pix as a payment method and run the tests
+> /agente codex            then: review what you just changed
+> /agente off
+> /review main             independent review of everything since main
+> /loop 5m check if the deploy finished
+> /undo                    the files go back too
+```
+
+## How it compares
+
+Several of these tools are not competitors: Pink can run them for you.
+
+| Tool | License | Relationship with Pink | Runs inside Pink |
+|---|---|---|---|
+| [Pi](https://github.com/earendil-works/pi) | MIT | Pink is a fork of Pi | no |
+| [OpenCode](https://github.com/anomalyco/opencode) | MIT | Alternative, also usable from Pink | `/agente opencode` |
+| [Claude Code](https://github.com/anthropics/claude-code) | Proprietary | Complement | `/agente claude` |
+| [Codex CLI](https://github.com/openai/codex) | Apache-2.0 | Complement | `/agente codex` |
+| [Gemini CLI](https://github.com/google-gemini/gemini-cli) | Apache-2.0 | Complement | `/agente gemini` |
+| [Goose](https://github.com/aaif-goose/goose) | Apache-2.0 | Alternative, also usable from Pink | `/agente goose` |
+| [Aider](https://github.com/Aider-AI/aider) | Apache-2.0 | Alternative | no |
+
+Pink is for people who want the screen, the parallel sessions and several agents in one place.
 
 ## Configuration
 
-- Settings live in `~/.pink/agent/` (or `$PINK_CODING_AGENT_DIR`) and in `.pink/` inside the project. Environment variables start with `PINK_`.
-- Providers and models: `~/.pink/agent/models.json` (see `docs/models.md`).
-- No sidebar of sessions: `pink --sem-sessoes` or `PINK_NO_MUX=1`. The sidebar needs the optional `node-pty`; without it Pink runs as a single session.
-- Plain look without Pink's interface: `PINK_NO_BUILTIN_UI=1 pink --tui-mode regular`.
-
-## Quota in the sidebar
-
-The right column shows the 5-hour and weekly quota of Claude and Codex. Pink reads it itself: Claude from your Pink subscription login or, without one, from the installed `claude` CLI; Codex from `codex app-server`. No model is called, and when there is no answer it says "no reading".
-
-## Thoth (optional)
-
-[Thoth](https://thothdev.ia.br) is a separate product. Only with a Thoth MCP server configured in Pink does the right column get a **THOTH** section (approvals waiting, card in progress, last gateway call), the DAG personas and the Thoth personas as subagents. Without it, the section is just a fixed line pointing to thothdev.ia.br, and Pink also leaves the Thoth block of `AGENTS.md` out of the model context.
-
-## Privacy
-
-Pink sends no install telemetry. It does ask the npm registry whether a newer version exists (`PINK_SKIP_VERSION_CHECK=1` turns that off) and reads your Claude and Codex quota from those providers. Beyond that, what leaves your machine is what you send to your model provider and to the tools you use, such as external agents, MCP servers and web search.
+- Settings live in `~/.pink/agent/` (or `$PINK_CODING_AGENT_DIR`) and in `.pink/` inside the project.
+- `permissions.json` holds `allow` / `ask` / `deny` rules; `hooks.json` uses the Claude Code format.
+- The interface follows your system language (English, Português, Español). Force it with `PINK_LANG=en`.
+- No session sidebar: `pink --sem-sessoes` or `PINK_NO_MUX=1`.
+- Plain look: `PINK_NO_BUILTIN_UI=1 pink --tui-mode regular`.
+- Quota: Pink reads the Claude and Codex 5-hour and weekly quota without calling a model; when there is no answer it says "no reading".
+- [Thoth](https://thothdev.ia.br) is a separate, optional product for governance and memory. Pink works fully without it.
 
 <details>
 <summary><b>Pink colors in Windows Terminal</b></summary>
@@ -131,16 +203,41 @@ Pink uses your terminal's background. For the dark `#100d13` of the screenshots,
 
 </details>
 
-## Building from source
+## Troubleshooting
 
-The fork is a reproducible patch (`rebrand.json`) over a pinned upstream tarball, not a copy of its code:
+| Symptom | What to do |
+|---|---|
+| No session sidebar | The optional `node-pty` is missing. Reinstall with `npm install -g --allow-scripts=node-pty @thothdev/pink`. |
+| A session closed by itself | Pink reopens it. Details are in `~/.pink/agent/crash.log`; attach the relevant lines to an issue, after removing anything private. |
+| `/agente` lists nothing | The agent's command is not on `PATH`. Run it once in the same terminal to confirm. |
+| Wrong interface language | Set `PINK_LANG=en`, `pt` or `es`. |
+
+## Security and privacy
+
+Pink sends no install telemetry. It does ask the npm registry whether a newer version exists (`PINK_SKIP_VERSION_CHECK=1` turns that off) and reads your Claude and Codex quota from those providers. Beyond that, what leaves your machine is what you send to your model provider and to the tools you use, such as external agents, MCP servers and web search.
+
+An agent runs commands on your computer: review what it asks to do. To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+## Documentation
+
+[What is specific to Pink](docs/PINK.md) (in Portuguese) · [Changelog](CHANGELOG.md) (in Portuguese) · [What this fork of Pi changes](NOTICE.md) (in Portuguese). The full manual ships with the package, in its `docs/` folder.
+
+## Contributing
+
+Bug reports go to [issues](https://github.com/ricardopiresqa/pink/issues) and ideas to [Discussions](https://github.com/ricardopiresqa/pink/discussions/categories/ideas). To build and test, see [CONTRIBUTING.md](CONTRIBUTING.md). Pink is a reproducible patch (`rebrand.json`) over a pinned upstream package:
 
 ```bash
 python -X utf8 build_pink.py --out out   # builds out/thothdev-pink-<version>.tgz
-npm install -g out/thothdev-pink-*.tgz
+npm install -g out/thothdev-pink-<version>.tgz
 ```
 
-## License
+## Credits and license
 
-Pink is a fork of [Pi](https://github.com/earendil-works/pi-mono) (MIT, copyright (c) 2025 Mario Zechner): the agent loop, providers, terminal UI, sessions and compaction come from it, with Pink's own interface, theme and extensions on top.
-License: MIT (see `LICENSE`); the upstream license is in `LICENSE-PI.txt`, and `NOTICE.md` lists what changed.
+Pink is a fork of [Pi](https://github.com/earendil-works/pi) (MIT, copyright (c) 2025 Mario Zechner): the agent loop, providers, terminal UI, sessions and compaction come from it, with Pink's own interface, theme and extensions on top. License: MIT ([LICENSE](LICENSE)); the upstream license is in [LICENSE-PI.txt](LICENSE-PI.txt), and [NOTICE.md](NOTICE.md) lists what changed.
+
+---
+
+<p align="center">
+  <code>npm install -g @thothdev/pink</code><br><br>
+  If Pink helps you, <a href="https://github.com/ricardopiresqa/pink">star the repository</a>, watch the releases, or <a href="https://ko-fi.com/thothdev">support it on Ko-fi</a>.
+</p>

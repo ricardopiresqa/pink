@@ -3,7 +3,7 @@
 // resto da tela é a sessão ativa. O modo interativo do Pink segura uma sessão por vez, então cada sessão é um Pink filho num
 // terminal virtual (node-pty + @xterm/headless) e este processo só desenha a lateral, a tela do filho ativo e repassa o teclado.
 // Sem terminal interativo, com comando de uma vez (-p, --help, install...) ou sem node-pty, roda o Pink normal, sem lateral.
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
@@ -31,6 +31,28 @@ const TAKES_VALUE = new Set(["--provider", "--model", "--api-key", "--system-pro
 const SPIN = ["◜", "◠", "◝", "◞", "◡", "◟"]; // arco girando, como um círculo de carregamento
 const CARD_BG = "48;2;32;30;38"; // fundo do card das outras sessões (a ativa usa ACTIVE_BG)
 const PINK = "38;2;255;110;180";
+
+// idioma da lateral: a mesma escolha de extensions/pink-i18n.ts (PINK_LANG, idioma de exibição do Windows, LANG, locale)
+// shortcut: cópia curta do detect(): este arquivo roda antes do Pink e não importa .ts; mudou lá, mude aqui
+function detectLang(vars = process.env) {
+	const pick = (tag) => { const base = String(tag ?? "").trim().toLowerCase().split(/[-_.]/)[0]; return base === "pt" || base === "es" ? base : "en"; };
+	if (vars.PINK_LANG) return pick(vars.PINK_LANG);
+	if (process.platform === "win32") {
+		try {
+			const out = String(spawnSync(`${vars.SystemRoot || "C:\\Windows"}\\System32\\reg.exe`, ["query", "HKCU\\Control Panel\\International\\User Profile", "/v", "Languages"], { windowsHide: true, timeout: 3000, encoding: "utf8" }).stdout ?? "");
+			const first = out.match(/REG_MULTI_SZ\s+([A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*)/)?.[1];
+			if (first) return pick(first);
+		} catch { /* sem registro: segue */ }
+	}
+	const posix = vars.LC_ALL || vars.LC_MESSAGES || vars.LANG;
+	if (posix && !/^(C|POSIX)(\.|$)/.test(posix)) return pick(posix);
+	return pick(Intl.DateTimeFormat().resolvedOptions().locale);
+}
+const LANG = detectLang();
+const t = (pt, es, en) => (LANG === "pt" ? pt : LANG === "es" ? es : en);
+const sessionName = (index) => `${t("Sessão", "Sesión", "Session")} ${index + 1}`;
+const YES = t("[ sim ]", "[ sí ]", "[ yes ]");
+const NO = t("[ não ]", "[ no ]", "[ no ]");
 
 // o lançador põe "--provider thoth --model thoth" antes de tudo; o Pink só reconhece subcomando como 1º argumento
 export function subcommandFirst(argv) {
@@ -109,7 +131,7 @@ export function shortTitle(title, index) {
 	// o título vem do processo da sessão: sem caracteres de controle ele não consegue mexer no terminal ao ser desenhado
 	const clean = (title ?? "").replace(/[\u0000-\u001f\u007f-\u009f]|\p{Cf}/gu, "").replace(/^\s*p(?:i|ink)\s*-\s*/i, "").replace(/^#+\s+/, "").trim(); // "# Missão" do markdown vira "Missão"
 	// só o nome do programa (antes da pasta ser confiável o Pink ainda não pôs a pasta no título) conta como vazio
-	return clean && !/^p(?:i|ink)$/i.test(clean) ? clean : `Sessão ${index + 1}`;
+	return clean && !/^p(?:i|ink)$/i.test(clean) ? clean : sessionName(index);
 }
 
 // estado de uma sessão a partir dos sinais do Pink filho: progresso (OSC 9;4) = trabalhando; fim do progresso ou sino numa
@@ -232,11 +254,11 @@ export function sidebarWidth(columns) {
 // o Pink põe no título "pink - nome - pasta" ou "pink - pasta"; a pasta conhecida vem antes, porque pode ter " - " no nome
 export function sessionLabel(title, index, folder = "") {
 	const text = shortTitle(title, index);
-	if (folder && text === folder) return { name: `Sessão ${index + 1}`, folder };
+	if (folder && text === folder) return { name: sessionName(index), folder };
 	if (folder && text.endsWith(` - ${folder}`)) return { name: text.slice(0, -folder.length - 3), folder };
 	const parts = text.split(" - ");
 	if (parts.length > 1) return { name: parts.slice(0, -1).join(" - "), folder: parts.at(-1) };
-	return { name: `Sessão ${index + 1}`, folder: text === `Sessão ${index + 1}` ? folder : text };
+	return { name: sessionName(index), folder: text === sessionName(index) ? folder : text };
 }
 
 // o que roda em segundo plano na sessão: subagentes (OSC 9;pink-subagents=N) e comandos (OSC 9;pink-jobs=N)
@@ -248,17 +270,17 @@ export function backgroundSignal(data) {
 function status(session, folder) {
 	const text = baseStatus(session, folder);
 	const count = (session.subagents ?? 0) + (session.jobs ?? 0);
-	return count && !session.exited ? `${text} · ${count} em 2º plano` : text;
+	return count && !session.exited ? `${text} · ${count} ${t("em 2º plano", "en 2º plano", "in background")}` : text;
 }
 
 function baseStatus(session, folder) {
-	if (session.exited) return "encerrada";
-	if (session.program?.state === "blocked") return session.program.kind === "permission" ? "pede permissão · espera você" : "pergunta · espera você";
-	if (session.program?.state === "error") return "parou com erro";
-	if (isWorking(session)) return "trabalhando…";
-	if (session.crashes?.length && session.attention) return "caiu e foi reaberta";
-	if (session.attention) return "terminou · espera você";
-	return folder || "pronta";
+	if (session.exited) return t("encerrada", "cerrada", "closed");
+	if (session.program?.state === "blocked") return session.program.kind === "permission" ? t("pede permissão · espera você", "pide permiso · te espera", "needs permission · your turn") : t("pergunta · espera você", "pregunta · te espera", "question · your turn");
+	if (session.program?.state === "error") return t("parou com erro", "se detuvo con error", "stopped with error");
+	if (isWorking(session)) return t("trabalhando…", "trabajando…", "working…");
+	if (session.crashes?.length && session.attention) return t("caiu e foi reaberta", "cayó y se reabrió", "crashed, reopened");
+	if (session.attention) return t("terminou · espera você", "terminó · te espera", "done · your turn");
+	return folder || t("pronta", "lista", "ready");
 }
 
 export function hitAt(hits, x, y) {
@@ -271,7 +293,7 @@ export function sidebar({ sessions, active, width, rows, frame = 0, confirm, fol
 	const plain = (text) => fit(text, width);
 	const paint = (code, text) => `\x1b[${code}m${plain(text)}\x1b[0m`;
 	const compact = width < SIDEBAR;
-	const lines = [paint(`1;${PINK}`, compact ? " Pk" : " SESSÕES"), plain("")];
+	const lines = [paint(`1;${PINK}`, compact ? " Pk" : t(" SESSÕES", " SESIONES", " SESSIONS")), plain("")];
 	const hits = [];
 	const hit = (action, from = 0, to = width) => hits.push({ y: lines.length, from, to, action });
 	const asking = confirm && !compact ? wrap(confirm, width - 1) : [];
@@ -317,17 +339,17 @@ export function sidebar({ sessions, active, width, rows, frame = 0, confirm, fol
 		hits.splice(0, hits.length, ...hits.filter((item) => item.y < lines.length));
 	}
 	hit("new");
-	lines.push(paint(`1;${PINK}`, compact ? " +" : "  + nova sessão"));
+	lines.push(paint(`1;${PINK}`, compact ? " +" : t("  + nova sessão", "  + nueva sesión", "  + new session")));
 	while (lines.length < top) lines.push(plain(""));
 	const out = lines.slice(0, top);
 	const kept = hits.filter((item) => item.y < top);
 	if (asking.length) {
 		for (const line of asking) out.push(paint(`1;${PINK}`, ` ${line}`));
-		kept.push({ y: out.length, from: 2, to: 9, action: "yes" }, { y: out.length, from: 11, to: 18, action: "no" });
-		out.push(paint("1", "  [ sim ]  [ não ]"));
+		kept.push({ y: out.length, from: 2, to: 2 + YES.length, action: "yes" }, { y: out.length, from: 4 + YES.length, to: 4 + YES.length + NO.length, action: "no" });
+		out.push(paint("1", `  ${YES}  ${NO}`));
 	} else if (!compact) {
 		kept.push({ y: out.length, from: 0, to: width, action: "quit" });
-		out.push(paint("2", "  sair do Pink"));
+		out.push(paint("2", t("  sair do Pink", "  salir de Pink", "  quit Pink")));
 	}
 	return { lines: out.slice(0, rows), hits: kept.filter((item) => item.y < rows) };
 }
@@ -489,45 +511,45 @@ export function pickerView({ folders, saved, input = "", width, rows, scroll = 0
 	const lines = [];
 	const hits = [];
 	const hit = (action, from = 0, to = width) => hits.push({ y: lines.length, from, to, action });
-	const cancel = "[ cancelar ]";
+	const cancel = t("[ cancelar ]", "[ cancelar ]", "[ cancel ]");
 	hit("cancel", Math.max(0, width - cancel.length - 1), width);
-	lines.push(`\x1b[1;${PINK}m${fit(" Nova sessão", width - cancel.length - 1)}\x1b[0m\x1b[2m${cancel} \x1b[0m`);
-	lines.push(plain(""), paint("1", " Abrir numa pasta"));
+	lines.push(`\x1b[1;${PINK}m${fit(t(" Nova sessão", " Nueva sesión", " New session"), width - cancel.length - 1)}\x1b[0m\x1b[2m${cancel} \x1b[0m`);
+	lines.push(plain(""), paint("1", t(" Abrir numa pasta", " Abrir en una carpeta", " Open in a folder")));
 	folders.forEach((folder, index) => {
 		hit(`folder:${index}`);
-		const tag = samePath(folder, current) ? "(atual)" : "";
+		const tag = samePath(folder, current) ? t("(atual)", "(actual)", "(current)") : "";
 		// o cwd vem do arquivo da sessão: sem códigos de controle na tela
 		lines.push(plain(`   ▸ ${fit(oneLine(path.basename(folder) || folder), 20)} ${fit(tag, 8)}${oneLine(folder)}`));
 	});
-	const label = "   Outra pasta: ";
+	const label = t("   Outra pasta: ", "   Otra carpeta: ", "   Other folder: ");
 	hit("input");
 	const caret = { y: lines.length, x: Math.min(width - 1, charsWidth(label) + charsWidth(input)) };
 	const field = Math.max(1, width - charsWidth(label) - 1);
 	lines.push(`${label}\x1b[48;2;60;60;70m${fit(input.length > field ? input.slice(-field) : input, field)}\x1b[0m `);
-	lines.push(error ? paint("38;2;255;120;120", `   ${error}`) : paint("2", "   digite o caminho e Enter · Esc fecha"));
-	lines.push(plain(""), paint("1", ` Sessões anteriores, de todas as pastas (${saved.length})`));
+	lines.push(error ? paint("38;2;255;120;120", `   ${error}`) : paint("2", t("   digite o caminho e Enter · Esc fecha", "   escribe la ruta y Enter · Esc cierra", "   type the path and Enter · Esc closes")));
+	lines.push(plain(""), paint("1", t(` Sessões anteriores, de todas as pastas (${saved.length})`, ` Sesiones anteriores, de todas las carpetas (${saved.length})`, ` Previous sessions, from all folders (${saved.length})`)));
 	const top = lines.length;
 	const room = Math.max(0, rows - top - 1);
 	const start = Math.max(0, Math.min(scroll, saved.length - Math.max(1, room)));
-	const del = " excluir ";
-	const ASK = " excluir? [ sim ] [ não ] ";
+	const del = t(" excluir ", " borrar ", " delete ");
+	const ASK = `${t(" excluir?", " ¿borrar?", " delete?")} ${YES} ${NO} `;
 	saved.slice(start, start + room).forEach((item, offset) => {
 		const index = start + offset;
 		const confirming = asking === item.file && !item.open;
-		const tail = confirming ? ASK : item.open ? "  aberta " : del;
+		const tail = confirming ? ASK : item.open ? t("  aberta ", "  abierta ", "  open ") : del;
 		hit(`resume:${index}`, 0, width - tail.length);
 		if (confirming) {
-			const yes = width - tail.length + tail.indexOf("[ sim ]");
-			const no = width - tail.length + tail.indexOf("[ não ]");
-			hit(`yes:${index}`, yes, yes + 7);
-			hit(`no:${index}`, no, no + 7);
+			const yes = width - tail.length + tail.indexOf(YES);
+			const no = width - tail.length + tail.indexOf(NO);
+			hit(`yes:${index}`, yes, yes + YES.length);
+			hit(`no:${index}`, no, no + NO.length);
 		} else if (!item.open) hit(`delete:${index}`, width - del.length);
-		const text = `   ${when(item.mtime)}  ${fit(oneLine(path.basename(item.cwd) || item.cwd), 18)} ${item.name || "(sem mensagens)"}`;
+		const text = `   ${when(item.mtime)}  ${fit(oneLine(path.basename(item.cwd) || item.cwd), 18)} ${item.name || t("(sem mensagens)", "(sin mensajes)", "(no messages)")}`;
 		lines.push(`${fit(text, width - tail.length)}\x1b[${confirming ? `1;${PINK}` : item.open ? "2" : "38;2;255;140;140"}m${tail}\x1b[0m`);
 	});
-	if (!saved.length) lines.push(paint("2", "   nenhuma sessão salva ainda"));
+	if (!saved.length) lines.push(paint("2", t("   nenhuma sessão salva ainda", "   ninguna sesión guardada todavía", "   no saved sessions yet")));
 	while (lines.length < rows - 1) lines.push(plain(""));
-	const more = room && saved.length > room ? `   ${start + 1}-${Math.min(saved.length, start + room)} de ${saved.length} · role com a roda do mouse` : "";
+	const more = room && saved.length > room ? `   ${start + 1}-${Math.min(saved.length, start + room)} ${t("de", "de", "of")} ${saved.length} · ${t("role com a roda do mouse", "desplaza con la rueda", "scroll with the mouse wheel")}` : "";
 	lines.push(paint("2", more));
 	return { lines: lines.slice(0, rows), hits: hits.filter((item) => item.y < rows), caret, scroll: start, room };
 }
@@ -698,7 +720,7 @@ async function main() {
 			const right = view ? view.lines[y] ?? " ".repeat(inner) : buffer ? serializeLine(buffer.getLine(buffer.viewportY + y), inner, current.scratch) : " ".repeat(inner);
 			const full = `${lines[y] ?? " ".repeat(side)}\x1b[2;${PINK}m│\x1b[0m${right}`;
 			// lateral estreita não cabe a pergunta: ela ocupa a última linha da tela inteira
-			const shown = confirm && side < SIDEBAR && y === rows - 1 ? `\x1b[1;${PINK}m${fit(` ${confirm.text}  s = sim · n = não`, side + 1 + inner)}\x1b[0m` : full;
+			const shown = confirm && side < SIDEBAR && y === rows - 1 ? `\x1b[1;${PINK}m${fit(` ${confirm.text}  ${t("s = sim · n = não", "s = sí · n = no", "y = yes · n = no")}`, side + 1 + inner)}\x1b[0m` : full;
 			if (cache[y] !== shown) text += `\x1b[${y + 1};1H${shown}`;
 			cache[y] = shown;
 		}
@@ -855,15 +877,15 @@ async function main() {
 		if (action.startsWith("close:") && sessions[index]) {
 			const target = sessions[index];
 			const close = () => quitGently(target);
-			return target.working ? ask(`Encerrar "${sessionLabel(target.title, index, folder).name}"? Ela está trabalhando.`, close) : close();
+			return target.working ? ask(t(`Encerrar "${sessionLabel(target.title, index, folder).name}"? Ela está trabalhando.`, `¿Cerrar "${sessionLabel(target.title, index, folder).name}"? Está trabajando.`, `Close "${sessionLabel(target.title, index, folder).name}"? It is working.`), close) : close();
 		}
 		if (action === "quit") {
 			const all = () => {
 				quittingAll = true;
 				[...sessions].forEach(quitGently);
 			};
-			if (sessions.length > 1) return ask(`Sair do Pink com ${sessions.length} sessões abertas?`, all);
-			return current?.working ? ask("Sair do Pink? A sessão está trabalhando.", all) : all();
+			if (sessions.length > 1) return ask(t(`Sair do Pink com ${sessions.length} sessões abertas?`, `¿Salir de Pink con ${sessions.length} sesiones abiertas?`, `Quit Pink with ${sessions.length} sessions open?`), all);
+			return current?.working ? ask(t("Sair do Pink? A sessão está trabalhando.", "¿Salir de Pink? La sesión está trabajando.", "Quit Pink? The session is working."), all) : all();
 		}
 	};
 
@@ -885,7 +907,7 @@ async function main() {
 		try {
 			open([...laterArgs(argv), ...extra], cwd, file);
 		} catch {
-			picker = { ...back, error: "A sessão não abriu nesta pasta." }; // as abertas seguem
+			picker = { ...back, error: t("A sessão não abriu nesta pasta.", "La sesión no se abrió en esta carpeta.", "The session did not open in this folder.") }; // as abertas seguem
 		}
 		schedule();
 	};
@@ -906,7 +928,7 @@ async function main() {
 				return select(shown);
 			}
 			if (!existsSync(item.cwd)) {
-				picker.error = `A pasta desta sessão não existe mais: ${oneLine(item.cwd)}`;
+				picker.error = t(`A pasta desta sessão não existe mais: ${oneLine(item.cwd)}`, `La carpeta de esta sesión ya no existe: ${oneLine(item.cwd)}`, `The folder of this session no longer exists: ${oneLine(item.cwd)}`);
 				return schedule();
 			}
 			return startIn(item.cwd, ["--session", item.file], item.file);
@@ -923,7 +945,7 @@ async function main() {
 		trashFile(item.file, sessionsDir()).then((ok) => {
 			if (ok) return;
 			shown.saved = [item, ...shown.saved].sort((a, b) => b.mtime - a.mtime);
-			shown.error = "Não deu para mandar a sessão para a lixeira.";
+			shown.error = t("Não deu para mandar a sessão para a lixeira.", "No se pudo enviar la sesión a la papelera.", "Could not move the session to the trash.");
 			cache = [];
 			schedule();
 		});
@@ -939,7 +961,7 @@ async function main() {
 			folderOk = statSync(target).isDirectory();
 		} catch { /* não existe */ }
 		if (!folderOk) {
-			picker.error = `Pasta não encontrada: ${oneLine(target)}`;
+			picker.error = t(`Pasta não encontrada: ${oneLine(target)}`, `Carpeta no encontrada: ${oneLine(target)}`, `Folder not found: ${oneLine(target)}`);
 			return schedule();
 		}
 		return startIn(target);

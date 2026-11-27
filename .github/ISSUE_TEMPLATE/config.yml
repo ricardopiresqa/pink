@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Idea or question
+    url: https://github.com/ricardopiresqa/pink/discussions
+    about: Suggest a feature or ask how to do something
+  - name: Security problem
+    url: https://github.com/ricardopiresqa/pink/security
+    about: Report it privately

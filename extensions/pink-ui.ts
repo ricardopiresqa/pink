@@ -379,7 +379,7 @@ export function leftColumn({ theme, width, height, data }) {
 export function rightColumn({ theme, width, height, data }) {
 	// CONTEXTO, PLANO (o todowrite), ALTERAÇÕES (edit/write desta sessão) e SESSÃO (tokens; custo só quando há)
 	const inner = Math.max(6, width - 3);
-	const out = [heading(theme, "CONTEXTO")];
+	const out = [heading(theme, t("CONTEXTO", "CONTEXTO", "CONTEXT"))];
 	const ctx = data.context;
 	if (ctx?.tokens != null && ctx.window) {
 		out.push(meter({ theme, percent: ctx.percent, cells: inner }), `${theme.fg("accent", `${kTokens(ctx.tokens)} tokens`)}${theme.fg("muted", ` · ${Math.round(ctx.percent ?? 0)}% ${t("de", "de", "of")} ${kTokens(ctx.window)}`)}`);
@@ -1402,7 +1402,7 @@ export function compactToolRenderer(toolName, next) {
 			if (options.expanded) return wrap(base?.renderResult?.(result, options, theme, context) ?? output(result, theme, 0), context.outputPad);
 			if (options.isPartial) return empty;
 			const time = context.durationMs >= 100 ? theme.fg("dim", ` · ${(context.durationMs / 1000).toFixed(1)}s`) : "";
-			const summary = line(theme, context.outputPad, toolSummary(toolName, context.args ?? {}, result), `${time}${context.isError ? theme.fg("error", " · erro") : ""}`);
+			const summary = line(theme, context.outputPad, toolSummary(toolName, context.args ?? {}, result), `${time}${context.isError ? theme.fg("error", t(" · erro", " · error", " · error")) : ""}`);
 			// edit e write: o diff fica aberto sob a linha (como no Claude Code); o write mostra as primeiras 40 linhas
 			const diff = context.isError ? "" : toolName === "edit" ? result?.details?.diff : toolName === "write" ? writeDiff(context.args?.content) : "";
 			if (!diff) return grouped(theme, context.outputPad, context.toolCallId, summary);
