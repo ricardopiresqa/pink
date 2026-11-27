@@ -182,6 +182,14 @@ out.askSession = await scenario("askSession", { calls: [["write", { path: "a.md"
 out.askDeny = await scenario("askDeny", { rules: { deny: ["write(blocked.md)"] }, calls: [["write", { path: "blocked.md" }]], answers: [] });
 out.askNoUI = await scenario("askNoUI", { hasUI: false, calls: [["write", { path: "notes.md" }]], answers: [] });
 out.editsUnchanged = await scenario("editsUnchanged", { mode: "edits", rules: { ask: ["bash(npm publish*)"] }, calls: [["write", { path: "notes.md" }], ["bash", { command: "echo hi" }], ["bash", { command: "npm publish" }], ["write", { path: ".env" }]], answers: ["Negar"] });
+// "permitir tudo" (owner 2026-11-27): nada pergunta, nem o perigoso nem o protegido; só o deny da pessoa bloqueia
+out.allMode = await scenario("allMode", { mode: "all", rules: { deny: ["write(blocked.md)"] }, calls: [["bash", { command: "rm -rf build" }], ["write", { path: ".git/config" }], ["write", { path: "notes.md" }], ["write", { path: "blocked.md" }]], answers: [] });
+const ui = await import(uiUrl + "?case=label");
+out.allLabel = ui.modelLabel({ theme: { fg: (_c, s) => s, bold: (s) => s }, model: { name: "m", id: "m" }, thinking: "off", agent: "build", permission: "all" });
+out.allNext = ui.nextMode("all");
+let asked = 0;
+await ui.setMode({ ui: { notify() {}, confirm: async () => (asked++, false) } }, "all");
+out.allRefused = { asked, mode: ui.currentMode() };
 console.log(JSON.stringify(out));
 """
 
@@ -295,7 +303,7 @@ def test_subagent_registers_nothing(ctx_out: dict) -> None:
 def test_default_mode_is_edits_for_build(modes_out: dict) -> None:
     d = modes_out["defaults"]
     assert d["perm"] == "edits" and d["agent"] == "build" and d["mirror"] == "edits"
-    assert modes_out["modes"] == ["ask", "edits", "plan"]
+    assert modes_out["modes"] == ["ask", "edits", "plan", "all"]
 
 
 def test_alt_m_cycles_ask_then_edits_then_plan_then_ask(modes_out: dict) -> None:
@@ -322,7 +330,7 @@ def test_modo_command_takes_names_cycles_on_no_argument_and_warns_on_unknown(mod
     assert modes_out["modo2"] == "edits"  # sem nome: ask -> edits
     assert modes_out["modo3"] == "plan"  # /modo plano
     assert modes_out["modoBad"]["mode"] == "plan"  # nome desconhecido nao muda nada
-    assert modes_out["modoBad"]["warn"] == {"t": "Use /modo perguntar, /modo editar ou /modo plano", "l": "warning"}
+    assert modes_out["modoBad"]["warn"] == {"t": "Use /modo perguntar, editar, plano ou tudo", "l": "warning"}
     assert modes_out["modo4"] == "ask"  # sem nome: plan -> ask
     assert "alt+m" in modes_out["modoDesc"]
 
@@ -403,3 +411,12 @@ def test_edits_mode_is_unchanged(perm_out: dict) -> None:
     assert s["results"][2] == "A pessoa negou esta ação"
     assert s["results"][3].startswith("Bloqueado pelas permissões do Pink: arquivo protegido do Pink")
     assert s["selects"] == 1
+
+
+def test_allow_everything_mode_asks_nothing_but_keeps_the_persons_deny(perm_out: dict) -> None:
+    s = perm_out["allMode"]
+    assert s["results"][:3] == ["allow", "allow", "allow"] and s["selects"] == 0
+    assert s["results"][3] == "Bloqueado pelas permissões do Pink: regra deny write(blocked.md)"
+    assert "Build (permite tudo)" in perm_out["allLabel"] and perm_out["allNext"] == "edits"
+    # recusou a confirmação: o modo não muda
+    assert perm_out["allRefused"]["asked"] == 1 and perm_out["allRefused"]["mode"] != "all"

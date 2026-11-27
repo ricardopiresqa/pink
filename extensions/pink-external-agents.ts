@@ -565,6 +565,8 @@ export async function runExternal(agent: ExternalAgent, task: string, cwd: strin
 		if (agent.extras.mcp.pink) extra.push("--allowedTools", "mcp__pink__pink_tarefa,mcp__pink__pink_tela"); // a tela confirma cada ação no Pink
 		extra.push("--append-system-prompt-file", rulesFile);
 	}
+	// "permitir tudo" no Pink: sem isto o claude -p recusa em silêncio a ferramenta que não foi liberada
+	if (agent.external === "claude" && (globalThis as any).__pinkPermissionMode === "all") extra.push("--permission-mode", "bypassPermissions");
 	const args = agent.external === "claude" ? [...agent.args, "--include-partial-messages", ...(agent.model ? ["--model", agent.model] : []), ...(agent.effort ? ["--effort", agent.effort] : []), ...extra, ...(resume?.id ? ["--resume", resume.id] : [])] : agent.args;
 	const child = spawnAgent(agent, args, cwd, start);
 	if (scratch) {

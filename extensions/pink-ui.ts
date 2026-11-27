@@ -126,7 +126,7 @@ export function footerLine({ theme, width, left, right }) {
 // outro, e o nível só quando está ligado ("Sonnet 5.5 · medium", o nível sempre na palavra em inglês)
 // como no OpenCode, o agente (Build/Plano) vem antes do modelo, na cor da marca
 export function modelLabel({ theme, model, thinking, agent, permission = "edits", external = Reflect.get(globalThis, "__pinkExternalAgent") }) {
-	const mode = agent === "build" && permission === "ask" ? t(" (pergunta tudo)", " (pregunta todo)", " (ask everything)") : "";
+	const mode = agent !== "build" ? "" : permission === "ask" ? t(" (pergunta tudo)", " (pregunta todo)", " (ask everything)") : permission === "all" ? t(" (permite tudo)", " (permite todo)", " (allows everything)") : "";
 	const who = AGENTS[agent] ? `${theme.fg("accent", `${AGENTS[agent].label}${mode}`)}${theme.fg("muted", " · ")}` : "";
 	// /agente ligado (card 1dfwh7kgfjr): o Build fica; no lugar do modelo do Pink, o agente instalado e o modelo dele
 	if (external?.name) return `${who}${external.name}${theme.fg("muted", ` · ${external.model ?? t("modelo padrão", "modelo predeterminado", "default model")}${external.effort ? ` · ${external.effort}` : ""}`)}`;
@@ -1546,12 +1546,14 @@ function switchAgent(ctx, next = PINK.agent === "build" ? "plan" : "build") {
 
 // modo de permissão (card 1dfwh7kfzfg), alt+m roda: pergunta tudo → aceita edições → plano. Não usa tab (Build/Plano) nem
 // shift+tab (pensamento). O pink-permissions lê o modo por globalThis.__pinkPermissionMode na hora de cada ferramenta.
-export const MODES = { ask: t("Pergunta tudo: confirma cada edição e comando", "Pregunta todo: confirma cada edición y comando", "Ask everything: confirms every edit and command"), edits: t("Aceita edições: só confirma o perigoso (padrão)", "Acepta ediciones: solo confirma lo peligroso (predeterminado)", "Accept edits: only confirms risky actions (default)"), plan: t("Plano: só leitura", "Plan: solo lectura", "Plan: read-only") };
+export const MODES = { ask: t("Pergunta tudo: confirma cada edição e comando", "Pregunta todo: confirma cada edición y comando", "Ask everything: confirms every edit and command"), edits: t("Aceita edições: só confirma o perigoso (padrão)", "Acepta ediciones: solo confirma lo peligroso (predeterminado)", "Accept edits: only confirms risky actions (default)"), plan: t("Plano: só leitura", "Plan: solo lectura", "Plan: read-only"), all: t("Permitir tudo: não pergunta nada; só as suas regras deny valem", "Permitir todo: no pregunta nada; solo valen tus reglas deny", "Allow everything: never asks; only your deny rules apply") };
 export const currentMode = () => (PINK.agent === "plan" ? "plan" : PINK.permission);
-export const nextMode = (mode = currentMode()) => ({ ask: "edits", edits: "plan", plan: "ask" })[mode] ?? "edits";
-export function setMode(ctx, mode) {
+// "tudo" fica fora do alt+m: só entra de propósito, por /modo tudo ou /permissoes, e com confirmação
+export const nextMode = (mode = currentMode()) => ({ ask: "edits", edits: "plan", plan: "ask", all: "edits" })[mode] ?? "edits";
+export async function setMode(ctx, mode) {
 	if (!MODES[mode]) return;
 	if (mode === "plan") return switchAgent(ctx, "plan");
+	if (mode === "all" && currentMode() !== "all" && ctx.ui?.confirm && !(await ctx.ui.confirm(t("Permitir tudo?", "¿Permitir todo?", "Allow everything?"), t("O agente edita e roda comandos sem perguntar, inclusive os destrutivos (apagar pastas, push forçado) e os arquivos protegidos (segredos e .git). Os agentes do /agente também. Vale até fechar o Pink ou trocar o modo.", "El agente edita y ejecuta comandos sin preguntar, incluso los destructivos (borrar carpetas, push forzado) y los archivos protegidos (secretos y .git). Los agentes de /agente también. Vale hasta cerrar Pink o cambiar el modo.", "The agent edits and runs commands without asking, including destructive ones (deleting folders, forced push) and protected files (secrets and .git). /agente agents too. Lasts until Pink closes or the mode changes.")))) return;
 	PINK.permission = mode;
 	// fora do PINK: o /reload reimporta o módulo e o "pergunta tudo" não pode voltar sozinho ao padrão menos seguro
 	globalThis.__pinkPermissionSaved = mode;
@@ -1559,12 +1561,14 @@ export function setMode(ctx, mode) {
 	ctx.ui?.notify?.(`${t("Modo", "Modo", "Mode")} ${MODES[mode]} (${t("alt+m troca", "alt+m cambia", "alt+m switches")})`, "info");
 }
 Object.defineProperty(globalThis, "__pinkPermissionMode", { get: () => currentMode(), configurable: true });
-const MODE_ARGS = { perguntar: "ask", preguntar: "ask", ask: "ask", editar: "edits", edit: "edits", plano: "plan", plan: "plan" };
+globalThis.__pinkSetMode = setMode; // o /permissoes (pink-permissions) troca o modo por aqui
+const MODE_ARGS = { perguntar: "ask", preguntar: "ask", ask: "ask", editar: "edits", edit: "edits", plano: "plan", plan: "plan", tudo: "all", todo: "all", all: "all" };
 
 const modeChoices = () => [
 	{ value: t("perguntar", "preguntar", "ask"), description: t("pergunta antes de cada ação", "pregunta antes de cada acción", "asks before each action") },
 	{ value: t("editar", "editar", "edit"), description: t("aceita edições de arquivo", "acepta ediciones de archivos", "accepts file edits") },
 	{ value: t("plano", "plan", "plan"), description: t("só lê e planeja", "solo lee y planifica", "reads and plans only") },
+	{ value: t("tudo", "todo", "all"), description: t("permite tudo, sem perguntar", "permite todo, sin preguntar", "allows everything, never asks") },
 ];
 
 export const INIT_PROMPT = "Analise este repositório e crie o arquivo AGENTS.md na raiz (ou atualize, se já existir, sem perder o que vale). Inclua, de forma concisa: os comandos de build, teste e lint (e como rodar um único teste), a arquitetura em alto nível e as convenções de código que um agente precisa seguir. Não invente o que não estiver no repositório.";
@@ -1604,8 +1608,8 @@ function registerOpenCodeFunctions(pink) {
 		getArgumentCompletions: completeFrom(modeChoices),
 		handler: async (args, ctx) => {
 			const name = String(args ?? "").trim().toLowerCase();
-			if (name && !MODE_ARGS[name]) return void ctx.ui.notify?.(t("Use /modo perguntar, /modo editar ou /modo plano", "Usa /modo preguntar, /modo editar o /modo plan", "Use /modo ask, /modo edit or /modo plan"), "warning");
-			setMode(ctx, name ? MODE_ARGS[name] : nextMode());
+			if (name && !MODE_ARGS[name]) return void ctx.ui.notify?.(t("Use /modo perguntar, editar, plano ou tudo", "Usa /modo preguntar, editar, plan o todo", "Use /modo ask, edit, plan or all"), "warning");
+			await setMode(ctx, name ? MODE_ARGS[name] : nextMode());
 		},
 	});
 	command("help", t("Paleta de comandos (ctrl+p)", "Paleta de comandos (ctrl+p)", "Command palette (ctrl+p)"), async (_args, ctx) => openPalette(pink, ctx));

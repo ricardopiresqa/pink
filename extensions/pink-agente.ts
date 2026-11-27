@@ -602,7 +602,8 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		status();
 		if (ctx.hasUI) busy(ctx.ui, () => outputOf(result), (width) => liveLines(result, width, ctx.cwd));
 		if (ctx.hasUI) watchChildren(ctx.ui);
-		(globalThis as any).__pinkExternalAsk = ctx.hasUI ? (title: string, body: string) => ctx.ui.confirm(title, body) : undefined;
+		// "permitir tudo" (/permissoes): o que o agente pede é aceito sem perguntar
+		(globalThis as any).__pinkExternalAsk = ctx.hasUI ? (title: string, body: string) => ((globalThis as any).__pinkPermissionMode === "all" ? Promise.resolve(true) : ctx.ui.confirm(title, body)) : undefined;
 		try {
 			await run(current.agent, before ? `${before}\n${text}` : text, ctx.cwd, controller.signal, result, status, undefined, undefined, current.resume);
 		} catch (error: any) {

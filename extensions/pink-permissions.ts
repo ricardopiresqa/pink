@@ -212,6 +212,11 @@ export function permissions(pink, deps = {}) {
 			if (AGENT_FILES.some((name) => path.join(agentDir(env), name).toLowerCase() === abs))
 				return { block: true, reason: t("Bloqueado pelas permissões do Pink: o agente não edita as próprias regras e hooks (a pessoa edita)", "Bloqueado por los permisos de Pink: el agente no edita sus propias reglas ni hooks (la persona los edita)", "Blocked by Pink permissions: the agent does not edit its own rules and hooks (the person does)") };
 		}
+		// "permitir tudo" (/modo tudo, /permissoes): só as regras deny que a pessoa escreveu ainda bloqueiam
+		if (globalThis.__pinkPermissionMode === "all") {
+			const rule = rules.deny.find((item) => matches(item, toolName, target, "deny"));
+			return rule ? { block: true, reason: t(`Bloqueado pelas permissões do Pink: regra deny ${rule}`, `Bloqueado por los permisos de Pink: regla deny ${rule}`, `Blocked by Pink permissions: deny rule ${rule}`) } : undefined;
+		}
 		let { action, why } = decide(rules, toolName, target);
 		// modo "pergunta tudo" (alt+m, pink-ui): o que só lê segue livre; o resto confirma, mesmo com allow (deny continua valendo)
 		if (action === "allow" && globalThis.__pinkPermissionMode === "ask" && !readsOnly(pink, toolName)) {
@@ -231,8 +236,21 @@ export function permissions(pink, deps = {}) {
 		return { block: true, reason: t("A pessoa negou esta ação", "La persona denegó esta acción", "The person denied this action") };
 	});
 	pink.registerCommand?.("permissoes", {
-		description: t("Mostra as permissões em uso (regras do usuário, do projeto e o padrão do Pink)", "Muestra los permisos en uso (reglas del usuario, del proyecto y el predeterminado de Pink)", "Shows the permissions in use (user rules, project rules and Pink's default)"),
+		description: t("Escolhe o quanto o agente faz sem perguntar (inclusive permitir tudo) e mostra as regras", "Elige cuánto hace el agente sin preguntar (incluso permitir todo) y muestra las reglas", "Chooses how much the agent does without asking (including allow everything) and shows the rules"),
 		handler: noArgs("/permissoes", async (_args, ctx) => {
+			// um menu, não só um aviso: escolher /permissoes parecia não fazer nada (owner 2026-11-27)
+			const options = [
+				["all", t("Permitir tudo (não pergunta nada)", "Permitir todo (no pregunta nada)", "Allow everything (never asks)")],
+				["edits", t("Só confirmar o perigoso (padrão)", "Solo confirmar lo peligroso (predeterminado)", "Only confirm risky actions (default)")],
+				["ask", t("Perguntar tudo", "Preguntar todo", "Ask everything")],
+				["rules", t("Ver as regras em uso", "Ver las reglas en uso", "Show the rules in use")],
+			];
+			const now = globalThis.__pinkPermissionMode;
+			const labels = options.map(([value, label]) => (value === now ? `${label}  ✓` : label));
+			const picked = ctx.hasUI && ctx.ui?.select ? await ctx.ui.select(t("Permissões do agente", "Permisos del agente", "Agent permissions"), labels) : labels[3];
+			if (!picked) return;
+			const value = options[labels.indexOf(picked)]?.[0];
+			if (value && value !== "rules") return void (await globalThis.__pinkSetMode?.(ctx, value));
 			const files = filesFor(ctx);
 			const rules = loadRules(files, read);
 			const lines = [

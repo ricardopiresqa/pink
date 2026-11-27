@@ -3,6 +3,11 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.24] - 2026-11-27
+
+- `/permissoes` agora abre um menu: permitir tudo, só confirmar o perigoso (padrão), perguntar tudo ou ver as regras. Antes só mostrava um aviso e parecia não fazer nada.
+- Novo modo "permitir tudo" (também `/modo tudo`): nada pede confirmação, nem comando destrutivo nem arquivo protegido; só as regras `deny` que você escreveu continuam bloqueando. Vale também para os agentes do `/agente` (o Claude Code roda com `bypassPermissions`). Pede confirmação ao ligar, aparece como "Build (permite tudo)" e não entra no ciclo do `alt+m`.
+
 ## [1.0.23] - 2026-11-27
 
 - A coluna de sessões e o seletor de sessão seguem o idioma (português, espanhol ou inglês), como o resto do Pink; o "erro" das linhas de comando também.
