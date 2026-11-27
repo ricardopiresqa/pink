@@ -118,7 +118,17 @@ export function shortTitle(title, index) {
 // 0xC0000005/0xC0000409 = queda do processo, 1 = erro tratado), e é ele que diz a causa
 export function exitCodeText(code) {
 	const n = Number(code);
-	return Number.isFinite(n) && n > 255 ? `0x${(n >>> 0).toString(16).toUpperCase()}` : String(code);
+	return Number.isFinite(n) && (n > 255 || n < -255) ? `0x${(n >>> 0).toString(16).toUpperCase()}` : String(code);
+}
+
+// queda do processo (não é saída pedida nem erro tratado): código NTSTATUS de erro no Windows, ou sinal de falha fora dele.
+// A sessão é reaberta sozinha, no máximo 3 vezes em 10 minutos, para uma falha que se repete não virar um laço
+const CRASH_SIGNALS = new Set([4, 6, 7, 8, 11]); // ILL, ABRT, BUS, FPE, SEGV
+export function crashRestarts(code, signal, previous = [], now = Date.now()) {
+	const status = Number(code) >>> 0;
+	if (!(CRASH_SIGNALS.has(signal) || (status >= 0xc0000000 && status !== 0xc000013a))) return undefined; // 0xC000013A = Ctrl+C
+	const recent = previous.filter((at) => now - at < 600_000);
+	return recent.length < 3 ? [...recent, now] : undefined;
 }
 export function logChildExit(session, exitCode, signal, env = process.env, write = appendFileSync) {
 	try {
@@ -245,8 +255,9 @@ function baseStatus(session, folder) {
 	if (session.exited) return "encerrada";
 	if (session.program?.state === "blocked") return session.program.kind === "permission" ? "pede permissão · espera você" : "pergunta · espera você";
 	if (session.program?.state === "error") return "parou com erro";
-	if (session.attention) return "terminou · espera você";
 	if (isWorking(session)) return "trabalhando…";
+	if (session.crashes?.length && session.attention) return "caiu e foi reaberta";
+	if (session.attention) return "terminou · espera você";
 	return folder || "pronta";
 }
 
@@ -739,6 +750,19 @@ async function main() {
 			if (!session.closing && exitCode !== 0) logChildExit(session, exitCode, signal);
 			const index = sessions.indexOf(session);
 			if (index < 0) return;
+			const crashes = !session.closing && !quittingAll && !finished && session.file && existsSync(session.file) ? crashRestarts(exitCode, signal, session.crashes) : undefined;
+			if (crashes) {
+				const was = active;
+				try {
+					open([...laterArgs(argv), "--session", session.file], session.cwd, session.file);
+					const fresh = sessions.pop();
+					Object.assign(fresh, { crashes, title: session.title, attention: true });
+					sessions.splice(index, 1, fresh); // no lugar da que caiu
+					term.dispose();
+					cache = [];
+					return select(was); // ver a sessão tira o aviso
+				} catch { /* não reabriu: segue como queda sem volta */ }
+			}
 			sessions.splice(index, 1);
 			// só fechar de propósito (×, /quit: código 0) tira da lista; erro ou morte (rede, janela fechada) mantém
 			if (session.closing || exitCode === 0) saveOpen();

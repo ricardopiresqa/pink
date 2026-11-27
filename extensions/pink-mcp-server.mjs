@@ -15,7 +15,7 @@ const depth = Number(process.env.PINK_MCP_DEPTH || 0);
 
 const TOOL = {
 	name: "pink_tarefa",
-	description: "Entrega uma tarefa ao Pink (agente do Thoth nesta máquina) e devolve a resposta dele. Use para o que só o Pink tem: a memória do Pink, os subagentes do Pink e os MCPs dele. Para a tela do PC use pink_tela (quando existir), não esta. Escreva a tarefa completa: o Pink não vê esta conversa.",
+	description: "Entrega uma tarefa ao Pink (outro agente nesta máquina) e devolve a resposta dele. Use para o que só o Pink tem: a memória do Pink, os subagentes do Pink e os MCPs dele. Para a tela do PC use pink_tela (quando existir), não esta. Escreva a tarefa completa: o Pink não vê esta conversa.",
 	inputSchema: { type: "object", properties: { tarefa: { type: "string", description: "O que o Pink deve fazer, com todo o contexto necessário." }, pasta: { type: "string", description: "Pasta de trabalho (padrão: a pasta atual)." } }, required: ["tarefa"] },
 };
 

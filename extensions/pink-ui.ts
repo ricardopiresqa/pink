@@ -122,20 +122,18 @@ export function footerLine({ theme, width, left, right }) {
 	return fit(`${left}${" ".repeat(gap)}${right}`, width);
 }
 
-const THINKING_PT = { minimal: t("mínimo", "mínimo", "minimal"), low: t("baixo", "bajo", "low"), medium: t("médio", "medio", "medium"), high: t("alto", "alto", "high"), xhigh: t("muito alto", "muy alto", "very high"), max: t("máximo", "máximo", "max") };
-
 // "thoth  thoth  off" dizia modelo, provedor e nível sem explicar nada: agora o nome do modelo, o provedor só quando é
-// outro, e o pensamento só quando está ligado ("pensamento alto")
+// outro, e o nível só quando está ligado ("Sonnet 5.5 · medium", o nível sempre na palavra em inglês)
 // como no OpenCode, o agente (Build/Plano) vem antes do modelo, na cor da marca
 export function modelLabel({ theme, model, thinking, agent, permission = "edits", external = Reflect.get(globalThis, "__pinkExternalAgent") }) {
 	const mode = agent === "build" && permission === "ask" ? t(" (pergunta tudo)", " (pregunta todo)", " (ask everything)") : "";
 	const who = AGENTS[agent] ? `${theme.fg("accent", `${AGENTS[agent].label}${mode}`)}${theme.fg("muted", " · ")}` : "";
 	// /agente ligado (card 1dfwh7kgfjr): o Build fica; no lugar do modelo do Pink, o agente instalado e o modelo dele
-	if (external?.name) return `${who}${external.name}${theme.fg("muted", ` · ${external.model ?? t("modelo padrão", "modelo predeterminado", "default model")}${external.effort ? ` · ${t("esforço", "esfuerzo", "effort")} ${external.effort}` : ""}`)}`;
+	if (external?.name) return `${who}${external.name}${theme.fg("muted", ` · ${external.model ?? t("modelo padrão", "modelo predeterminado", "default model")}${external.effort ? ` · ${external.effort}` : ""}`)}`;
 	if (!model) return `${who}${theme.fg("muted", t("sem modelo", "sin modelo", "no model"))}`;
 	const name = model.name || model.id;
 	const provider = model.provider && model.provider !== model.id && model.provider !== name ? theme.fg("muted", ` · ${model.provider}`) : "";
-	const level = THINKING_PT[thinking] ? theme.fg("muted", ` · ${t("pensamento", "razonamiento", "thinking")} ${THINKING_PT[thinking]}`) : "";
+	const level = thinking && thinking !== "off" ? theme.fg("muted", ` · ${thinking}`) : "";
 	return `${who}${name}${provider}${level}`;
 }
 
@@ -421,11 +419,11 @@ export function rightColumn({ theme, width, height, data }) {
 	if (data.project) out.push(theme.fg("muted", `${t("projeto", "proyecto", "project")} ${data.project}`));
 	// SUBAGENTES por último, abaixo da SESSÃO (owner 2026-11-25): a lista cresce no espaço livre do fim da coluna
 	const agents = data.agents ?? [];
-	if (agents.length) {
-		out.push("", rule(theme, inner), heading(theme, t("SUBAGENTES", "SUBAGENTES", "SUBAGENTS"), theme.fg("muted", `  ${agents.length}`)));
-		for (const item of agents) out.push(agentLine(theme, item, inner, data.now));
-	}
-	const lines = out.slice(0, height).map((line) => pad(fit(line, inner), inner));
+	const tail = agents.length ? ["", rule(theme, inner), heading(theme, t("SUBAGENTES", "SUBAGENTES", "SUBAGENTS"), theme.fg("muted", `  ${agents.length}`)), ...agents.map((item) => agentLine(theme, item, inner, data.now))] : [];
+	// coluna cheia corta o que vem antes, nunca os subagentes: com a lateral ligada eles não aparecem em outro lugar
+	const room = Math.max(0, height - tail.length);
+	if (data.hits?.mcp >= room) delete data.hits.mcp;
+	const lines = [...out.slice(0, room), ...tail].slice(0, height).map((line) => pad(fit(line, inner), inner));
 	return [...lines, ...Array(Math.max(0, height - lines.length)).fill(" ".repeat(inner))].map((line) => `${theme.fg("borderMuted", "│")} ${line} `);
 }
 
@@ -581,7 +579,7 @@ export function thothSnapshot({ approvals, cards, calls }, now = Date.now()) {
 }
 
 export function thothLines({ theme, thoth, width }) {
-	// sem o Thoth instalado: uma apresentação curta no lugar da seção (owner 2026-11-24: "propaganda para todos")
+	// sem o Thoth: uma apresentação fixa, sem processo nem rede (owner 2026-11-24: "propaganda para todos")
 	if (thoth?.ad) return [theme.fg("text", fit(t("Governança e memória", "Gobernanza y memoria", "Governance and memory"), width)), theme.fg("dim", fit(t("para seus agentes:", "para tus agentes:", "for your agents:"), width)), theme.fg("accent", fit("thothdev.ia.br", width))];
 	if (!thoth?.ok) return [theme.fg("dim", thoth?.loading ? t("consultando…", "consultando…", "loading…") : t("Thoth indisponível", "Thoth no disponible", "Thoth unavailable"))];
 	const row = (label, value, tone = "text") => {
@@ -599,15 +597,13 @@ export function thothLines({ theme, thoth, width }) {
 	];
 }
 
-// o Thoth é outro produto: THOTH e COTA só aparecem (e só consultam) com ele nesta máquina (variáveis ou CLI no PATH)
-export function thothInstalled(env = process.env, exists = (file) => Boolean(process.getBuiltinModule?.("node:fs")?.existsSync(file)), platform = process.platform) {
-	if (env.THOTH_VAULT_PATH || env.THOTH_TOKEN) return true;
-	const exts = platform === "win32" ? [".exe", ".cmd"] : [""];
-	return String(env.PATH || env.Path || "").split(platform === "win32" ? ";" : ":").some((dir) => {
-		const base = dir.trim().replace(/^"|"$/g, "").replace(/[\\/]+$/, "");
-		return base && ["thoth", "thoth-client"].some((name) => exts.some((ext) => exists(`${base}/${name}${ext}`)));
-	});
+// o Thoth é outro produto: só aparece, consulta e vale com um MCP dele configurado no Pink (e não desligado)
+export function thothConfigured(servers = globalThis.__pinkMcp?.()) {
+	return Array.isArray(servers) && servers.some((server) => /thoth/i.test(String(server?.name)) && server.state !== "disabled");
 }
+globalThis.__pinkThothConfigured = () => thothConfigured(); // o subagent do pacote não importa este arquivo
+// sem ele, o bloco que o instalador do Thoth grava no AGENTS.md não vai para o modelo
+export const stripThothRules = (text) => String(text ?? "").replace(/<!-- thoth:begin[\s\S]*?<!-- thoth:end[^>]*-->(\r?\n)?/g, "");
 
 // as fontes reais: o CLI `thoth approvals list --json`, o painel local (/api/work-center/cards) e as chamadas do
 // gateway thoth free (/v1/thoth/calls). Todas só leem; o token do gateway vai no
@@ -644,22 +640,23 @@ export function thothSources({ vault, project, env = process.env }) {
 	};
 }
 
-// -- COTA: o mesmo uso do plano do painel local (thoth-client uso estado --json): 5 horas e semana do Claude e do Codex
-export const PLAN_POLL_MS = 180000; // o CLI leva ~15 s (pergunta ao Codex e soma o mês): de 3 em 3 minutos basta
-export function planSnapshot(raw, now = Date.now() / 1000) {
-	const pick = (usage) => {
-		const out = {};
-		for (const key of ["h5", "week"]) {
-			const window = usage?.[key];
-			const pct = Number(window?.pct), resets = Number(window?.resets_at);
-			if (!Number.isFinite(pct) || !Number.isFinite(resets)) continue;
-			out[key] = resets <= now ? { pct: 0 } : { pct: Math.max(0, Math.min(100, pct)), resets };
-		}
-		return Object.keys(out).length ? out : undefined;
-	};
-	const claude = raw?.claude?.installed ? pick(raw.claude.usage) ?? null : undefined;
-	const codex = raw?.codex?.installed ? pick(raw.codex.usage) ?? null : undefined;
-	return { ok: claude !== undefined || codex !== undefined, claude, codex };
+// -- COTA: 5 horas e semana do Claude e do Codex, lidos pelo próprio Pink: o login dele (Claude) e o protocolo oficial de
+// cada CLI instalado, que responde com o login dele (o Pink não lê credencial). Nenhuma das perguntas chama modelo.
+export const PLAN_POLL_MS = 180000; // o claude leva ~7 s para responder: de 3 em 3 minutos basta
+function usageWindow(pct, resets, now) {
+	if (Number.isFinite(resets) && resets <= now) return { pct: 0 };
+	return { pct: Math.max(0, Math.min(100, pct)), ...(Number.isFinite(resets) ? { resets } : {}) };
+}
+
+// o "Sign in with ChatGPT" (provedor openai) chama api.openai.com e tem um limite próprio de compartilhamento; o Codex CLI
+// e o provedor openai-codex chamam chatgpt.com/backend-api, que é a cota do Codex que a lateral mostra
+export function chatgptLimitHint(error) {
+	if (!/subscription_sharing_usage_limit_exceeded|Subscription Sharing usage limit/i.test(String(error ?? ""))) return "";
+	return t(
+		'Este limite é o do "Sign in with ChatGPT" (compartilhamento da assinatura), não a cota do Codex. Para usar o plano do Codex: /login openai-codex e escolha um modelo openai-codex em /model, ou use /agente codex.',
+		'Este límite es el de "Sign in with ChatGPT" (uso compartido de la suscripción), no la cuota de Codex. Para usar el plan de Codex: /login openai-codex y elige un modelo openai-codex en /model, o usa /agente codex.',
+		'This is the "Sign in with ChatGPT" (subscription sharing) limit, not your Codex quota. To use the Codex plan: /login openai-codex and pick an openai-codex model in /model, or use /agente codex.',
+	);
 }
 
 export function resetLabel(epoch, now = new Date()) {
@@ -670,33 +667,14 @@ export function resetLabel(epoch, now = new Date()) {
 	return `${t("dom,seg,ter,qua,qui,sex,sáb", "dom,lun,mar,mié,jue,vie,sáb", "Sun,Mon,Tue,Wed,Thu,Fri,Sat").split(",")[when.getDay()]} ${hm}`;
 }
 
-// por que a leitura falhou: sem o motivo, "sem dado do plano" numa máquina nova não diz o que fazer
-const PLAN_FAILURE = {
-	missing: t("thoth-client não achado no PATH", "thoth-client no está en el PATH", "thoth-client not on PATH"),
-	slow: t("thoth-client demorou mais de 60 s", "thoth-client tardó más de 60 s", "thoth-client took over 60 s"),
-	old: t("thoth-client antigo: atualize", "thoth-client antiguo: actualiza", "old thoth-client: update it"),
-	bad: t("resposta inválida do thoth-client", "respuesta inválida de thoth-client", "invalid thoth-client output"),
-	failed: t("rode: thoth-client uso estado", "ejecuta: thoth-client uso estado", "run: thoth-client uso estado"),
-};
-export function planFailure(error, stderr = "") {
-	if (error?.code === "ENOENT") return "missing";
-	if (error?.killed || error?.code === "ETIMEDOUT") return "slow";
-	if (/invalid choice|unrecognized arguments|escolha inválida/i.test(String(stderr))) return "old";
-	return "failed";
-}
-
 export function planLines({ theme, plan, width, now = new Date() }) {
-	if (!plan?.ok && plan?.loading) return [theme.fg("dim", t("consultando…", "consultando…", "loading…"))];
-	if (!plan?.ok) {
-		const why = PLAN_FAILURE[plan?.reason];
-		return [theme.fg("dim", t("sem dado do plano", "sin dato del plan", "no plan data")), ...(why ? [theme.fg("warning", fit(why, width))] : [])];
-	}
+	if (!plan?.ok) return [theme.fg("dim", plan?.loading ? t("consultando…", "consultando…", "loading…") : t("sem leitura", "sin lectura", "no reading"))];
 	const out = [];
 	for (const [name, usage] of [["Claude", plan.claude], ["Codex", plan.codex]]) {
 		if (usage === undefined) continue;
 		out.push(theme.fg("text", name));
 		if (!usage) {
-			out.push(theme.fg("dim", name === "Claude" ? t("  ligue: thoth-client uso ativar", "  activa: thoth-client uso activar", "  turn on: thoth-client uso activar") : t("  sem leitura ainda", "  sin lectura todavía", "  no reading yet")));
+			out.push(theme.fg("dim", t("  sem leitura", "  sin lectura", "  no reading")));
 			continue;
 		}
 		for (const [key, label] of [["h5", "5 h"], ["week", t("semana", "semana", "week")]]) {
@@ -709,7 +687,7 @@ export function planLines({ theme, plan, width, now = new Date() }) {
 			out.push(`  ${meter({ theme, percent: window.pct, cells: Math.max(4, width - 2) })}`);
 		}
 	}
-	return out.length ? out : [theme.fg("dim", "nenhum plano conectado")];
+	return out.length ? out : [theme.fg("dim", t("sem leitura", "sin lectura", "no reading"))];
 }
 
 // -- MCP (como a lateral do OpenCode): título com a contagem; clique abre a lista completa com o estado de cada um
@@ -732,35 +710,105 @@ export function mcpLines({ theme, mcp, open, width }) {
 export function claudeUsageWindows(body, now = Date.now() / 1000) {
 	const out = {};
 	for (const [key, name] of [["five_hour", "h5"], ["seven_day", "week"]]) {
-		const pct = Number(body?.[key]?.utilization);
-		const resets = Date.parse(body?.[key]?.resets_at ?? "") / 1000;
-		if (!Number.isFinite(pct) || !Number.isFinite(resets)) continue;
-		out[name] = resets <= now ? { pct: 0 } : { pct: Math.max(0, Math.min(100, pct)), resets };
+		const pct = body?.[key]?.utilization;
+		// resets_at nulo: nenhuma janela aberta ainda (0% logo depois de ela virar)
+		if (Number.isFinite(pct)) out[name] = usageWindow(pct, Date.parse(body[key].resets_at ?? "") / 1000, now);
 	}
 	return Object.keys(out).length ? out : undefined;
 }
 
+// resposta de account/rateLimits/read do codex app-server (a fonte do /status dele); primary/secondary não dizem qual é
+// qual: até um dia é a janela de 5 h, o resto é a semana
+export function codexUsageWindows(result, now = Date.now() / 1000) {
+	const out = {};
+	for (const raw of [result?.rateLimits?.primary, result?.rateLimits?.secondary]) {
+		if (Number.isFinite(raw?.usedPercent)) out[raw.windowDurationMins <= 1440 ? "h5" : "week"] = usageWindow(raw.usedPercent, raw.resetsAt ?? NaN, now);
+	}
+	return Object.keys(out).length ? out : undefined;
+}
+
+// undefined: sem token de assinatura; null: com ele, mas a leitura falhou
 export async function readClaudeFromPink(getKey, fetcher = fetch) {
 	const token = await getKey?.("anthropic");
 	if (typeof token !== "string" || !token.startsWith("sk-ant-oat")) return undefined;
 	const response = await fetcher("https://api.anthropic.com/api/oauth/usage", { headers: { Authorization: `Bearer ${token}`, "anthropic-beta": "oauth-2025-04-20" }, signal: AbortSignal.timeout(10000) });
-	if (!response.ok) return undefined;
-	return claudeUsageWindows(await response.json());
+	if (!response.ok) return null;
+	return claudeUsageWindows(await response.json()) ?? null;
 }
 
-export function readPlan(run = node("node:child_process")?.execFile) {
-	return new Promise((resolve, reject) => {
-		if (!run) return reject(new Error("no child_process"));
-		run("thoth-client", ["uso", "estado", "--json"], { timeout: 60000, windowsHide: true, maxBuffer: 4 << 20 }, (error, stdout, stderr) => {
-			if (error) return reject(Object.assign(error, { reason: planFailure(error, stderr) }));
-			const text = String(stdout ?? "");
-			try {
-				resolve(planSnapshot(JSON.parse(text.slice(Math.max(0, text.indexOf("{")))))); // aviso impresso antes do JSON não derruba a leitura
-			} catch (parse) {
-				reject(Object.assign(parse, { reason: "bad" }));
+export function onPath(name, env = process.env, exists = (file) => Boolean(node("node:fs")?.existsSync(file)), platform = process.platform) {
+	const exts = platform === "win32" ? [".exe", ".cmd"] : [""];
+	return String(env.PATH || env.Path || "").split(platform === "win32" ? ";" : ":").some((dir) => {
+		const base = dir.trim().replace(/^"|"$/g, "").replace(/[\\/]+$/, "");
+		return base && exts.some((ext) => exists(`${base}/${name}${ext}`));
+	});
+}
+
+// pergunta em linhas JSON a um CLI: comando fixo (o shell acha o .cmd do npm), na home para o projeto não interferir.
+// pick devolve undefined enquanto a resposta não chega; fechar a entrada faz o CLI sair sozinho
+export function askCli(command, input, pick, { start = node("node:child_process")?.spawn, timeoutMs = 60000 } = {}) {
+	return new Promise((resolve) => {
+		let child;
+		try {
+			child = start(command, { shell: true, cwd: process.env.USERPROFILE || process.env.HOME || undefined, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
+		} catch {
+			return resolve(undefined);
+		}
+		let buffer = "";
+		const finish = (value) => {
+			clearTimeout(timer);
+			child.stdin.end();
+			resolve(value);
+		};
+		const timer = setTimeout(() => {
+			// travado: no Windows o kill pegaria só o shell, então vai a árvore deste filho
+			if (process.platform === "win32" && child.pid) node("node:child_process")?.execFile("taskkill", ["/T", "/F", "/PID", String(child.pid)], { windowsHide: true }, () => undefined);
+			else child.kill?.();
+			finish(undefined);
+		}, timeoutMs);
+		timer.unref?.();
+		child.on("error", () => finish(undefined));
+		child.on("close", () => finish(undefined));
+		child.stdin.on("error", () => undefined);
+		child.stdout.on("data", (chunk) => {
+			const rows = (buffer + chunk).split("\n");
+			buffer = rows.pop();
+			for (const row of rows) {
+				let value;
+				try {
+					value = pick(JSON.parse(row));
+				} catch {
+					continue; // aviso em texto no meio do protocolo
+				}
+				if (value !== undefined) return finish(value);
 			}
 		});
+		child.stdin.write(input);
 	});
+}
+
+// get_usage do Claude Code (o mesmo do /usage), sem hooks, MCPs nem sessão gravada
+export const CLAUDE_QUOTA = {
+	command: "claude -p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config --setting-sources= --no-session-persistence",
+	input: `${JSON.stringify({ type: "control_request", request_id: "pink-usage", request: { subtype: "get_usage" } })}\n`,
+	pick: (message) => (message?.type === "control_response" && message.response?.request_id === "pink-usage" ? (message.response.response?.rate_limits ?? null) : undefined),
+};
+export const CODEX_QUOTA = {
+	command: "codex app-server",
+	input: `${[{ id: 1, method: "initialize", params: { clientInfo: { name: "pink", version: "1" } } }, { method: "initialized" }, { id: 2, method: "account/rateLimits/read" }].map((message) => JSON.stringify(message)).join("\n")}\n`,
+	pick: (message) => (message?.id === 2 ? (message.result ?? null) : undefined),
+};
+
+// por provedor: undefined = não há de onde ler (some da lateral), null = há, mas sem leitura agora
+export async function readQuota({ getKey, has = onPath, ask = askCli, fetcher = fetch } = {}) {
+	const own = await readClaudeFromPink(getKey, fetcher).catch(() => undefined);
+	const cli = async (name, source, parse) => (has(name) ? (parse(await ask(source.command, source.input, source.pick)) ?? null) : undefined);
+	const [claude, codex] = await Promise.all([
+		// o login do Pink vale primeiro; sem leitura por ele, o Claude Code instalado
+		own || cli("claude", CLAUDE_QUOTA, claudeUsageWindows).then((value) => (value === undefined ? own : value)),
+		cli("codex", CODEX_QUOTA, codexUsageWindows),
+	]);
+	return claude === undefined && codex === undefined ? undefined : { ok: true, claude, codex };
 }
 
 export async function pollThoth(sources, now = Date.now()) {
@@ -823,8 +871,16 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 	};
 	// sessão do multiplexador (pink/mux): progresso (OSC 9;4) enquanto trabalha e sino ao terminar, para a lateral mostrar o estado
 	const signal = (text) => process.env.PINK_MUX_CHILD === "1" && process.stdout.isTTY && process.stdout.write(text);
+	// o multiplexador guarda o arquivo de cada sessão aberta para reabri-la no próximo Pink (card 1dfwh7kfyty); avisa já no
+	// começo para uma sessão que cai no meio também voltar
+	const signalSession = () => {
+		const file = ctx.sessionManager?.getSessionFile?.();
+		if (file) signal(`\x1b]9;pink-session=${file}\x07`);
+	};
+	signalSession();
 	const runStarted = () => {
 		signal("\x1b]9;4;3\x07");
+		signalSession();
 		leaveHome();
 	};
 	pink.on("agent_start", runStarted);
@@ -844,9 +900,7 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 	PINK.refreshSessions = loadSessions;  // o "Apagar sessão" relê a coluna depois de mover o arquivo
 	const runEnded = () => {
 		signal("\x1b]9;4;0\x07\x07");
-		// o multiplexador guarda o arquivo de cada sessão aberta para reabri-la no próximo Pink (card 1dfwh7kfyty)
-		const file = ctx.sessionManager?.getSessionFile?.();
-		if (file) signal(`\x1b]9;pink-session=${file}\x07`);
+		signalSession();
 		// título automático (owner 2026-10-29): só quando a sessão ainda não tem nome
 		if (!pink.getSessionName?.()) {
 			const title = autoTitle(ctx.sessionManager?.getBranch?.());
@@ -865,7 +919,7 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 	ctx.ui.setHeader((tui, theme) => {
 		state.tui = tui;
 		return {
-			render: live((width) => (state.home ? homeHeader({ theme, width, rows: homeRows(), subtitle: `coding agent · ${t("modelo", "modelo", "model")} ${ctx.model?.id ?? "thoth"}` }) : []), []),
+			render: live((width) => (state.home ? homeHeader({ theme, width, rows: homeRows(), subtitle: `coding agent · ${t("modelo", "modelo", "model")} ${ctx.model?.id ?? t("nenhum", "ninguno", "none")}` }) : []), []),
 			invalidate() {},
 		};
 	});
@@ -895,7 +949,7 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 			// Esc com texto na caixa (e sem lista de sugestões aberta): limpa a caixa primeiro, como o Claude Code; o próximo
 			// Esc interrompe. Antes o Esc só interrompia, e um prompt longo na caixa não tinha como sair (owner 2026-11-26)
 			if (matchesKey?.(data, "escape") && String(this.getText?.() ?? "") !== "" && !(Number(this.renderedAutocompleteHeight) > 0)) return void this.setText("");
-			// caixa vazia e /agente trabalhando: o Esc interrompe o agente e não chega ao Pi (o duplo Esc do Pi abre a árvore)
+			// caixa vazia e /agente trabalhando: o Esc interrompe o agente e não chega à conversa (o duplo Esc abriria a árvore)
 			if (matchesKey?.(data, "escape") && globalThis.__pinkAgentInterrupt?.()) return;
 			super.handleInput(data);
 		}
@@ -994,15 +1048,14 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 			return "";
 		}
 	})();
-	// a seção THOTH só consulta quando a coluna da direita aparece pela primeira vez; um único relógio para o processo todo
-	// (trocar de sessão reinstala a interface e só troca quem redesenha), sem segurar a saída do Pink (unref)
-	PINK.thothOn = thothInstalled();
+	// COTA e THOTH só consultam quando a coluna da direita aparece pela primeira vez; um relógio de cada para o processo
+	// todo (trocar de sessão reinstala a interface e só troca quem redesenha), sem segurar a saída do Pink (unref)
+	PINK.thoth.redraw = redraw;
 	const startThoth = () => {
-		PINK.thoth.redraw = redraw;
 		if (PINK.thoth.timer) return;
 		const sources = thothSources({ vault: process.env.THOTH_VAULT_PATH || "", project });
 		const tick = async () => {
-			if (PINK.thoth.busy) return;
+			if (PINK.thoth.busy || !PINK.thothOn) return;
 			PINK.thoth.busy = true;
 			try {
 				PINK.thoth.data = await pollThoth(sources);
@@ -1020,14 +1073,14 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 		PINK.thoth.timer = setInterval(tick, THOTH_POLL_MS);
 		PINK.thoth.timer.unref?.();
 		void tick();
+	};
+	const startQuota = () => {
+		if (PINK.plan.timer || process.env.PINK_OFFLINE) return;
 		const planTick = async () => {
 			if (PINK.plan.busy) return;
 			PINK.plan.busy = true;
-			const [cli, own] = await Promise.allSettled([readPlan(), readClaudeFromPink((provider) => ctx.modelRegistry?.getApiKeyForProvider?.(provider))]);
 			try {
-				const data = cli.status === "fulfilled" ? cli.value : { ok: false, reason: cli.reason?.reason };
-				// o uso medido pelo login do Pink vale mais que o da linha de status do Claude Code (que só atualiza com ele aberto)
-				PINK.plan.data = own.status === "fulfilled" && own.value ? { ...data, ok: true, claude: own.value } : data;
+				PINK.plan.data = await readQuota({ getKey: (provider) => ctx.modelRegistry?.getApiKeyForProvider?.(provider) });
 			} catch {
 				PINK.plan.data = { ok: false };
 			} finally {
@@ -1086,10 +1139,13 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 				const sessions = listed.some((item) => item.current) ? listed : [{ title, current: true, when: relativeTime(Date.now()) }, ...listed];
 				return leftColumn({ theme, width: LEFT_WIDTH, height, data: { sessions, tools: (pink.getActiveTools?.() ?? []).length } });
 			}
+			const mcp = globalThis.__pinkMcp?.();
+			PINK.thothOn = thothConfigured(mcp);
+			startQuota();
 			if (PINK.thothOn) startThoth();
 			const stats = sessionStats(ctx.sessionManager?.getEntries?.());
 			const total = stats.models.reduce((sum, item) => ({ input: sum.input + item.input, output: sum.output + item.output }), { input: 0, output: 0 });
-			return rightColumn({ theme, width: RIGHT_WIDTH, height, data: { ...total, cost: stats.cost, models: stats.models.map((item) => item.model).filter((model) => model && model !== "?"), project, context: bars().context, todos: PINK.todos, thoth: PINK.thothOn ? PINK.thoth.data : { ad: true }, plan: PINK.thothOn ? PINK.plan.data : undefined, mcp: globalThis.__pinkMcp?.(), mcpOpen: PINK.mcpOpen, hits: (PINK.rightHits = {}), changes: changesFromBranch(ctx.sessionManager?.getBranch?.(), PINK.created), agents: [...runningSubagents(PINK.subagents, globalThis.__pinkSubagentJobs), ...dagAgentsCached(ctx.cwd), ...(globalThis.__pinkAgentChildren ?? [])] } });
+			return rightColumn({ theme, width: RIGHT_WIDTH, height, data: { ...total, cost: stats.cost, models: stats.models.map((item) => item.model).filter((model) => model && model !== "?"), project: PINK.thothOn ? project : "", context: bars().context, todos: PINK.todos, thoth: PINK.thothOn ? PINK.thoth.data : { ad: true }, plan: PINK.plan.data, mcp, mcpOpen: PINK.mcpOpen, hits: (PINK.rightHits = {}), changes: changesFromBranch(ctx.sessionManager?.getBranch?.(), PINK.created), agents: [...runningSubagents(PINK.subagents, globalThis.__pinkSubagentJobs), ...(PINK.thothOn ? dagAgentsCached(ctx.cwd) : []), ...(globalThis.__pinkAgentChildren ?? [])] } });
 		}, []),
 	};
 	// tarefas sobre a caixa de digitar quando a coluna da direita não cabe (com ela, as tarefas aparecem no PLANO)
@@ -1641,8 +1697,10 @@ function registerOpenCodeFunctions(pink) {
 	pink.on("turn_start", async () => {
 		PINK.turnStart = Date.now();
 	});
-	pink.on("message_end", async (event) => {
+	pink.on("message_end", async (event, ctx) => {
 		PINK.run?.add(event?.message);
+		const hint = chatgptLimitHint(event?.message?.errorMessage);
+		if (hint) ctx?.ui?.notify?.(hint, "warning");
 		const timing = event?.message?.role === "assistant" ? PINK.timing.get(event.message.timestamp) : undefined;
 		if (timing?.start) timing.ms = Date.now() - timing.start;
 	});
@@ -1673,6 +1731,7 @@ function registerOpenCodeFunctions(pink) {
 	});
 	// seções do prompt, não o prompt inteiro: devolver systemPrompt forçava o texto e apagava as seções das outras extensões (Ponytail)
 	pink.on("before_agent_start", async (event) => {
+		if (!thothConfigured()) for (const file of event?.systemPromptOptions?.contextFiles ?? []) file.content = stripThothRules(file.content);
 		const sections = event?.systemPromptOptions?.sections;
 		if (!sections || typeof sections !== "object") return { systemPrompt: `${event.systemPrompt ?? ""}${LANGUAGE_PROMPT}${PINK.agent === "plan" ? PLAN_PROMPT : ""}` };
 		sections.pink_language = LANGUAGE_PROMPT.trim();

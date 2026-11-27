@@ -378,7 +378,7 @@ def test_the_home_input_is_centered_and_has_hints_while_the_session_input_is_ful
     # sob a caixa: o nome do modelo; o provedor só quando é outro; o pensamento só quando ligado (owner 2026-10-13: "thoth  thoth  off" confundia)
     label = next(part for part in ui_facts["label"].split("  ") if "thoth" in part).strip()  # rótulo e dicas na mesma linha
     assert label.endswith("thoth") and "off" not in label
-    assert ui_facts["labels"] == {"same": "thoth", "other": "Claude X · anthropic · pensamento alto", "none": "sem modelo"}
+    assert ui_facts["labels"] == {"same": "thoth", "other": "Claude X · anthropic · high", "none": "sem modelo"}
     assert ui_facts["boxKeepsBackground"] is True  # owner 2026-10-13: a faixa do texto ficava preta
     assert set(ui_facts["cursorBoxWidths"]) == {30}  # owner 2026-10-13: sobrava um espaço preto no fim da faixa do texto
     assert ui_facts["fitKeepsMarker"] is True
@@ -426,7 +426,8 @@ def test_messages_are_labelled_and_the_empty_box_shows_the_placeholder(ui_facts:
     # mensagem do usuário como no Claude Code (card 1dfwh7kg7r1): "> " na primeira linha com texto, sem fundo nem caixa
     assert ui_facts["userLines"] == ["    ", ">oi", " tudo"]  # o Markdown real traz 1 de recuo: "> oi"
     assert ui_facts["skipThinking"] == [True, False, False]
-    assert ui_facts["pink3"]["thothInstalled"] == [False, True, True, True]  # só com o Thoth na máquina a lateral mostra THOTH/COTA
+    assert ui_facts["pink3"]["thothConfigured"] == [False, False, True, True]  # só com um MCP do Thoth no Pink
+    assert ui_facts["pink3"]["stripped"] == "antes\r\ndepois\n<!-- thoth:begin sem fim"
     assert ui_facts["bullet"] == [" ", "● pong 39", "  fim"]  # resposta com "●", como no Claude Code
     # rodapé da resposta como o do OpenCode (pink.3): modelo curto, tempo e velocidade só quando medidos
     assert ui_facts["footers"] == {"full": "Pink · claude-sonnet-4-5 · 20.5s · 45.6 tok/s", "plan": "Pink · Plano · thoth · 4.1s", "fast": "Pink · thoth · 0.0s", "history": "Pink · thoth"}
@@ -733,6 +734,7 @@ def test_the_sidebar_lists_running_subagents_and_only_the_latest_changes(ui_fact
     assert s["tracked"] == 1 and s["cleared"] == 0 and s["none"] is False
     text = s["text"]
     assert "SUBAGENTES  3" in text and "● cloud implementa" in text and "2m 5s" in text and "● tifa testa o login" in text and "1m 5s" in text
+    assert ui_facts["pink3"]["sideAgents"]["short"] == [12, True]  # coluna cheia não esconde quem está trabalhando
     assert text.index("SESSÃO") < text.index("SUBAGENTES")  # owner 2026-11-25: abaixo da SESSÃO, no espaço livre
     assert "ALTERAÇÕES  8" in text and "+3 anteriores" in text and "f7.py" in text and "f2.py" not in text
 
@@ -783,23 +785,21 @@ def test_the_thoth_section_shows_approvals_card_and_the_free_source_and_degrades
 
 
 def test_the_quota_section_shows_claude_and_codex_five_hours_and_week(ui_facts: dict) -> None:
-    """Owner 2026-11-15: contadores de cota do Claude e do Codex na coluna da direita, como no painel local (5 h e semana)."""
+    """Owner 2026-11-15: contadores de cota do Claude e do Codex na coluna da direita; o Pink lê sozinho, sem o Thoth."""
     plan = ui_facts["plan"]
-    snap = plan["snap"]
-    assert snap["ok"] is True and snap["claude"]["h5"]["pct"] == 43 and snap["claude"]["week"]["pct"] == 95
-    assert snap["codex"]["h5"] == {"pct": 0}  # a janela já virou: zera, como no painel
-    assert snap["codex"]["week"]["pct"] == 100  # estourado aparece cheio
+    read = plan["read"]
+    assert read["ok"] is True and read["claude"]["h5"]["pct"] == 43 and read["claude"]["week"]["pct"] == 95
+    assert read["codex"]["h5"] == {"pct": 0}  # a janela já virou: zera
+    assert read["codex"]["week"]["pct"] == 100  # estourado aparece cheio
     for text in ("COTA", "Claude", "Codex", "5 h", "semana", "43% · volta", "95%"):
         assert text in plan["text"], text
-    assert plan["widths"] == [36]
-    assert plan["noClaude"] == {"ok": True, "claude": None} and "thoth-client uso ativar" in plan["noClaudeText"]
-    assert plan["none"] == {"ok": False} and plan["absent"] is False and plan["loading"] is True
-    assert plan["read"] is True and plan["broken"] == "rejeitou"
-    # a falha diz o motivo (máquina nova sem thoth-client no PATH, versão antiga, demora) e aviso antes do JSON não quebra
-    assert plan["noisy"] is True and plan["brokenReason"] == "bad"
-    assert (plan["missing"], plan["old"], plan["slow"]) == ("missing", "old", "slow")
-    assert "sem dado do plano" in plan["missingText"] and "thoth-client não achado no PATH" in plan["missingText"]
-    assert "sem dado do plano" in plan["unknownText"] and "PATH" not in plan["unknownText"]
+    assert plan["widths"] == [36] and "thoth" not in plan["text"].lower()
+    assert plan["silent"] == {"ok": True, "claude": None, "codex": None} and "sem leitura" in plan["silentText"]
+    assert plan["nothing"] == "nada" and plan["absent"] is False and plan["loading"] is True
+    assert "claude" not in plan["codexOnly"] and plan["codexOnly"]["codex"]
+    assert plan["noWindow"] == {"h5": {"pct": 0}}
+    assert plan["spoken"]["rateLimits"]["primary"]["usedPercent"] == 80 and plan["claudeSpoken"]["five_hour"]["utilization"] == 43
+    assert plan["dead"] == "nada" and plan["onPath"] == [False, True] and plan["hint"] == [True, ""]
 
 
 def test_the_themes_of_opencode_claude_and_codex_ship_with_the_same_keys_as_pink(package_dir: Path) -> None:

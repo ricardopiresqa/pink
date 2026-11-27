@@ -11,4 +11,6 @@ process.stdout.write(`\x1b]9;pink-session=${file}\x07`);
 // PINK_FAKE_OSC: estados do programa (OSC 7501), uma lista de payloads "state=...:app=pink:..."; o ESC \ fecha cada um
 for (const payload of JSON.parse(process.env.PINK_FAKE_OSC || "[]")) process.stdout.write(`\x1b]7501;${payload}\x1b\\`);
 if (file.includes("fechar")) process.exit(0);
+// "queda": sai como o Windows numa violação de acesso, toda vez que abre
+if (file.includes("queda")) setTimeout(() => process.exit(0xc0000005 | 0), 500);
 setInterval(() => {}, 60_000);

@@ -163,7 +163,7 @@ function codexCollab(item: any, result: any): boolean {
 	if (/spawn/i.test(String(item.tool ?? ""))) for (const thread of item.receiverThreadIds ?? []) changed = subagentStart(result, String(thread), item.agentType ?? item.model ?? "codex", item.prompt) || changed;
 	for (const [thread, value] of Object.entries(item.agentsStates ?? {})) {
 		const status = String((value as any)?.status ?? value ?? "");
-		if (/err|fail/i.test(status)) changed = subagentEnd(result, thread, true) || changed;
+		if (/err|fail|interrupt|notfound/i.test(status)) changed = subagentEnd(result, thread, true) || changed;
 		else if (/complet|done|shutdown|closed|finished/i.test(status)) changed = subagentEnd(result, thread) || changed;
 	}
 	if (/close/i.test(String(item.tool ?? ""))) for (const thread of item.receiverThreadIds ?? []) changed = subagentEnd(result, String(thread)) || changed;
@@ -174,6 +174,11 @@ function codexCollab(item: any, result: any): boolean {
 export function applyClaudeEvent(event: any, result: any, emit: () => void): void {
 	if (event?.type === "system" && event.subtype === "init") {
 		if (typeof event.model === "string") result.model = event.model;
+		return;
+	}
+	// subagente em segundo plano do Claude Code: o fim chega neste aviso, não no resultado da ferramenta
+	if (event?.type === "system" && event.subtype === "task_notification") {
+		if (subagentEnd(result, String(event.tool_use_id ?? ""), event.status !== "completed")) emit();
 		return;
 	}
 	if (event?.type === "assistant" && Array.isArray(event.message?.content)) {
@@ -195,7 +200,11 @@ export function applyClaudeEvent(event: any, result: any, emit: () => void): voi
 	// o resultado da ferramenta volta numa mensagem "user": fecha o subagente daquela chamada
 	if (event?.type === "user" && Array.isArray(event.message?.content)) {
 		let changed = false;
-		for (const part of event.message.content) if (part?.type === "tool_result") changed = subagentEnd(result, String(part.tool_use_id ?? ""), part.is_error === true) || changed;
+		for (const part of event.message.content) {
+			// "Async agent launched": só começou em segundo plano, segue rodando
+			const text = String((Array.isArray(part?.content) ? part.content[0]?.text : part?.content) ?? "");
+			if (part?.type === "tool_result" && !text.startsWith("Async agent launched")) changed = subagentEnd(result, String(part.tool_use_id ?? ""), part.is_error === true) || changed;
+		}
 		if (changed) emit();
 		return;
 	}
@@ -227,6 +236,10 @@ export function applyCodexItem(item: any, result: any, emit: () => void): void {
 	else if (item.type === "webSearch") push(result, [tool("web_search", { query: String(item.query ?? "") }, item.id)]);
 	else if (item.type === "collabAgentToolCall") {
 		if (!codexCollab(item, result)) return;
+	} else if (item.type === "subAgentActivity") {
+		const id = String(item.agentThreadId ?? "");
+		const name = String(item.agentPath ?? "").split("/").filter(Boolean).at(-1) ?? "codex";
+		if (!(item.kind === "completed" || item.kind === "interrupted" ? subagentEnd(result, id, item.kind === "interrupted") : subagentStart(result, id, name, ""))) return;
 	} else return;
 	emit();
 }
@@ -594,6 +607,7 @@ const failed = (result: any, name: string, message: string) => {
 async function runCodex(child: any, task: string, cwd: string, result: any, emit: () => void, ask: () => Ask | undefined, exited: Promise<number>, resume?: { id?: string }, model?: string, extras?: Extras, effort?: string): Promise<number> {
 	let done: (code: number) => void = () => {};
 	const finished = new Promise<number>((resolve) => (done = resolve));
+	let main: string | undefined; // a conversa pedida; os subagentes do Codex rodam em outras
 	const client = rpc(
 		child,
 		"codex",
@@ -603,6 +617,8 @@ async function runCodex(child: any, task: string, cwd: string, result: any, emit
 			else if (method === "thread/tokenUsage/updated") codexUsage(params?.tokenUsage, result);
 			else if (method === "error" && params?.error?.message) result.errorMessage = String(params.error.message);
 			else if (method === "turn/completed") {
+				// o fim de um subagente fecha a linha dele, não o pedido
+				if (main && params?.threadId && params.threadId !== main) return void (subagentEnd(result, String(params.threadId), params.turn?.status === "failed") && emit());
 				const turn = params?.turn ?? {};
 				if (turn.status === "failed" || turn.status === "interrupted") done(failed(result, "codex", String(turn.error?.message ?? result.errorMessage ?? turn.status)));
 				else {
@@ -643,6 +659,7 @@ async function runCodex(child: any, task: string, cwd: string, result: any, emit
 	if (thread.error) return failed(result, "codex", String(thread.error.message ?? "thread/start falhou"));
 	if (typeof thread.result?.model === "string") result.model = thread.result.model;
 	if (resume && thread.result?.thread?.id) resume.id = thread.result.thread.id;
+	main = thread.result?.thread?.id;
 	const turn = await client.request("turn/start", { threadId: thread.result?.thread?.id, input: [{ type: "text", text: task, text_elements: [] }], ...(effort ? { effort } : {}) });
 	if (turn.error) return failed(result, "codex", String(turn.error.message ?? "turn/start falhou"));
 	return Promise.race([finished, exited.then((code) => (result.stopReason ? code : failed(result, "codex", result.errorMessage || `o codex saiu (código ${code}) antes de terminar.${result.stderr ? `\n${result.stderr.slice(-400)}` : ""}`)))]);

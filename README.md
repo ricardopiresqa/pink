@@ -86,9 +86,13 @@ Ideas and requests go to [GitHub Discussions](https://github.com/ricardopiresqa/
 - No sidebar of sessions: `pink --sem-sessoes` or `PINK_NO_MUX=1`. The sidebar needs the optional `node-pty`; without it Pink runs as a single session.
 - Plain look without Pink's interface: `PINK_NO_BUILTIN_UI=1 pink --tui-mode regular`.
 
-## Thoth in the sidebar (optional)
+## Quota in the sidebar
 
-If [Thoth](https://thothdev.ia.br) runs on the same machine, the right column gets a **THOTH** section with the approvals waiting for you, the card in progress for this folder and the model that answered the last Thoth gateway call. It only reads, in the background, every 30 seconds. Without Thoth the section says it is unavailable and Pink works as usual.
+The right column shows the 5-hour and weekly quota of Claude and Codex. Pink reads it itself: Claude from your Pink subscription login or, without one, from the installed `claude` CLI; Codex from `codex app-server`. No model is called, and when there is no answer it says "no reading".
+
+## Thoth (optional)
+
+[Thoth](https://thothdev.ia.br) is a separate product. Only with a Thoth MCP server configured in Pink does the right column get a **THOTH** section (approvals waiting, card in progress, last gateway call), the DAG personas and the Thoth personas as subagents. Without it, the section is just a fixed line pointing to thothdev.ia.br, and Pink also leaves the Thoth block of `AGENTS.md` out of the model context.
 
 ## Privacy
 

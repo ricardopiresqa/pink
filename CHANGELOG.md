@@ -3,6 +3,16 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.18] - 2026-11-27
+
+- Subagentes aparecem enquanto trabalham: na lateral eles não somem mais quando a coluna está cheia, e no /agente o
+  subagente em segundo plano do Claude fica na lista até terminar de verdade (no Codex, interrompidos também saem).
+- O rótulo mostra só o nível de esforço ("Sonnet 5.5 · medium").
+- A cota do Claude e do Codex não precisa mais do Thoth.
+- Os itens do Thoth só aparecem com um MCP dele configurado no Pink; sem ele fica só uma linha apontando thothdev.ia.br.
+- Sessão que cai reabre sozinha (no máximo 3 vezes em 10 min). Isso não corrige a causa da queda.
+- Aviso quando a conta ChatGPT bate o limite de Subscription Sharing.
+
 ## [1.0.17] - 2026-11-26
 
 - Esc com o /agente trabalhando interrompe o agente. Antes o Esc ia para o Pi, que não sabe do /agente: dois Esc abriam a

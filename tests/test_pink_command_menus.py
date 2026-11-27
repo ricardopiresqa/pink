@@ -45,6 +45,8 @@ out.line = agentLine(theme, agents[0], 40, 13000);
 process.env.USERPROFILE = home;
 process.env.HOME = home;
 const { discoverAgents } = await import(agentsUrl);
+out.withoutThoth = discoverAgents(home, "user").agents.map((agent) => agent.name);
+globalThis.__pinkMcp = () => [{ name: "thoth", state: "connected · 1 tools" }];
 const found = discoverAgents(home, "user").agents;
 const tifa = found.find((agent) => agent.name === "tifa");
 out.tifa = tifa ? { model: tifa.model ?? null, description: tifa.description, prompt: tifa.systemPrompt.trim() } : null;
@@ -99,6 +101,7 @@ def test_subagents_show_below_the_box_only_without_the_side_column(menus: dict) 
 def test_thoth_personas_are_pink_subagents_by_their_short_name(menus: dict) -> None:
     assert menus["tifa"] == {"model": None, "description": "Persona tifa do Thoth: Tudo que é teste", "prompt": "Você é a persona tifa."}
     assert {"tifa", "cloud"} <= set(menus["names"]) and "outro" not in menus["names"] and "thoth-tifa" not in menus["names"]
+    assert "tifa" not in menus["withoutThoth"]  # sem o MCP do Thoth no Pink, nada dele
     assert "tifa" not in menus["projectOnly"]  # escopo só do projeto: as do usuário ficam de fora
 
 

@@ -10,8 +10,8 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { closeKept, externalAgents, listModels, pinkExtras, runExternal, warmKept } from "../examples/extensions/subagent/external.ts";
-import { bulleted, elapsedLabel, fit, runLabel, shortModel, stallNote, streamedTokens, thinkingLabel, toolSummary, userLines, workingLabel } from "./pink-ui.ts";
+import { closeKept, externalAgents, listModels, pinkExtras, runExternal, subagentEnd, warmKept } from "../examples/extensions/subagent/external.ts";
+import { bulleted, elapsedLabel, fit, runLabel, shortModel, stallNote, streamedTokens, thinkingLabel, stripThothRules, thothConfigured, toolSummary, userLines, workingLabel } from "./pink-ui.ts";
 
 // o Pink junto (card 1dfwh7kgfjx): MCPs do mcp.json, AGENTS.md e skills do Pink, mais o próprio Pink como MCP
 const readJson = (file: string) => {
@@ -70,6 +70,7 @@ export function gatherExtras(pink: any, dir = process.env.PINK_CODING_AGENT_DIR 
 	let rules = "";
 	try {
 		rules = fs.readFileSync(path.join(dir, "AGENTS.md"), "utf8");
+		if (!thothConfigured()) rules = stripThothRules(rules);
 	} catch {
 		/* sem regras globais */
 	}
@@ -431,7 +432,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		active.controller.abort();
 		return true;
 	};
-	// Esc com o agente trabalhando: interrompe ele. Antes o Esc ia para o Pi, que não sabe do /agente: dois Esc abriam a árvore
+	// Esc com o agente trabalhando: interrompe ele. Antes o Esc ia para a conversa, que não sabe do /agente: dois Esc abriam a árvore
 	// da conversa, voltavam a sessão para antes do pedido e punham o prompt de volta na caixa (owner 2026-11-26)
 	(globalThis as any).__pinkAgentInterrupt = () => {
 		if (!active?.controller) return false;
@@ -562,6 +563,8 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 			result.stopReason = "error";
 			result.errorMessage = controller.signal.aborted ? t("cancelado", "cancelado", "cancelled") : String(error?.message ?? error);
 		}
+		// acabou a mensagem: subagente sem aviso de fim não pode ficar "rodando" para sempre
+		for (const id of Object.keys(result.subagents ?? {})) subagentEnd(result, id, result.stopReason === "error");
 		if (current.controller === controller) current.controller = undefined;
 		if (active === current || !active) idle();
 		Reflect.get(globalThis, "__pinkTela")?.hide?.(); // o agente terminou: apaga o contorno da tela

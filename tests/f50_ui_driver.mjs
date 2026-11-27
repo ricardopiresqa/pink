@@ -346,7 +346,8 @@ out.sideAgents = (() => {
 	const changes = Array.from({ length: 8 }, (_, i) => ({ path: `f${i}.py`, status: "editado" }));
 	const text = ui.rightColumn({ theme: plain, width: 36, height: 60, data: { input: 0, output: 0, cost: 0, agents, now: 125000, changes } }).join("\n");
 	ui.trackSubagent(waiting, { type: "tool_result", toolName: "subagent", toolCallId: "t1", content: [] });
-	return { tracked, cleared: waiting.size, text, none: ui.rightColumn({ theme: plain, width: 36, height: 60, data: { input: 0, output: 0, cost: 0 } }).join("\n").includes("SUBAGENTES") };
+	const short = ui.rightColumn({ theme: plain, width: 36, height: 12, data: { input: 0, output: 0, cost: 0, agents, now: 125000, changes } });
+	return { tracked, cleared: waiting.size, text, short: [short.length, short.join("\n").includes("tifa testa o login")], none: ui.rightColumn({ theme: plain, width: 36, height: 60, data: { input: 0, output: 0, cost: 0 } }).join("\n").includes("SUBAGENTES") };
 })();
 // owner 2026-11-25: as personas do DAG do Thoth (.thoth/dag/live.json) aparecem em SUBAGENTES enquanto ele roda
 out.dagAgents = (() => {
@@ -363,12 +364,13 @@ out.dagAgents = (() => {
 })();
 out.rightModels =ui.rightColumn({ theme: plain, width: 36, height: 30, data: { input: 1, output: 1, cost: 0, models: ["anthropic/claude-sonnet-4-5-20250929", "thoth"] } }).join("\n");
 // card 1dfwh7kg7r1: o Thoth é outro produto; a lateral só mostra THOTH/COTA com ele na máquina
-out.thothInstalled = [
-	ui.thothInstalled({ PATH: "C:\\bin" }, () => false, "win32"),
-	ui.thothInstalled({ THOTH_VAULT_PATH: "C:\\v" }, () => false, "win32"),
-	ui.thothInstalled({ PATH: "C:\\x;C:\\py\\Scripts\\" }, (file) => file === "C:\\py\\Scripts/thoth-client.exe", "win32"),
-	ui.thothInstalled({ PATH: "bin;." }, () => true, "win32") === true,
+out.thothConfigured = [
+	ui.thothConfigured(undefined),
+	ui.thothConfigured([{ name: "playwright", state: "connected" }, { name: "thoth", state: "disabled" }]),
+	ui.thothConfigured([{ name: "thoth-board", state: "failed" }]),
+	ui.thothConfigured([{ name: "rag-thoth", state: "connected · 6 tools" }]),
 ];
+out.stripped = ui.stripThothRules("antes\r\n<!-- thoth:begin (gerado) -->\r\n## Thoth\r\n<!-- thoth:end -->\r\ndepois\n<!-- thoth:begin sem fim");
 // -- pink.4 (card 86e3px66t): a seção THOTH, com fontes falsas (nenhuma rede, nenhum processo)
 out.thoth = await (async () => {
 	const now = Date.parse("2026-10-29T12:00:00Z");
@@ -392,35 +394,45 @@ out.thoth = await (async () => {
 		loading: column({ ok: false, loading: true }).join("\n"), leaks: shown.join("\n").includes(secret.slice(0, 6)) || shown.join("\n").includes("\u001b[31m"), absent: column(undefined).join("\n").includes("THOTH"),
 		ad: column({ ad: true }), adText: column({ ad: true }).join("\n") };
 })();
-// -- COTA: uso do plano (thoth-client uso estado --json), sem processo
+// -- COTA: uso do plano lido pelo próprio Pink, com respostas falsas (nenhum processo, nenhuma rede)
 out.plan = await (async () => {
-	const now = Date.parse("2026-11-15T12:00:00Z") / 1000;
-	const raw = {
-		claude: { installed: true, usage: { h5: { pct: 43, resets_at: now + 3600 }, week: { pct: 95, resets_at: now + 3 * 86400 } } },
-		codex: { installed: true, usage: { h5: { pct: 80, resets_at: now - 60 }, week: { pct: 250, resets_at: now + 86400 } } },
-	};
-	const snap = ui.planSnapshot(raw, now);
+	const now = Date.now() / 1000;
+	const at = (hours) => new Date((now + hours * 3600) * 1000).toISOString();
+	const claude = { five_hour: { utilization: 43, resets_at: at(1) }, seven_day: { utilization: 95, resets_at: at(72) } };
+	const codex = { rateLimits: { primary: { usedPercent: 80, windowDurationMins: 300, resetsAt: now - 60 }, secondary: { usedPercent: 250, windowDurationMins: 10080, resetsAt: now + 86400 } } };
 	const column = (plan) => ui.rightColumn({ theme: plain, width: 36, height: 60, data: { input: 0, output: 0, cost: 0, plan } });
-	const shown = column(snap);
-	const fake = (stdout, error = null) => (_cmd, _args, _opts, cb) => cb(error, stdout);
+	const answers = { claude, codex };
+	const ask = async (command) => answers[command.split(" ")[0]];
+	const read = await ui.readQuota({ has: () => true, ask });
+	// um CLI falso de verdade no protocolo: aviso em texto, resposta partida em dois pedaços e outra mensagem antes
+	const { EventEmitter } = await import("node:events");
+	const cli = (chunks) => {
+		const written = [];
+		const start = (command) => {
+			const child = new EventEmitter();
+			child.stdout = new EventEmitter();
+			child.stdin = Object.assign(new EventEmitter(), { write: (text) => { written.push(command, text); queueMicrotask(() => { for (const chunk of chunks) child.stdout.emit("data", chunk); child.emit("close"); }); }, end: () => undefined });
+			return child;
+		};
+		return { start, written };
+	};
+	const speak = async (source, chunks) => (await ui.askCli(source.command, source.input, source.pick, { start: cli(chunks).start })) ?? "nada";
+	const reply = JSON.stringify({ id: 2, result: codex });
+	const shown = column(read);
 	return {
-		snap,
-		text: shown.join("\n"),
-		widths: [...new Set(shown.map(ui.visible))],
-		noClaude: ui.planSnapshot({ claude: { installed: true, usage: null }, codex: { installed: false } }, now),
-		noClaudeText: column(ui.planSnapshot({ claude: { installed: true, usage: null }, codex: { installed: false } }, now)).join("\n"),
-		none: ui.planSnapshot({}, now),
+		read, text: shown.join("\n"), widths: [...new Set(shown.map(ui.visible))],
+		silent: await ui.readQuota({ has: () => true, ask: async () => undefined }),
+		silentText: column(await ui.readQuota({ has: () => true, ask: async () => undefined })).join("\n"),
+		nothing: (await ui.readQuota({ has: () => false, ask })) ?? "nada",
+		codexOnly: await ui.readQuota({ has: (name) => name === "codex", ask }),
 		absent: column(undefined).join("\n").includes("COTA"),
 		loading: column({ ok: false, loading: true }).join("\n").includes("consultando"),
-		read: await ui.readPlan(fake(JSON.stringify(raw))).then((v) => v.ok),
-		broken: await ui.readPlan(fake("não é json")).then(() => "ok", () => "rejeitou"),
-		brokenReason: await ui.readPlan(fake("não é json")).then(() => "ok", (e) => e.reason),
-		noisy: await ui.readPlan(fake(`Nova versão disponível\n${JSON.stringify(raw)}`)).then((v) => v.ok),
-		missing: await ui.readPlan(fake("", Object.assign(new Error("spawn"), { code: "ENOENT" }))).then(() => "ok", (e) => e.reason),
-		old: ui.planFailure({ code: 2 }, "thoth-client: error: argument command: invalid choice: 'uso'"),
-		slow: ui.planFailure({ killed: true }),
-		missingText: column({ ok: false, reason: "missing" }).join("\n"),
-		unknownText: column({ ok: false }).join("\n"),
+		noWindow: ui.claudeUsageWindows({ five_hour: { utilization: 0, resets_at: null } }, now),
+		spoken: await speak(ui.CODEX_QUOTA, ["Update available\n{\"id\":1,\"result\":{}}\n", reply.slice(0, 20), reply.slice(20) + "\n"]),
+		claudeSpoken: await speak(ui.CLAUDE_QUOTA, [JSON.stringify({ type: "control_response", response: { request_id: "pink-usage", response: { rate_limits: claude } } }) + "\n"]),
+		dead: await speak(ui.CODEX_QUOTA, []),
+		onPath: [ui.onPath("codex", { PATH: "C:\\bin" }, () => false, "win32"), ui.onPath("codex", { PATH: "C:\\x;C:\\n\\" }, (file) => file === "C:\\n/codex.cmd", "win32")],
+		hint: [ui.chatgptLimitHint("OpenAI API error: subscription_sharing_usage_limit_exceeded").includes("openai-codex"), ui.chatgptLimitHint("other error")],
 	};
 })();
 // -- cota do Claude pelo login do Pink e a lista de MCP recolhível
@@ -896,4 +908,4 @@ out.web = await (async () => {
 		})(),
 	};
 })();
-console.log(JSON.stringify({ web: out.web, notify: out.notify, hooks: out.hooks, permissions: out.permissions, natives: out.natives, prompt: out.prompt, pink3: { compact: out.compact, thinking: out.thinking, stale: out.stale, language: out.language, rightModels: out.rightModels, sideAgents: out.sideAgents, dagAgents: out.dagAgents, thothInstalled: out.thothInstalled }, thoth: out.thoth, plan: out.plan, own: out.own, mcp: out.mcp, run: out.run, wiring: out.wiring }));
+console.log(JSON.stringify({ web: out.web, notify: out.notify, hooks: out.hooks, permissions: out.permissions, natives: out.natives, prompt: out.prompt, pink3: { compact: out.compact, thinking: out.thinking, stale: out.stale, language: out.language, rightModels: out.rightModels, sideAgents: out.sideAgents, dagAgents: out.dagAgents, thothConfigured: out.thothConfigured, stripped: out.stripped }, thoth: out.thoth, plan: out.plan, own: out.own, mcp: out.mcp, run: out.run, wiring: out.wiring }));

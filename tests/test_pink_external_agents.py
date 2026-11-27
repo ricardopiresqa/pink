@@ -619,6 +619,18 @@ x.applyClaudeEvent({ type: "assistant", message: { content: [{ type: "tool_use",
 out.claudeOpen = states(c);
 x.applyClaudeEvent({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1" }, { type: "tool_result", tool_use_id: "t2", is_error: true }] } }, c, emit);
 out.claudeDone = states(c);
+// Claude em segundo plano: "Async agent launched" não fecha; o task_notification fecha
+const b = fresh();
+x.applyClaudeEvent({ type: "assistant", message: { content: [{ type: "tool_use", id: "b1", name: "Agent", input: { description: "Varrer" } }] } }, b, emit);
+x.applyClaudeEvent({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "b1", content: [{ type: "text", text: "Async agent launched successfully. agentId: a1" }] }] } }, b, emit);
+out.bgOpen = states(b);
+x.applyClaudeEvent({ type: "system", subtype: "task_notification", task_id: "a1", tool_use_id: "b1", status: "completed" }, b, emit);
+out.bgDone = states(b);
+// Codex subAgentActivity (esquema do app-server 0.172)
+const v = fresh();
+x.applyCodexItem({ type: "subAgentActivity", id: "i0", kind: "started", agentThreadId: "th9", agentPath: "/root/revisor" }, v, emit);
+x.applyCodexItem({ type: "subAgentActivity", id: "i0b", kind: "interrupted", agentThreadId: "th9", agentPath: "/root/revisor" }, v, emit);
+out.activity = states(v);
 // Codex: spawnAgent ao nascer; agentsStates diz quem terminou
 const k = fresh();
 x.applyCodexItem({ type: "collabAgentToolCall", id: "i1", tool: "spawnAgent", receiverThreadIds: ["th1", "th2"], prompt: "Escrever os testes", status: "inProgress" }, k, emit);
@@ -643,6 +655,8 @@ console.log(JSON.stringify(out));
     out = json.loads(done.stdout.strip().splitlines()[-1])
     assert out["claudeOpen"] == [["code-reviewer", "Revisar o login", "running"], ["general-purpose", "Auditar", "running"]]
     assert out["claudeDone"] == [["code-reviewer", "Revisar o login", "done"], ["general-purpose", "Auditar", "failed"]]
+    assert out["bgOpen"] == [["general-purpose", "Varrer", "running"]] and out["bgDone"] == [["general-purpose", "Varrer", "done"]]
+    assert out["activity"] == [["revisor", "", "failed"]]
     assert out["codexOpen"] == [["codex", "Escrever os testes", "running"], ["codex", "Escrever os testes", "running"]]
     assert out["codexDone"] == [["codex", "Escrever os testes", "done"], ["codex", "Escrever os testes", "failed"]]
     assert out["acpOpen"] == [["tifa", "Rodar o Gherkin", "running"]] and out["acpDone"] == [["tifa", "Rodar o Gherkin", "done"]]
