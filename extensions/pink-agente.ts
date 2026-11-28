@@ -13,14 +13,36 @@ import { fileURLToPath } from "node:url";
 import { closeKept, externalAgents, listModels, pinkExtras, runExternal, subagentEnd, warmKept } from "../examples/extensions/subagent/external.ts";
 import { bulleted, elapsedLabel, fit, runLabel, shortModel, stallNote, streamedTokens, thinkingLabel, cleanLine as clean, tailLine, thinkingNow, stripThothRules, thothConfigured, toolSummary, userLines, workingLabel } from "./pink-ui.ts";
 
+// reabrir o Pink volta ao último usado, modelo logado ou agente (owner 2026-11-28). O agente fica neste arquivo; o modelo
+// logado o motor grava como padrão a cada troca (rebrand.json, remember-last-model-module)
+export const lastFile = (dir = process.env.PINK_CODING_AGENT_DIR || path.join(os.homedir(), ".pink", "agent")) => path.join(dir, "agente-ultimo.json");
+export type LastAgent = { agent: string; model?: string; effort?: string };
+export function readLast(file = lastFile()): LastAgent | undefined {
+	const data = readJson(file);
+	const name = /^[\w./:@-]+$/; // a mesma regra do /agente: o modelo e o esforço vão para a linha de comando do agente
+	if (typeof data?.agent !== "string" || !name.test(data.agent)) return undefined;
+	if (data.model !== undefined && !(typeof data.model === "string" && name.test(data.model))) return undefined;
+	if (data.effort !== undefined && !(typeof data.effort === "string" && /^[a-z]+$/.test(data.effort))) return undefined;
+	return data;
+}
+export function writeLast(value: LastAgent | undefined, file = lastFile()) {
+	try {
+		if (!value) return fs.rmSync(file, { force: true });
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(file, JSON.stringify(value));
+	} catch {
+		/* só conveniência: sem gravar, o Pink abre no modelo logado */
+	}
+}
+
 // o Pink junto (card 1dfwh7kgfjx): MCPs do mcp.json, AGENTS.md e skills do Pink, mais o próprio Pink como MCP
-const readJson = (file: string) => {
+function readJson(file: string) {
 	try {
 		return JSON.parse(fs.readFileSync(file, "utf8"));
 	} catch {
 		return undefined;
 	}
-};
+}
 // pink_tela (owner 2026-11-24): o agente instalado usa a tela DESTE Pink, a que a pessoa ligou com /tela ligar, pelo MCP
 // do Pink. Pipe local com uma chave aleatória (o nome do pipe outros usuários conseguem listar; a chave só vai nos argumentos
 // do MCP, que só o próprio usuário lê). Cada pedido passa pelo execute da tela: desligada recusa, agir pede confirmação aqui.
@@ -709,6 +731,82 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		return hits.length ? hits : null;
 	};
 
+	// menu com os modelos que o agente informa; o primeiro item mantém o padrão dele. Pelo /model, um item antes volta aos
+	// modelos logados ("back"); `search` (o "/model gpt" digitado) filtra a lista
+	const chooseModel = async (agent: any, ctx: any, back?: string, search = ""): Promise<{ model: string; effort: string } | "back" | undefined> => {
+		const name = agent.name;
+		ctx.ui?.setStatus?.(STATUS, t(`${name}: buscando modelos…`, `${name}: buscando modelos…`, `${name}: fetching models…`));
+		let choices: Awaited<ReturnType<typeof listModels>> = [];
+		try {
+			choices = await models(agent, ctx.cwd);
+		} catch (error: any) {
+			ctx.ui?.notify?.(t(`Não deu para listar os modelos do ${name} (${error?.message ?? error}); fica o padrão dele.`, `No se pudieron listar los modelos de ${name} (${error?.message ?? error}); queda su predeterminado.`, `Could not list ${name}'s models (${error?.message ?? error}); keeping its default.`), "warning");
+		}
+		ctx.ui?.setStatus?.(STATUS, active ? `${t("agente", "agente", "agent")}: ${label(active.agent)}` : undefined);
+		if (!choices.length && !back) return { model: "", effort: "" };
+		const wanted = search.trim().toLowerCase();
+		const listed = choices.filter((choice) => !wanted || `${choice.id} ${choice.label}`.toLowerCase().includes(wanted));
+		const current = choices.find((choice) => choice.current);
+		const keep = t(`Padrão do ${name}${current ? ` (${current.label})` : ""}`, `Predeterminado de ${name}${current ? ` (${current.label})` : ""}`, `${name} default${current ? ` (${current.label})` : ""}`);
+		const shown = (listed.length ? listed : choices).map((choice) => (choice.label === choice.id ? choice.id : `${choice.label} — ${choice.id}`));
+		const pool = listed.length ? listed : choices;
+		const picked = await pick(ctx, t(`Modelo do ${name}`, `Modelo de ${name}`, `${name} model`), [...(back ? [back] : []), keep, ...shown], load);
+		if (picked === undefined) return undefined;
+		if (picked === back) return "back";
+		let model = "", effort = "";
+		if (picked !== keep) model = pool[shown.indexOf(picked)]?.id ?? "";
+		// esforço (claude e codex informam os níveis de cada modelo); o primeiro item mantém o padrão dele
+		const chosen = choices.find((choice) => choice.id === model) ?? current;
+		if (chosen?.efforts?.length) {
+			const standard = t(`Padrão do ${name}${chosen.effort ? ` (${chosen.effort})` : ""}`, `Predeterminado de ${name}${chosen.effort ? ` (${chosen.effort})` : ""}`, `${name} default${chosen.effort ? ` (${chosen.effort})` : ""}`);
+			const level = await pick(ctx, t(`Esforço do ${name}`, `Esfuerzo de ${name}`, `${name} effort`), [standard, ...chosen.efforts], load);
+			if (level === undefined) return undefined;
+			if (level !== standard) effort = level;
+		}
+		return { model, effort };
+	};
+
+	// liga o agente (o /agente, o /model com agente e a volta ao último usado ao abrir o Pink)
+	const activate = async (agent: any, model: string, effort: string, ctx: any, restored = false) => {
+		// o modelo do Pink estava respondendo: para agora e o agente continua o pedido (só um trabalha; owner 2026-11-26)
+		const busyAsk = ctx.isIdle?.() === false ? [...(ctx.sessionManager?.getBranch?.() ?? [])].reverse().find((entry: any) => entry?.type === "message" && entry.message?.role === "user") : undefined;
+		if (busyAsk) {
+			ctx.abort?.();
+			await ctx.waitForIdle?.();
+		}
+		stop(ctx);
+		// mesma sessão do Pink + mesmo agente: continua a conversa dele (owner 2026-11-24); sessão nova do Pink começa do zero
+		const saved = lastAgentSession(ctx.sessionManager?.getBranch?.(), agent.name);
+		active = { agent: { ...agent, ...(model ? { model } : {}), ...(effort ? { effort } : {}), extras: extras((screen ??= bridge(() => screenCtx))) }, resume: { keep: true, ...(saved ? { id: saved } : {}) } }; // keep: o processo do agente ACP fica aberto entre as mensagens; id: retoma a conversa
+		active.resume.late = lateTurn(active.agent.name, active.resume, ctx);
+		warm(active.agent, ctx.cwd, active.resume); // já liga o agente: a primeira mensagem não espera a partida a frio
+		writeLast({ agent: agent.name, ...(model ? { model } : {}), ...(effort ? { effort } : {}) });
+		(globalThis as any).__pinkExternalAgent = { name: active.agent.name, model: active.agent.model, effort: active.agent.effort }; // rótulo da caixa (pink-ui)
+		ctx.ui?.setStatus?.(STATUS, `${t("agente", "agente", "agent")}: ${label(active.agent)}`);
+		const again = saved ? t(" Continuando a conversa anterior dele.", " Continuando su conversación anterior.", " Continuing its previous conversation.") : "";
+		const lead = restored ? t("Voltou ao último usado: ", "Volviste al último usado: ", "Back to the last one used: ") : "";
+		ctx.ui?.notify?.(lead + t(`Agora suas mensagens vão para o ${label(active.agent)}, com o login e a cota dele.${again} /agente off volta ao Pink.`, `Ahora tus mensajes van a ${label(active.agent)}, con su login y su cuota.${again} /agente off vuelve a Pink.`, `Your messages now go to ${label(active.agent)}, with its own login and quota.${again} /agente off returns to Pink.`), "info");
+		if (busyAsk) void send(handoffText(t("modelo do Pink", "modelo de Pink", "Pink model"), [textOfContent(busyAsk.message.content)]), ctx);
+	};
+
+	// /model e ctrl+l com o agente ligado: os modelos DO AGENTE (owner 2026-11-28); o primeiro item abre os modelos logados.
+	// O motor chama isto antes do menu dele (rebrand.json, model-menu-agent-module); false = o motor segue com o dele
+	(globalThis as any).__pinkRememberModel = true;
+	let menuCtx: any;
+	(globalThis as any).__pinkAgentModelMenu = (search: string | undefined, pinkMenu: () => void) => {
+		const current = active;
+		const ctx = menuCtx;
+		const agent = current && list().find((item) => item.name === current.agent.name);
+		if (!agent || !ctx?.hasUI) return false;
+		void (async () => {
+			const back = t(`Modelos do Pink (desliga o ${agent.name})`, `Modelos de Pink (apaga ${agent.name})`, `Pink models (turns ${agent.name} off)`);
+			const got = await chooseModel(agent, ctx, back, search ?? "");
+			if (got === "back") return pinkMenu(); // escolher um ali dispara o model_select, que desliga o agente
+			if (got && active === current) await activate(agent, got.model, got.effort, ctx);
+		})().catch((error: any) => ctx.ui?.notify?.(t(`Não deu para trocar o modelo: ${error?.message ?? error}`, `No se pudo cambiar el modelo: ${error?.message ?? error}`, `Could not change the model: ${error?.message ?? error}`), "warning"));
+		return true;
+	};
+
 	pink.registerCommand("agente", {
 		description: t("Conversa direto com um agente instalado (claude, codex, opencode...) com o login dele; /agente off volta ao Pink", "Conversa directo con un agente instalado (claude, codex, opencode...) con su login; /agente off vuelve a Pink", "Talk straight to an installed agent (claude, codex, opencode...) with its own login; /agente off returns to Pink"),
 		getArgumentCompletions: completions,
@@ -717,9 +815,11 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 			const wanted = first.toLowerCase();
 			let [model = "", effort = ""] = rest; // /agente codex gpt-5 high: agente, modelo e esforço
 			const agents = list();
+			menuCtx = ctx;
 			if (wanted === "off" || wanted === "parar" || wanted === "stop") {
 				const was = active?.agent.name;
 				stop(ctx);
+				writeLast(undefined); // reabrir o Pink volta ao modelo logado
 				ctx.ui?.notify?.(was ? t(`Voltou ao Pink (${was} desligado).`, `Volviste a Pink (${was} apagado).`, `Back to Pink (${was} off).`) : t("Nenhum agente ligado.", "Ningún agente encendido.", "No agent on."), "info");
 				return;
 			}
@@ -733,6 +833,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 				if (name === back) {
 					const was = active?.agent.name;
 					stop(ctx);
+					writeLast(undefined);
 					return ctx.ui?.notify?.(t(`Voltou ao Pink (${was} desligado).`, `Volviste a Pink (${was} apagado).`, `Back to Pink (${was} off).`), "info");
 				}
 			}
@@ -741,49 +842,11 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 			if (rest.length > 2 || (model && !/^[\w./:@-]+$/.test(model))) return ctx.ui?.notify?.(t(`Nome de modelo inválido: ${rest.join(" ")}. Use /agente ${name} <modelo> <esforço>; digite "/agente ${name} " para ver os modelos.`, `Nombre de modelo no válido: ${rest.join(" ")}. Usa /agente ${name} <modelo> <esfuerzo>; escribe "/agente ${name} " para ver los modelos.`, `Invalid model name: ${rest.join(" ")}. Use /agente ${name} <model> <effort>; type "/agente ${name} " to see the models.`), "warning");
 			if (effort && !/^[a-z]+$/.test(effort)) return ctx.ui?.notify?.(t(`Esforço inválido: ${effort}. É uma palavra como low, medium ou high; digite "/agente ${name} ${model} " para ver os do modelo.`, `Esfuerzo no válido: ${effort}. Es una palabra como low, medium o high; escribe "/agente ${name} ${model} " para ver los del modelo.`, `Invalid effort: ${effort}. It is a word like low, medium or high; type "/agente ${name} ${model} " to see the model's.`), "warning");
 			if (!model && ctx.hasUI) {
-				// menu com os modelos que o agente informa; o primeiro item mantém o padrão dele
-				ctx.ui?.setStatus?.(STATUS, t(`${name}: buscando modelos…`, `${name}: buscando modelos…`, `${name}: fetching models…`));
-				let choices: Awaited<ReturnType<typeof listModels>> = [];
-				try {
-					choices = await models(agent, ctx.cwd);
-				} catch (error: any) {
-					ctx.ui?.notify?.(t(`Não deu para listar os modelos do ${name} (${error?.message ?? error}); fica o padrão dele.`, `No se pudieron listar los modelos de ${name} (${error?.message ?? error}); queda su predeterminado.`, `Could not list ${name}'s models (${error?.message ?? error}); keeping its default.`), "warning");
-				}
-				ctx.ui?.setStatus?.(STATUS, active ? `${t("agente", "agente", "agent")}: ${label(active.agent)}` : undefined);
-				if (choices.length) {
-					const current = choices.find((choice) => choice.current);
-					const keep = t(`Padrão do ${name}${current ? ` (${current.label})` : ""}`, `Predeterminado de ${name}${current ? ` (${current.label})` : ""}`, `${name} default${current ? ` (${current.label})` : ""}`);
-					const shown = choices.map((choice) => (choice.label === choice.id ? choice.id : `${choice.label} — ${choice.id}`));
-					const picked = await pick(ctx, t(`Modelo do ${name}`, `Modelo de ${name}`, `${name} model`), [keep, ...shown], load);
-					if (picked === undefined) return;
-					if (picked !== keep) model = choices[shown.indexOf(picked)]?.id ?? "";
-					// esforço (claude e codex informam os níveis de cada modelo); o primeiro item mantém o padrão dele
-					const chosen = choices.find((choice) => choice.id === model) ?? current;
-					if (chosen?.efforts?.length) {
-						const standard = t(`Padrão do ${name}${chosen.effort ? ` (${chosen.effort})` : ""}`, `Predeterminado de ${name}${chosen.effort ? ` (${chosen.effort})` : ""}`, `${name} default${chosen.effort ? ` (${chosen.effort})` : ""}`);
-						const level = await pick(ctx, t(`Esforço do ${name}`, `Esfuerzo de ${name}`, `${name} effort`), [standard, ...chosen.efforts], load);
-						if (level === undefined) return;
-						if (level !== standard) effort = level;
-					}
-				}
+				const got = await chooseModel(agent, ctx);
+				if (!got || got === "back") return;
+				({ model, effort } = got);
 			}
-			// o modelo do Pink estava respondendo: para agora e o agente continua o pedido (só um trabalha; owner 2026-11-26)
-			const busyAsk = ctx.isIdle?.() === false ? [...(ctx.sessionManager?.getBranch?.() ?? [])].reverse().find((entry: any) => entry?.type === "message" && entry.message?.role === "user") : undefined;
-			if (busyAsk) {
-				ctx.abort?.();
-				await ctx.waitForIdle?.();
-			}
-			stop(ctx);
-			// mesma sessão do Pink + mesmo agente: continua a conversa dele (owner 2026-11-24); sessão nova do Pink começa do zero
-			const saved = lastAgentSession(ctx.sessionManager?.getBranch?.(), agent.name);
-			active = { agent: { ...agent, ...(model ? { model } : {}), ...(effort ? { effort } : {}), extras: extras((screen ??= bridge(() => screenCtx))) }, resume: { keep: true, ...(saved ? { id: saved } : {}) } }; // keep: o processo do agente ACP fica aberto entre as mensagens; id: retoma a conversa
-			active.resume.late = lateTurn(active.agent.name, active.resume, ctx);
-			warm(active.agent, ctx.cwd, active.resume); // já liga o agente: a primeira mensagem não espera a partida a frio
-			(globalThis as any).__pinkExternalAgent = { name: active.agent.name, model: active.agent.model, effort: active.agent.effort }; // rótulo da caixa (pink-ui)
-			ctx.ui?.setStatus?.(STATUS, `${t("agente", "agente", "agent")}: ${label(active.agent)}`);
-			const again = saved ? t(" Continuando a conversa anterior dele.", " Continuando su conversación anterior.", " Continuing its previous conversation.") : "";
-			ctx.ui?.notify?.(t(`Agora suas mensagens vão para o ${label(active.agent)}, com o login e a cota dele.${again} /agente off volta ao Pink.`, `Ahora tus mensajes van a ${label(active.agent)}, con su login y su cuota.${again} /agente off vuelve a Pink.`, `Your messages now go to ${label(active.agent)}, with its own login and quota.${again} /agente off returns to Pink.`), "info");
-			if (busyAsk) void send(handoffText(t("modelo do Pink", "modelo de Pink", "Pink model"), [textOfContent(busyAsk.message.content)]), ctx);
+			await activate(agent, model, effort, ctx);
 		},
 	});
 
@@ -823,6 +886,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 	});
 
 	pink.on("input", async (event: any, ctx: any) => {
+		menuCtx = ctx;
 		if (!active || event.source === "extension" || String(event.text ?? "").trimStart().startsWith("/")) return { action: "continue" };
 		if (active.controller) {
 			// fila (owner 2026-11-24): o que chega enquanto o agente responde vai junto, numa mensagem só, quando ele terminar
@@ -837,12 +901,24 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 
 	// escolher um modelo do Pink com o agente ligado volta ao Pink na hora: só um trabalha (owner 2026-11-25, os dois rodavam juntos)
 	pink.on("model_select", (event: any, ctx: any) => {
-		if (!active || event?.source === "restore") return;
+		if (event?.source === "restore") return; // o motor de hoje não emite; se passar a emitir, restaurar não é escolha da pessoa
+		writeLast(undefined); // um modelo logado foi o último usado: o motor já o grava como padrão (rebrand.json, remember-model-*)
+		if (!active) return;
 		const current = active;
 		const was = current.agent.name;
 		if (current.controller) current.handoff = [...(current.queue ?? [])];
 		stop(ctx);
 		ctx?.ui?.notify?.(t(`Voltou ao Pink (${was} desligado).`, `Volviste a Pink (${was} apagado).`, `Back to Pink (${was} off).`), "info");
+	});
+
+	// abrir o Pink com o agente do último uso: só ao abrir o Pink na tela (não no pink -p, no RPC, num /new ou /resume, nem
+	// com --model na linha de comando, que é uma escolha explícita)
+	pink.on("session_start", async (event: any, ctx: any) => {
+		menuCtx = ctx;
+		if (active || !ctx?.hasUI || ctx?.mode !== "tui" || !["startup", "reload"].includes(event?.reason) || process.argv.includes("--model")) return;
+		const last = readLast();
+		const agent = last && list().find((item) => item.name === last.agent);
+		if (agent) await activate(agent, last!.model ?? "", last!.effort ?? "", ctx, true);
 	});
 
 	pink.on("session_shutdown", () => {

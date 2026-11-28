@@ -4,7 +4,7 @@
   "package_json": {
     "set": {
       "name": "@thothdev/pink",
-      "version": "1.0.29",
+      "version": "1.0.30",
       "description": "Open-source AI coding agent for the terminal that also drives Claude Code, Codex, OpenCode and other agents, with parallel sessions, visible plan and changes, and real undo.",
       "keywords": ["ai", "ai-agent", "ai-coding", "coding-agent", "coding-assistant", "agentic-ai", "llm", "cli", "tui", "terminal", "developer-tools", "claude-code", "codex", "opencode", "gemini", "qwen", "mcp", "multi-agent"],
       "homepage": "https://pink.thothdev.ia.br",
@@ -2041,6 +2041,76 @@
       "regex": true,
       "find": "To report this crash: \\$\\{resume\\} run /bug\\. The crash details are attached automatically\\.",
       "replace": "Restart pink to continue.",
+      "count": 1
+    },
+    {
+      "id": "model-menu-agent-module",
+      "file": "dist/modes/interactive/interactive-mode.js",
+      "find": "    showModelSelector(initialSearchInput) {\n        this.showSelector((done) => {",
+      "replace": "    showModelSelector(initialSearchInput, pinkOwn) {\n        // Pink: com o /agente ligado, o /model e o ctrl+l mostram os modelos do agente; o primeiro item abre este menu\n        if (!pinkOwn && globalThis.__pinkAgentModelMenu?.(initialSearchInput, () => this.showModelSelector(initialSearchInput, true)))\n            return;\n        this.showSelector((done) => {",
+      "count": 1
+    },
+    {
+      "id": "model-command-agent-module",
+      "file": "dist/modes/interactive/interactive-mode.js",
+      "find": "    async handleModelCommand(searchTerm) {\n        if (!searchTerm) {",
+      "replace": "    async handleModelCommand(searchTerm) {\n        if (searchTerm && globalThis.__pinkAgentModelMenu?.(searchTerm, () => this.showModelSelector(searchTerm, true)))\n            return;\n        if (!searchTerm) {",
+      "count": 1
+    },
+    {
+      "id": "model-menu-agent",
+      "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
+      "find": "showModelSelector(initialSearchInput){this.showSelector(",
+      "replace": "showModelSelector(initialSearchInput,pinkOwn){if(!pinkOwn&&globalThis.__pinkAgentModelMenu?.(initialSearchInput,()=>this.showModelSelector(initialSearchInput,!0)))return;this.showSelector(",
+      "count": 1
+    },
+    {
+      "id": "model-command-agent",
+      "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
+      "find": "handleModelCommand(searchTerm){if(!searchTerm){",
+      "replace": "handleModelCommand(searchTerm){if(searchTerm&&globalThis.__pinkAgentModelMenu?.(searchTerm,()=>this.showModelSelector(searchTerm,!0)))return;if(!searchTerm){",
+      "count": 1
+    },
+    {
+      "id": "remember-model-selector",
+      "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
+      "find": "await this.session.setModel(model,{persist}),",
+      "replace": "await this.session.setModel(model,{persist:persist||!!globalThis.__pinkRememberModel}),",
+      "count": 1
+    },
+    {
+      "id": "remember-model-selector-module",
+      "file": "dist/modes/interactive/interactive-mode.js",
+      "find": "                    await this.session.setModel(model, { persist });",
+      "replace": "                    await this.session.setModel(model, { persist: persist || !!globalThis.__pinkRememberModel }); // Pink: o último modelo escolhido volta ao reabrir",
+      "count": 1
+    },
+    {
+      "id": "remember-model-command",
+      "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
+      "find": "await this.session.setModel(model,{persist:!1}),",
+      "replace": "await this.session.setModel(model,{persist:!!globalThis.__pinkRememberModel}),",
+      "count": 1
+    },
+    {
+      "id": "remember-model-command-module",
+      "file": "dist/modes/interactive/interactive-mode.js",
+      "find": "                await this.session.setModel(model, { persist: false });",
+      "replace": "                await this.session.setModel(model, { persist: !!globalThis.__pinkRememberModel });",
+      "count": 1
+    },
+    {
+      "id": "remember-model-cycle",
+      "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
+      "find": "await this.session.cycleModel(direction);",
+      "replace": "await this.session.cycleModel(direction,{persist:!!globalThis.__pinkRememberModel});",
+      "count": 1
+    },
+    {
+      "id": "remember-model-cycle-module",
+      "file": "dist/modes/interactive/interactive-mode.js",
+      "find": "            const result = await this.session.cycleModel(direction);",
+      "replace": "            const result = await this.session.cycleModel(direction, { persist: !!globalThis.__pinkRememberModel });",
       "count": 1
     },
     {
