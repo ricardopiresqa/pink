@@ -277,7 +277,10 @@ export function steps(result: any, cwd = "") {
 			if (part.type === "text" && part.text?.trim()) out.push({ kind: "text", text: part.text });
 			// o pensamento chega de uma vez: tempo quase 0 não diz nada; o texto fica para abrir com clique ou ctrl+t (owner 2026-11-25)
 			else if (part.type === "thinking") out.push({ kind: "thinking", ms: part.ms >= 100 ? part.ms : 0, text: String(part.thinking ?? "").trim().slice(0, THOUGHT_MAX) });
-			else if (part.type === "toolCall") out.push({ kind: "tool", line: pinkTool(part, cwd) });
+			else if (part.type === "toolCall") {
+				const child = result.subagents?.[part.id]; // lançamento de subagente: bloco próprio com nome e tarefa
+				out.push(child ? { kind: "agents", list: [{ agent: child.agent, task: child.task }] } : { kind: "tool", line: pinkTool(part, cwd) });
+			}
 		}
 	}
 	return out;
@@ -285,10 +288,19 @@ export function steps(result: any, cwd = "") {
 
 // como no Claude Code: ferramentas seguidas viram uma linha de resumo. A tela vira "tela · 16 ações: list_windows,
 // get_window_state ×5, click ×4..." e linhas iguais em sequência viram "linha ×N" (antes eram dezenas de linhas iguais)
+// como no Claude Code: "● 3 subagentes lançados" e uma linha por subagente, com a tarefa (owner 2026-11-28)
+export function agentLines(list: { agent: string; task?: string }[]) {
+	const head = list.length === 1 ? t("1 subagente lançado", "1 subagente lanzado", "1 subagent launched") : `${list.length} ${t("subagentes lançados", "subagentes lanzados", "subagents launched")}`;
+	return { head, items: list.map((item, index) => ({ branch: index === list.length - 1 ? "└" : "├", agent: clean(item.agent), task: clean(item.task) })) };
+}
 export function compact(list: any[]) {
 	const out: any[] = [];
 	for (const step of list) {
 		const last = out.at(-1);
+		if (step.kind === "agents" && last?.kind === "agents") {
+			out[out.length - 1] = { kind: "agents", list: [...last.list, ...step.list] };
+			continue;
+		}
 		const screen = step.kind === "tool" && String(step.line).startsWith("tela · ");
 		if (screen && last?.screen) last.actions.push(String(step.line).split(" ")[2]);
 		else if (step.kind === "tool" && last?.kind === "tool" && !last.screen && last.base === step.line) last.count++;
@@ -308,7 +320,7 @@ export function compact(list: any[]) {
 
 export function render(result: any, cwd = ""): string {
 	const all = compact(steps(result, cwd));
-	const tools = all.filter((step) => step.kind === "tool").map((step) => `→ ${step.line}`);
+	const tools = all.filter((step) => step.kind === "tool" || step.kind === "agents").map((step) => (step.kind === "tool" ? `→ ${step.line}` : step.list.map((item: any) => `→ ${t("subagente", "subagente", "subagent")} ${item.agent}: ${item.task}`).join("\n")));
 	const answer = all.filter((step) => step.kind === "text").at(-1)?.text ?? "";
 	const body = [tools.join("\n"), answer].filter(Boolean).join("\n\n");
 	if (result.stopReason === "error") return [body, `⚠ ${result.errorMessage}`].filter(Boolean).join("\n\n");
@@ -322,7 +334,13 @@ export function liveLines(result: any, width: number, cwd = ""): string[] {
 	const room = Math.max(10, width - 4);
 	const head = (text: unknown) => { const line = clean(text); return line.length > room ? `${line.slice(0, room - 1)}…` : line; };
 	const tail = (text: unknown) => tailLine(text, room);
-	const done = compact(steps(result, cwd)).map((step: any) => (step.kind === "tool" ? `→ ${head(step.line)}` : step.kind === "thinking" ? thinkingLabel(step.ms) : `● ${head(step.text)}`));
+	const done = compact(steps(result, cwd)).flatMap((step: any) => {
+		if (step.kind === "agents") {
+			const block = agentLines(step.list);
+			return [`● ${block.head}`, ...block.items.map((item) => `  ${item.branch} ${head(`${item.agent}${item.task ? ` (${item.task})` : ""}`)}`)];
+		}
+		return [step.kind === "tool" ? `→ ${head(step.line)}` : step.kind === "thinking" ? thinkingLabel(step.ms) : `● ${head(step.text)}`];
+	});
 	const part = result.partial;
 	const now = !part?.text ? [] : part.kind === "thinking"
 		? thinkingNow(part.text, room)
@@ -547,11 +565,17 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 			box.addChild(clickable(new tui.Text(theme.fg("thinkingText", head), pad, 0), () => (opened.thoughts.has(index) ? opened.thoughts.delete(index) : opened.thoughts.add(index))));
 			if (open && step.text) box.addChild(new tui.Text(theme.italic ? theme.italic(theme.fg("thinkingText", step.text)) : theme.fg("thinkingText", step.text), pad + 2, 0));
 		};
+		const drawAgents = (box: any, step: any) => {
+			const block = agentLines(step.list);
+			box.addChild(new tui.Text(`${theme.fg("success", "●")} ${theme.fg("text", block.head)}`, pad, 0));
+			for (const item of block.items) box.addChild(new tui.Text(`${theme.fg("muted", item.branch)} ${bold(theme, theme.fg("text", item.agent))}${item.task ? theme.fg("muted", ` (${item.task})`) : ""}`, pad + 2, 0));
+		};
 		const drawSteps = (box: any, steps: any[], offset: number) => {
 			for (const [index, step] of steps.entries()) {
 				// ferramentas seguidas ficam juntas (uma busca na tela são dezenas de chamadas: com linha em branco virava uma tela inteira)
 				if (index && !(step.kind === "tool" && steps[index - 1]?.kind === "tool")) box.addChild(new tui.Spacer(1));
 				if (step.kind === "thinking") thought(box, step, offset + index);
+				else if (step.kind === "agents") drawAgents(box, step);
 				else if (step.kind === "tool") box.addChild(new tui.Text(theme.fg("muted", `→ ${step.line}`), pad, 0));
 				else box.addChild(bulleted(new tui.Markdown(String(step.text).trim(), pad, 0, coding.getMarkdownTheme())));
 			}
@@ -564,6 +588,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 				const open = opened.work || all();
 				box.addChild(clickable(new tui.Text(theme.fg("muted", `${open ? "−" : "+"} ${summary}`), pad, 0), () => (opened.work = !opened.work)));
 				if (open) box.addChild(new tui.Spacer(1)), drawSteps(box, work, 0);
+				else for (const step of work) if (step.kind === "agents") box.addChild(new tui.Spacer(1)), drawAgents(box, step); // lançamento não fica escondido no resumo
 				if (answer.length) box.addChild(new tui.Spacer(1));
 				drawSteps(box, answer, work.length);
 			} else drawSteps(box, list, 0);

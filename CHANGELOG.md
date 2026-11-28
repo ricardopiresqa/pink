@@ -3,6 +3,10 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.29] - 2026-11-28
+
+- Nos modelos logados no Pink e no `/agente`: ao lançar subagentes, o chat mostra o bloco "N subagentes lançados" com o nome e a tarefa de cada um, sem ficar escondido no resumo.
+
 ## [1.0.28] - 2026-11-28
 
 - `/agente opencode`: subagente que o OpenCode lança sozinho, depois da resposta, volta a aparecer na lista, e o que está trabalhando não aparece mais como pausado.

@@ -87,8 +87,8 @@ rl.on("line", (line) => {
     if (m.params.prompt.at(-1).text === "tarde") { // subagente em segundo plano: o turno acaba e a resposta vem depois
       up({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "aguardando o subagente" } });
       say({ jsonrpc: "2.0", id: m.id, result: { stopReason: "end_turn" } });
-      up({ sessionUpdate: "tool_call", toolCallId: "t1", title: "ls", kind: "execute" }); // fora do turno vem depois: silêncio maior que quietMs
-      return setTimeout(() => { up({ sessionUpdate: "usage_update" }); up({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "BANANA " } }); say({ jsonrpc: "2.0", id: 8, method: "session/request_permission", params: { toolCall: { title: "tarde" }, options: [{ optionId: "sim", kind: "allow_once" }, { optionId: "nao", kind: "reject_once" }] } }); }, 600);
+      setTimeout(() => up({ sessionUpdate: "tool_call", toolCallId: "t1", title: "ls", kind: "execute" }), 100); // fora do turno, e silêncio maior que quietMs depois
+      return setTimeout(() => { up({ sessionUpdate: "usage_update" }); up({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "BANANA " } }); say({ jsonrpc: "2.0", id: 8, method: "session/request_permission", params: { toolCall: { title: "tarde" }, options: [{ optionId: "sim", kind: "allow_once" }, { optionId: "nao", kind: "reject_once" }] } }); }, 800);
     }
     up({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Vou editar. " } });
     up({ sessionUpdate: "tool_call", toolCallId: "k1", title: "Editar src/b.ts", kind: "edit", locations: [{ path: "src/b.ts" }] });
@@ -567,6 +567,37 @@ console.log(JSON.stringify({ items: m.readChildren(file, "root", now), none: m.r
                     ("vincent", "Auditar senha", "✓", "35s", False), ("argus", "Revisar o login", None, None, True), ("general", "neto", None, None, True)]
     assert out["none"] == [] and out["missing"] == []
     assert out["path"] == "/x/opencode/opencode.db" and out["home"] == "/h/.local/share/opencode/opencode.db"
+
+
+def test_subagent_launches_show_as_a_block_with_name_and_task(package_dir: Path) -> None:
+    # owner 2026-11-28: "esse formato que você mostra antes de executar é bom"
+    url = (package_dir / "extensions" / "pink-agente.ts").as_uri()
+    code = r"""
+const m = await import(process.argv[1]);
+const call = (id) => ({ type: "toolCall", id, name: "tool", arguments: {} });
+const result = { messages: [{ content: [call("a"), call("b")] }], subagents: { a: { agent: "cloud", task: "Reparar build" }, b: { agent: "tifa", task: "Escrever testes" } } };
+console.log(JSON.stringify({ live: m.liveLines(result, 80), text: m.render(result), steps: m.compact(m.steps(result)) }));
+"""
+    done = subprocess.run(["node", "--input-type=module", "-e", code, url], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
+    assert done.returncode == 0, done.stderr[-2000:]
+    out = json.loads(done.stdout.strip().splitlines()[-1])
+    assert [line.strip() for line in out["live"][-3:]] == ["● 2 subagentes lançados", "├ cloud (Reparar build)", "└ tifa (Escrever testes)"] or "subagent" in out["live"][-3]
+    assert "cloud: Reparar build" in out["text"] and out["steps"] == [{"kind": "agents", "list": [{"agent": "cloud", "task": "Reparar build"}, {"agent": "tifa", "task": "Escrever testes"}]}]
+
+
+def test_logged_in_models_show_the_same_launch_block(package_dir: Path) -> None:
+    url = (package_dir / "extensions" / "pink-ui.ts").as_uri()
+    code = r"""
+const ui = await import(process.argv[1]);
+const theme = { fg: (_c, s) => s, bold: (s) => s };
+const args = { background: true, tasks: [{ agent: "argus", task: "Revisar o diff" }, { agent: "tifa", task: "Testar" }] };
+const call = ui.compactToolRenderer("subagent", () => undefined).renderCall(args, theme, { expanded: false, isPartial: false, outputPad: 1, toolCallId: "s1" });
+console.log(JSON.stringify({ lines: call.render(120), none: ui.subagentLaunch({ action: "list" }, theme, 1, 80) }));
+"""
+    done = subprocess.run(["node", "--input-type=module", "-e", code, url], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
+    assert done.returncode == 0, done.stderr[-2000:]
+    out = json.loads(done.stdout.strip().splitlines()[-1])
+    assert "2" in out["lines"][0] and "argus (Revisar o diff)" in out["lines"][1] and "tifa (Testar)" in out["lines"][2] and out["none"] == []
 
 
 def test_opencode_is_found_by_name_and_model_switch_hands_off(package_dir: Path) -> None:

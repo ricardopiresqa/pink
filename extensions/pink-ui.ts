@@ -1307,7 +1307,7 @@ export function toolSummary(name, args = {}, result) {
 
 // chamadas seguidas sem texto do modelo no meio viram uma linha só, como no Claude Code ("Rodou 3 comandos, leu 2 arquivos");
 // edit, write e o plano ficam de fora: cada um tem a própria linha (e o diff)
-const GROUP_SKIP = new Set(["edit", "write", "todowrite"]);
+const GROUP_SKIP = new Set(["edit", "write", "todowrite", "subagent"]);
 export function toolGroups(entries) {
 	const groups = new Map();
 	let group;
@@ -1367,6 +1367,16 @@ function groupOf(id) {
 	return PINK.groups.map.get(id);
 }
 
+// lançamento de subagentes nos modelos do Pink, no mesmo formato do /agente: nome e tarefa de cada um (owner 2026-11-28)
+export function subagentLaunch(args, theme, pad, width) {
+	const list = (Array.isArray(args?.tasks) ? args.tasks : Array.isArray(args?.chain) ? args.chain : [args]).filter((item) => item?.agent);
+	if (!list.length) return [];
+	const flat = (text) => String(text ?? "").replace(/\{previous\}/g, "").replace(/[\x00-\x1f\x7f]+/g, " ").replace(/\s+/g, " ").trim();
+	const head = list.length === 1 ? t("1 subagente lançado", "1 subagente lanzado", "1 subagent launched") : `${list.length} ${t("subagentes lançados", "subagentes lanzados", "subagents launched")}`;
+	const margin = " ".repeat(pad);
+	return [`${margin}${theme.fg("success", "●")} ${theme.fg("text", head)}${args.background ? theme.fg("dim", t(" em segundo plano", " en segundo plano", " in the background")) : ""}`, ...list.map((item, index) => `${margin}  ${theme.fg("muted", index === list.length - 1 ? "└" : "├")} ${theme.fg("text", flat(item.agent))}${flat(item.task) ? theme.fg("muted", ` (${flat(item.task)})`) : ""}`)].map((row) => fit(row, width));
+}
+
 export function compactToolRenderer(toolName, next) {
 	const base = next?.();
 	const empty = { render: () => [], invalidate() {} };
@@ -1396,6 +1406,7 @@ export function compactToolRenderer(toolName, next) {
 		renderShell: "self",
 		renderCall(args, theme, context) {
 			if (context.expanded) return wrap(base?.renderCall?.(args, theme, context) ?? line(theme, 0, `${toolName} ${shorten(JSON.stringify(args ?? {}), 80)}`), context.outputPad);
+			if (toolName === "subagent") return { render: (width) => subagentLaunch(args, theme, context.outputPad, width), invalidate() {} };
 			return context.isPartial ? grouped(theme, context.outputPad, context.toolCallId, line(theme, context.outputPad, toolSummary(toolName, args ?? {}), theme.fg("dim", " …"))) : empty;
 		},
 		renderResult(result, options, theme, context) {

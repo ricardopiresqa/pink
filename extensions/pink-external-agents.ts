@@ -756,7 +756,7 @@ function lateUpdate(conn: AcpConn, update: any, resume?: Resume) {
 	applyAcpUpdate(update, conn.lateBuffer.result, conn.lateBuffer.state, () => {});
 	if (!["agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update"].includes(kind)) return; // uso e comandos não mexem no prazo
 	clearTimeout(conn.lateTimer);
-	conn.lateTimer = setTimeout(() => flushLate(conn, resume), kind === "agent_message_chunk" ? (resume.late.quietMs ?? LATE_QUIET_MS) : (resume.late.idleMs ?? LATE_IDLE_MS));
+	conn.lateTimer = setTimeout(() => flushLate(conn, resume), kind === "agent_message_chunk" || update?.rawOutput?.metadata?.status === "running" ? (resume.late.quietMs ?? LATE_QUIET_MS) : (resume.late.idleMs ?? LATE_IDLE_MS));
 	conn.lateTimer.unref?.();
 }
 function acpOpen(child: any, name: string, exited: Promise<number>, resume?: Resume): AcpConn {
