@@ -688,7 +688,7 @@ def test_notification_when_done_out_of_focus_and_undo_survives_reopening_the_ses
 def test_web_search_and_page_reading_are_native_hosted_on_openai_local_elsewhere(ui_facts: dict, package_dir: Path) -> None:
     """Owner 2026-11-17 (card 1dfwh7kfmqy): como o Codex/Claude Code, a busca do provedor; sem ela, DuckDuckGo e leitura locais."""
     w = ui_facts["web"]
-    assert w["tools"] == [["web_search", "codemode", True], ["web_fetch", "codemode", True]]  # sem MCP, pelo codemode, só leitura
+    assert w["tools"] == [["web_search", "direct", True], ["web_fetch", "direct", True]]  # declaradas ao modelo (qualquer modelo acha), só leitura
     assert w["hosted"] == [{"type": "web_search"}] and w["kept"] == 2  # OpenAI: liga a busca hospedada uma vez só
     assert "gateway" not in w and "anthropic" not in w and w["off"] is False  # gateway compatível e outros provedores: pedido intocado
     assert w["gatewayNull"] is None and w["lookalike"] is None and w["minimal"] is None  # Argus: host exato; a OpenAI recusa web_search no minimal
