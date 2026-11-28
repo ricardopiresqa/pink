@@ -3,6 +3,11 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.25] - 2026-11-27
+
+- Comando com argumento já completo (`/modo plano`, `/modo tudo`, `/themes <nome>`...) roda com um Enter; antes o Enter só aceitava a sugestão e o texto ia para o chat.
+- Testes de tela dos comandos com `/` (`tests/test_pink_slash_commands.py`).
+
 ## [1.0.24] - 2026-11-27
 
 - `/permissoes` agora abre um menu: permitir tudo, só confirmar o perigoso (padrão), perguntar tudo ou ver as regras. Antes só mostrava um aviso e parecia não fazer nada.

@@ -59,6 +59,8 @@ export type Choice = { value: string; label?: string; description?: string };
 export const completeFrom = (choices: () => Choice[]) => (prefix: string) => {
 	const typed = String(prefix ?? "").trimStart().toLowerCase();
 	const hits = choices().filter((choice) => choice.value.toLowerCase().startsWith(typed));
+	// palavra já completa (só ela casa): sem lista aberta, o Enter roda o comando em vez de só aceitar a sugestão (Tifa, 2026-11-27)
+	if (hits.length === 1 && hits[0].value.toLowerCase() === typed) return null;
 	return hits.length ? hits.map((choice) => ({ label: choice.value, ...choice })) : null;
 };
 export async function choose(ctx: any, title: string, choices: Choice[]): Promise<string | undefined> {
