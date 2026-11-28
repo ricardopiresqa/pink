@@ -87,7 +87,8 @@ rl.on("line", (line) => {
     if (m.params.prompt.at(-1).text === "tarde") { // subagente em segundo plano: o turno acaba e a resposta vem depois
       up({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "aguardando o subagente" } });
       say({ jsonrpc: "2.0", id: m.id, result: { stopReason: "end_turn" } });
-      return setTimeout(() => { up({ sessionUpdate: "usage_update" }); up({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "BANANA " } }); say({ jsonrpc: "2.0", id: 8, method: "session/request_permission", params: { toolCall: { title: "tarde" }, options: [{ optionId: "sim", kind: "allow_once" }, { optionId: "nao", kind: "reject_once" }] } }); }, 100);
+      up({ sessionUpdate: "tool_call", toolCallId: "t1", title: "ls", kind: "execute" }); // fora do turno vem depois: silêncio maior que quietMs
+      return setTimeout(() => { up({ sessionUpdate: "usage_update" }); up({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "BANANA " } }); say({ jsonrpc: "2.0", id: 8, method: "session/request_permission", params: { toolCall: { title: "tarde" }, options: [{ optionId: "sim", kind: "allow_once" }, { optionId: "nao", kind: "reject_once" }] } }); }, 600);
     }
     up({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Vou editar. " } });
     up({ sessionUpdate: "tool_call", toolCallId: "k1", title: "Editar src/b.ts", kind: "edit", locations: [{ path: "src/b.ts" }] });
@@ -443,7 +444,8 @@ def ext(package_dir: Path, tmp_path_factory: pytest.TempPathFactory) -> dict:
 def test_acp_answers_that_arrive_after_the_turn_are_delivered(ext: dict) -> None:
     late = ext["late"]  # owner 2026-11-28: subagente em segundo plano no /agente opencode "sumia"
     assert late["turn"] == [["text:aguardando o subagente"]]
-    assert late["delivered"] == [{"parts": [["text:BANANA permissao sim"]], "stop": "stop"}]
+    assert len(late["delivered"]) == 1  # um bloco só, apesar do silêncio entre o comando e a resposta
+    assert late["delivered"][0]["stop"] == "stop" and late["delivered"][0]["parts"][-1] == ["text:BANANA permissao sim"] and len(late["delivered"][0]["parts"]) == 2
 
 
 def test_installed_agents_are_found_exe_before_the_npm_shim(ext: dict) -> None:
@@ -550,7 +552,8 @@ db.exec("create table session_v2 (id text, parent_id text, title text, agent tex
 const v2 = db.prepare("insert into session_v2 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
 v2.run("f", "root", "Fatia1 web Axum", "cloud", now - 20000, now - 100, now - 20000, null, null, null);
 v2.run("g", "root", "VERITAS RRE", "malus", now - 30000, now - 3000, now - 30000, now - 3000, "failed", null);
-v2.run("h", "root", "Executar Gherkin", "tifa", now - 9000, now - 8000, now - 9000, null, null, now - 9000);
+v2.run("h", "root", "Executar Gherkin", "tifa", now - 500000, now - 400000, now - 500000, null, null, now - 500000);
+v2.run("j", "root", "Reparar build", "yuffie", now - 8000, now - 2000, now - 8000, null, null, now - 8000);
 v2.run("i", "root", "Antigo", "argus", now - 99000, now - 60000, now - 99000, now - 60000, "succeeded", null);
 db.close();
 console.log(JSON.stringify({ items: m.readChildren(file, "root", now), none: m.readChildren(file, "", now), missing: m.readChildren(file + ".nao", "root", now), path: m.opencodeDb({ XDG_DATA_HOME: "/x" }, "/h").replace(/\\/g, "/"), home: m.opencodeDb({}, "/h").replace(/\\/g, "/") }));
@@ -560,7 +563,7 @@ console.log(JSON.stringify({ items: m.readChildren(file, "root", now), none: m.r
     out = json.loads(done.stdout.strip().splitlines()[-1])
     rows = [(i["agent"], i["task"], i.get("mark"), i.get("clock"), i["running"]) for i in out["items"]]
     # rodando (a), pronto há 5 s (b), o neto do a (d); o terminado há 1 min (c) e o de outra conversa (e) ficam fora
-    assert rows == [("malus", "VERITAS RRE", "✗", "27s", False), ("cloud", "Fatia1 web Axum", None, None, True), ("tifa", "Executar Gherkin", "‖", "pausado", True),
+    assert rows == [("tifa", "Executar Gherkin", "‖", "pausado", True), ("malus", "VERITAS RRE", "✗", "27s", False), ("cloud", "Fatia1 web Axum", None, None, True), ("yuffie", "Reparar build", None, None, True),
                     ("vincent", "Auditar senha", "✓", "35s", False), ("argus", "Revisar o login", None, None, True), ("general", "neto", None, None, True)]
     assert out["none"] == [] and out["missing"] == []
     assert out["path"] == "/x/opencode/opencode.db" and out["home"] == "/h/.local/share/opencode/opencode.db"

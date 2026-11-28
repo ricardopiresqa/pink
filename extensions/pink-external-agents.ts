@@ -468,8 +468,11 @@ export function acpModels(session: any): ModelChoice[] {
 export type Resume = { id?: string; keep?: boolean; live?: AcpConn; late?: LateTurn };
 // o que o agente manda sozinho, sem turno aberto: um subagente ou comando em segundo plano terminou e ele respondeu
 // (owner 2026-11-28: o Pink descartava e o agente "parava"); quem abriu o agente diz como montar e mostrar
-export type LateTurn = { fresh: () => any; deliver: (result: any) => void; ask?: () => Ask | undefined; quietMs?: number };
-export const LATE_QUIET_MS = 4000; // o ACP não avisa o fim desse turno: silêncio por este tempo fecha a resposta
+export type LateTurn = { fresh: () => any; deliver: (result: any) => void; ask?: () => Ask | undefined; quietMs?: number; idleMs?: number };
+// o ACP não avisa o fim desse turno. Silêncio depois de texto fecha a resposta; depois de pensamento ou comando o agente
+// ainda está trabalhando e espera bem mais, senão cada passo vira um bloco com o nome do agente (owner 2026-11-28)
+export const LATE_QUIET_MS = 8000;
+export const LATE_IDLE_MS = 180000;
 // `force` (Esc): um agente preso (ex.: opencode esperando um subagente que não abre) ignora o fim da entrada, e no Windows
 // o kill pega só o cmd do npm: o opencode.exe seguia vivo, segurando os pipes, e o Esc não soltava (owner 2026-11-26)
 export function closeKept(resume?: Resume, force = false, kill: typeof spawn = spawn) {
@@ -746,12 +749,14 @@ function flushLate(conn: AcpConn, resume?: Resume) {
 function lateUpdate(conn: AcpConn, update: any, resume?: Resume) {
 	if (!resume?.late) return;
 	// só começa com algo que a pessoa veria: avisos de uso e de comandos não viram resposta
-	if (!conn.lateBuffer && !["agent_message_chunk", "agent_thought_chunk", "tool_call"].includes(update?.sessionUpdate)) return;
+	const kind = update?.sessionUpdate;
+	if (!conn.lateBuffer && !["agent_message_chunk", "agent_thought_chunk", "tool_call"].includes(kind)) return;
 	conn.lateBuffer ??= { result: resume.late.fresh(), state: { text: "" } };
 	if (conn.model) conn.lateBuffer.result.model = conn.model;
 	applyAcpUpdate(update, conn.lateBuffer.result, conn.lateBuffer.state, () => {});
+	if (!["agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update"].includes(kind)) return; // uso e comandos não mexem no prazo
 	clearTimeout(conn.lateTimer);
-	conn.lateTimer = setTimeout(() => flushLate(conn, resume), resume.late.quietMs ?? LATE_QUIET_MS);
+	conn.lateTimer = setTimeout(() => flushLate(conn, resume), kind === "agent_message_chunk" ? (resume.late.quietMs ?? LATE_QUIET_MS) : (resume.late.idleMs ?? LATE_IDLE_MS));
 	conn.lateTimer.unref?.();
 }
 function acpOpen(child: any, name: string, exited: Promise<number>, resume?: Resume): AcpConn {

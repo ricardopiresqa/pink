@@ -130,12 +130,14 @@ export function contextFor(entries: any[] | undefined, agent: string, max = 1600
 export const handoffText = (agent: string, asks: string[]) =>
 	`${t(`O ${agent} foi interrompido na troca de modelo. O que ele já fez está acima; continue este pedido:`, `${agent} fue interrumpido al cambiar de modelo. Lo que ya hizo está arriba; continúa este pedido:`, `${agent} was stopped by the model switch. What it already did is above; continue this request:`)}\n\n${asks.filter((ask) => ask.trim()).join("\n\n")}`;
 export const CHILD_DONE_SHOWN_MS = 15000;
-function childState(row: any): { state: "running" | "paused" | "done" | "failed" | "stopped"; end?: number } {
+function childState(row: any, now: number): { state: "running" | "paused" | "done" | "failed" | "stopped"; end?: number } {
 	if (row.last === undefined) {
 		const busy = Number(row.busy) || 0;
 		const idle = Number(row.idle) || 0;
 		if (idle && idle >= busy) return { state: row.outcome === "failed" ? "failed" : row.outcome === "interrupted" ? "stopped" : "done", end: idle };
-		if (row.suspended && Number(row.suspended) >= busy) return { state: "paused" };
+		// o opencode grava time_suspended também na sessão que está trabalhando (owner 2026-11-28: aparecia "pausado");
+		// só vale como pausa se ela parou de gravar. shortcut: um comando mudo por mais de 5 min também aparece pausado
+		if (row.suspended && Number(row.suspended) >= busy && now - Number(row.updated) > 5 * 60000) return { state: "paused" };
 		return { state: "running" };
 	}
 	let last: any = {};
@@ -150,7 +152,7 @@ const CHILD_MARK: Record<string, string | undefined> = { running: undefined, pau
 export function childAgents(rows: any[], now: number) {
 	const out: any[] = [];
 	for (const row of rows ?? []) {
-		const { state, end } = childState(row);
+		const { state, end } = childState(row, now);
 		if (end && now - end > CHILD_DONE_SHOWN_MS) continue; // terminou há tempo: sai da lista
 		if (!end && now - Number(row.updated) > 10 * 60000) continue; // parado há 10 min: o processo morreu
 		const title = String(row.title ?? "");
@@ -444,13 +446,17 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 	};
 	const watchChildren = (ui: any, read = readChildren, dbFile = opencodeDb()) => {
 		if (childTimer || !ui?.setWidget) return;
+		let shown = false;
 		const tick = () => {
 			// opencode: o banco dele mostra também os de segundo plano; os outros (e o opencode sem node:sqlite): o fluxo
 			const opencode = isOpencode(active?.agent);
 			const fromDb = opencode && active?.resume?.id ? read(dbFile, active.resume.id) : [];
 			const items = fromDb.length ? fromDb : liveAgents(active?.live, Date.now());
 			(globalThis as any).__pinkAgentChildren = items; // a lateral mostra em SUBAGENTES, abaixo da SESSÃO
-			if (!items.length && !active?.controller) return stopChildren(ui);
+			// segue olhando enquanto o /agente estiver ligado: o agente lança subagente sozinho, depois da resposta
+			if (!active) return stopChildren(ui);
+			if (!items.length && !shown) return;
+			shown = items.length > 0;
 			const side = (globalThis as any).__pinkRightOn === true; // lateral ligada (pink-ui): os subagentes ficam só nela, como os do Pink
 			ui.setWidget(CHILDREN, items.length && !side ? (_screen: any, theme: any) => ({
 				render: (width: number) => items.map((item: any) => {
