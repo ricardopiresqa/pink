@@ -580,6 +580,16 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		};
 	});
 
+	// resposta que o agente manda depois do fim do turno (subagente ou comando em segundo plano que terminou)
+	const lateTurn = (name: string, resume: any, ctx: any) => ({
+		fresh,
+		ask: () => (globalThis as any).__pinkExternalAsk,
+		deliver: (result: any) => {
+			if (active?.resume !== resume) return; // agente desligado ou trocado: não cai em outra conversa
+			pink.sendMessage({ customType: "pink-agente", display: true, content: render(result, ctx.cwd), details: { agent: name, session: resume.id, model: result.model, usage: result.usage, steps: steps(result, ctx.cwd), changes: fileChanges(result, ctx.cwd), output: outputOf(result) } });
+		},
+	});
+
 	const send = async (text: string, ctx: any) => {
 		const current = active!;
 		screenCtx = ctx;
@@ -736,6 +746,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 			// mesma sessão do Pink + mesmo agente: continua a conversa dele (owner 2026-11-24); sessão nova do Pink começa do zero
 			const saved = lastAgentSession(ctx.sessionManager?.getBranch?.(), agent.name);
 			active = { agent: { ...agent, ...(model ? { model } : {}), ...(effort ? { effort } : {}), extras: extras((screen ??= bridge(() => screenCtx))) }, resume: { keep: true, ...(saved ? { id: saved } : {}) } }; // keep: o processo do agente ACP fica aberto entre as mensagens; id: retoma a conversa
+			active.resume.late = lateTurn(active.agent.name, active.resume, ctx);
 			warm(active.agent, ctx.cwd, active.resume); // já liga o agente: a primeira mensagem não espera a partida a frio
 			(globalThis as any).__pinkExternalAgent = { name: active.agent.name, model: active.agent.model, effort: active.agent.effort }; // rótulo da caixa (pink-ui)
 			ctx.ui?.setStatus?.(STATUS, `${t("agente", "agente", "agent")}: ${label(active.agent)}`);

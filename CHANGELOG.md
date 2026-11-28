@@ -3,6 +3,10 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.27] - 2026-11-28
+
+- `/agente` (OpenCode e outros ACP): a resposta que o agente manda depois do fim do turno (subagente ou comando em segundo plano que terminou) agora aparece no chat; antes era descartada e o agente parecia ter parado. Pedidos de permissão nesse intervalo continuam sendo perguntados.
+
 ## [1.0.26] - 2026-11-28
 
 - `web_search` usa o servidor wigolo local (`127.0.0.1:3333`) quando ele está no ar; sem ele, ou se a resposta não for dele, segue no DuckDuckGo como antes. Nada novo para configurar.

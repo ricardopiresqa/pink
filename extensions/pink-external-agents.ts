@@ -465,13 +465,19 @@ export function acpModels(session: any): ModelChoice[] {
 // resume: a conversa continua entre chamadas (sessão inteira no agente, card 1dfwh7kgf8k); o id é gravado nele
 // /agente com ACP (opencode, cline...): o processo fica aberto entre as mensagens (keep), porque subir o agente e abrir a
 // sessão custa ~10 s e uma mensagem no processo aberto ~3 s; fecha com closeKept (off, troca, cancelar, erro, saída do Pink)
-export type Resume = { id?: string; keep?: boolean; live?: AcpConn };
+export type Resume = { id?: string; keep?: boolean; live?: AcpConn; late?: LateTurn };
+// o que o agente manda sozinho, sem turno aberto: um subagente ou comando em segundo plano terminou e ele respondeu
+// (owner 2026-11-28: o Pink descartava e o agente "parava"); quem abriu o agente diz como montar e mostrar
+export type LateTurn = { fresh: () => any; deliver: (result: any) => void; ask?: () => Ask | undefined; quietMs?: number };
+export const LATE_QUIET_MS = 4000; // o ACP não avisa o fim desse turno: silêncio por este tempo fecha a resposta
 // `force` (Esc): um agente preso (ex.: opencode esperando um subagente que não abre) ignora o fim da entrada, e no Windows
 // o kill pega só o cmd do npm: o opencode.exe seguia vivo, segurando os pipes, e o Esc não soltava (owner 2026-11-26)
 export function closeKept(resume?: Resume, force = false, kill: typeof spawn = spawn) {
 	const conn = resume?.live;
 	if (resume) resume.live = undefined;
 	if (!conn) return;
+	clearTimeout(conn.lateTimer);
+	conn.lateBuffer = undefined;
 	try {
 		conn.child.stdin?.end?.(); // fim da entrada: o agente sai sozinho (o kill do .cmd do npm pega só o shell)
 		if (force && process.platform === "win32" && conn.child.pid) kill("taskkill", ["/PID", String(conn.child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true }).on?.("error", () => undefined);
@@ -492,7 +498,7 @@ function openKept(agent: ExternalAgent, cwd: string, start: typeof spawn, resume
 			resolve(1);
 		});
 	});
-	conn = resume.live = acpOpen(child, agent.name, exited);
+	conn = resume.live = acpOpen(child, agent.name, exited, resume);
 	const opened = conn;
 	child.stderr?.on?.("data", (data: any) => {
 		const target = opened.turn?.result;
@@ -702,7 +708,7 @@ async function runCodex(child: any, task: string, cwd: string, result: any, emit
 
 // a ligação com um agente ACP: o processo, a sessão aberta e a mensagem em andamento (turn), para servir várias mensagens
 type AcpTurn = { result: any; state: { text: string; loading: boolean }; emit: () => void; ask: () => Ask | undefined };
-type AcpConn = { child: any; client: ReturnType<typeof rpc>; exited: Promise<number>; turn?: AcpTurn; sessionId?: string; model?: string; setup?: Promise<string | undefined>; fresh?: boolean; loading?: boolean };
+type AcpConn = { child: any; client: ReturnType<typeof rpc>; exited: Promise<number>; turn?: AcpTurn; sessionId?: string; model?: string; setup?: Promise<string | undefined>; fresh?: boolean; loading?: boolean; lateBuffer?: { result: any; state: AcpTurn["state"] }; lateTimer?: ReturnType<typeof setTimeout> };
 // o que o agente quer fazer, em palavras: o título do ACP sozinho às vezes é só "bash" ou "edit" (owner 2026-11-25:
 // "permitindo no escuro"). Junta o tipo, o comando ou os arquivos e diz que o sim vale só para esta vez.
 const PERMISSION_KINDS: Record<string, string> = { read: "Ler arquivo", edit: "Editar arquivo", delete: "Apagar arquivo", move: "Mover arquivo", search: "Buscar nos arquivos", execute: "Rodar um comando", fetch: "Acessar a internet", think: "Pensar", other: "Outra ação" };
@@ -721,21 +727,50 @@ export function permissionText(call: any): string {
 	return lines.join("\n");
 }
 
-function acpOpen(child: any, name: string, exited: Promise<number>): AcpConn {
+// junta as atualizações sem turno numa resposta; entrega quando o agente fica em silêncio (ou antes da próxima mensagem)
+function flushLate(conn: AcpConn, resume?: Resume) {
+	clearTimeout(conn.lateTimer);
+	const late = conn.lateBuffer;
+	conn.lateBuffer = undefined;
+	if (!late || !resume?.late) return;
+	flushThinking(late.result, late.state);
+	finalText(late.result, late.state.text);
+	if (!late.result.messages.length) return;
+	late.result.stopReason = "stop";
+	try {
+		resume.late.deliver(late.result);
+	} catch {
+		/* sessão do Pink já fechada */
+	}
+}
+function lateUpdate(conn: AcpConn, update: any, resume?: Resume) {
+	if (!resume?.late) return;
+	// só começa com algo que a pessoa veria: avisos de uso e de comandos não viram resposta
+	if (!conn.lateBuffer && !["agent_message_chunk", "agent_thought_chunk", "tool_call"].includes(update?.sessionUpdate)) return;
+	conn.lateBuffer ??= { result: resume.late.fresh(), state: { text: "" } };
+	if (conn.model) conn.lateBuffer.result.model = conn.model;
+	applyAcpUpdate(update, conn.lateBuffer.result, conn.lateBuffer.state, () => {});
+	clearTimeout(conn.lateTimer);
+	conn.lateTimer = setTimeout(() => flushLate(conn, resume), resume.late.quietMs ?? LATE_QUIET_MS);
+	conn.lateTimer.unref?.();
+}
+function acpOpen(child: any, name: string, exited: Promise<number>, resume?: Resume): AcpConn {
 	const conn = { child, exited } as AcpConn;
 	conn.client = rpc(
 		child,
 		name,
 		(method, params) => {
 			const turn = conn.turn;
-			if (method === "session/update" && turn && !conn.loading) applyAcpUpdate(params?.update, turn.result, turn.state, turn.emit); // session/load repete o histórico: não mostrar de novo
+			if (method !== "session/update" || conn.loading) return; // session/load repete o histórico: não mostrar de novo
+			if (turn) applyAcpUpdate(params?.update, turn.result, turn.state, turn.emit);
+			else lateUpdate(conn, params?.update, resume);
 		},
 		async (method, params) => {
 			if (method !== "session/request_permission") return undefined; // sem fs nem terminal do cliente: o agente usa os dele
 			const options: any[] = Array.isArray(params?.options) ? params.options : [];
 			const allow = options.find((option) => option?.kind === "allow_once") ?? options.find((option) => String(option?.kind).startsWith("allow"));
 			const reject = options.find((option) => option?.kind === "reject_once") ?? options.find((option) => String(option?.kind).startsWith("reject"));
-			const confirm = conn.turn?.ask();
+			const confirm = conn.turn ? conn.turn.ask() : resume?.late?.ask?.();
 			const ok = Boolean(allow && confirm && (await confirm(`O ${name} pede permissão`, permissionText(params?.toolCall))));
 			if (ok) return { outcome: { outcome: "selected", optionId: allow.optionId } };
 			return reject ? { outcome: { outcome: "selected", optionId: reject.optionId } } : { outcome: { outcome: "cancelled" } };
@@ -746,6 +781,7 @@ function acpOpen(child: any, name: string, exited: Promise<number>): AcpConn {
 
 async function runAcp(child: any, name: string, task: string, cwd: string, result: any, emit: () => void, ask: () => Ask | undefined, exited: Promise<number>, resume?: { id?: string }, model?: string, extras?: Extras, kept?: AcpConn): Promise<number> {
 	const conn = kept ?? acpOpen(child, name, exited);
+	flushLate(conn, resume as Resume | undefined); // o que ficou pendente sai antes da resposta nova
 	const state = { text: "", loading: false };
 	conn.turn = { result, state, emit, ask };
 	try {

@@ -84,10 +84,16 @@ rl.on("line", (line) => {
   if (m.method === "session/prompt") {
     promptId = m.id;
     const up = (u) => say({ jsonrpc: "2.0", method: "session/update", params: { sessionId: m.params.sessionId, update: u } });
+    if (m.params.prompt.at(-1).text === "tarde") { // subagente em segundo plano: o turno acaba e a resposta vem depois
+      up({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "aguardando o subagente" } });
+      say({ jsonrpc: "2.0", id: m.id, result: { stopReason: "end_turn" } });
+      return setTimeout(() => { up({ sessionUpdate: "usage_update" }); up({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "BANANA " } }); say({ jsonrpc: "2.0", id: 8, method: "session/request_permission", params: { toolCall: { title: "tarde" }, options: [{ optionId: "sim", kind: "allow_once" }, { optionId: "nao", kind: "reject_once" }] } }); }, 100);
+    }
     up({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Vou editar. " } });
     up({ sessionUpdate: "tool_call", toolCallId: "k1", title: "Editar src/b.ts", kind: "edit", locations: [{ path: "src/b.ts" }] });
     return say({ jsonrpc: "2.0", id: 7, method: "session/request_permission", params: { sessionId: m.params.sessionId, toolCall: { toolCallId: "k1", title: "Editar src/b.ts" }, options: [{ optionId: "sim", kind: "allow_once", name: "Permitir" }, { optionId: "nao", kind: "reject_once", name: "Recusar" }] } });
   }
+  if (m.id === 8 && !m.method) return say({ jsonrpc: "2.0", method: "session/update", params: { update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "permissao " + m.result.outcome.optionId } } } });
   if (m.id === 7) {
     say({ jsonrpc: "2.0", method: "session/update", params: { update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Escolha: " + m.result.outcome.optionId } } } });
     say({ jsonrpc: "2.0", id: promptId, result: { stopReason: "end_turn", usage: { inputTokens: 50, outputTokens: 7, cachedReadTokens: 5 } } });
@@ -172,6 +178,15 @@ out.kept = { spawns: out.spawned.length - before, id: kept.id, last: r.messages.
 await ext.runExternal(agent("opencode", "acp", ["acp"]), "quatro", root, undefined, fresh(), () => {}, fake(acpJs), say(true), kept);
 out.kept.reopened = [out.spawned.length - before, kept.id];
 ext.closeKept(kept);
+
+// resposta que chega depois do fim do turno: entregue à parte, com a permissão ainda perguntada
+const delivered = [], lateKept = { keep: true };
+lateKept.late = { fresh, quietMs: 300, ask: say(true), deliver: (late) => delivered.push({ parts: parts(late), stop: late.stopReason }) };
+r = await ext.runExternal(agent("opencode", "acp", ["acp"]), "tarde", root, undefined, fresh(), () => {}, fake(acpJs), say(true), lateKept);
+const turnParts = parts(r);
+await new Promise((resolve) => setTimeout(resolve, 1500));
+out.late = { turn: turnParts, delivered };
+ext.closeKept(lateKept);
 
 // modelo escolhido no /agente
 r = await ext.runExternal({ ...agent("claude", "claude", ["-p"]), model: "opus" }, "m", root, undefined, fresh(), () => {}, fake(claudeJs));
@@ -423,6 +438,12 @@ def ext(package_dir: Path, tmp_path_factory: pytest.TempPathFactory) -> dict:
     done = subprocess.run(["node", "--input-type=module", "-e", DRIVER, url, str(root), *scripts], capture_output=True, text=True, encoding="utf-8", timeout=180, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
     return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+def test_acp_answers_that_arrive_after_the_turn_are_delivered(ext: dict) -> None:
+    late = ext["late"]  # owner 2026-11-28: subagente em segundo plano no /agente opencode "sumia"
+    assert late["turn"] == [["text:aguardando o subagente"]]
+    assert late["delivered"] == [{"parts": [["text:BANANA permissao sim"]], "stop": "stop"}]
 
 
 def test_installed_agents_are_found_exe_before_the_npm_shim(ext: dict) -> None:
