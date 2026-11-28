@@ -3,6 +3,10 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.26] - 2026-11-28
+
+- `web_search` usa o servidor wigolo local (`127.0.0.1:3333`) quando ele está no ar; sem ele, ou se a resposta não for dele, segue no DuckDuckGo como antes. Nada novo para configurar.
+
 ## [1.0.25] - 2026-11-27
 
 - Comando com argumento já completo (`/modo plano`, `/modo tudo`, `/themes <nome>`...) roda com um Enter; antes o Enter só aceitava a sugestão e o texto ia para o chat.

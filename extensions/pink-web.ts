@@ -133,9 +133,33 @@ export function parseDuckDuckGo(html, limit = 8) {
 	return results;
 }
 
+// wigolo (servidor de busca que a pessoa roda na própria máquina, vários buscadores, sem chave): usado só quando já está no ar
+export const WIGOLO_URL = "http://127.0.0.1:3333/v1/search";
+
+// null = sem wigolo, resposta que não é dele ou sem resultado: quem chama cai no DuckDuckGo
+async function wigoloSearch(query, { fetchImpl, signal, timeoutMs }) {
+	try {
+		const res = await fetchImpl(WIGOLO_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query, max_results: 8 }), redirect: "manual", signal: signalFor(signal, timeoutMs) });
+		if (!res.ok) return null;
+		const found = JSON.parse((await readCapped(res)).text)?.results;
+		if (!Array.isArray(found)) return null;
+		const line = (s, max) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+		const results = found.filter((r) => /^https?:\/\//i.test(r?.url ?? "") && r?.title).slice(0, 8)
+			.map((r) => ({ title: line(r.title, 200), url: line(r.url, 2000), snippet: line(r.snippet || r.excerpt, 400) }));
+		return results.length ? results : null;
+	} catch { return null; }
+}
+
+const searchAnswer = (query, results, engine) => {
+	const text = `${OUTSIDE}\nBusca: ${query}\n\n${results.map((r, i) => `${i + 1}. ${r.title}\n   ${r.url}${r.snippet ? `\n   ${r.snippet}` : ""}`).join("\n")}`;
+	return { content: [{ type: "text", text }], details: { ok: true, query, engine, results } };
+};
+
 export async function webSearch(query, { fetchImpl = fetch, signal, timeoutMs = FETCH_TIMEOUT_MS } = {}) {
 	const q = String(query ?? "").trim();
 	if (!q) return fail(t("Busca vazia", "Búsqueda vacía", "Empty search"));
+	const local = await wigoloSearch(q, { fetchImpl, signal, timeoutMs });
+	if (local) return searchAnswer(q, local, "wigolo");
 	let res, html;
 	try {
 		res = await fetchImpl(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`, { headers: { "user-agent": UA }, signal: signalFor(signal, timeoutMs) });
@@ -144,8 +168,7 @@ export async function webSearch(query, { fetchImpl = fetch, signal, timeoutMs = 
 	if (!res.ok) return fail(t(`O buscador respondeu ${res.status}; tente de novo mais tarde ou abra uma página conhecida com web_fetch`, `El buscador respondió ${res.status}; intenta de nuevo más tarde o abre una página conocida con web_fetch`, `The search engine responded ${res.status}; try again later or open a known page with web_fetch`));
 	const results = parseDuckDuckGo(html);
 	if (!results.length) return fail(/anomaly|captcha|challenge/i.test(html) ? t("O buscador pediu verificação de robô; abra uma página conhecida com web_fetch", "El buscador pidió verificación de robot; abre una página conocida con web_fetch", "The search engine asked for a robot check; open a known page with web_fetch") : t(`Nenhum resultado para: ${q}`, `Ningún resultado para: ${q}`, `No results for: ${q}`));
-	const text = `${OUTSIDE}\nBusca: ${q}\n\n${results.map((r, i) => `${i + 1}. ${r.title}\n   ${r.url}${r.snippet ? `\n   ${r.snippet}` : ""}`).join("\n")}`;
-	return { content: [{ type: "text", text }], details: { ok: true, query: q, results } };
+	return searchAnswer(q, results, "duckduckgo");
 }
 
 export function webExtension(pink, deps = {}) {
@@ -162,7 +185,7 @@ export function webExtension(pink, deps = {}) {
 	pink.registerTool({
 		name: "web_search",
 		label: t("Buscar na web", "Buscar en la web", "Search the web"),
-		description: "Search the web (DuckDuckGo, no key) and return titles, links and snippets. Use web_fetch to read a result.",
+		description: "Search the web (the local wigolo server when running, else DuckDuckGo; no key) and return titles, links and snippets. Use web_fetch to read a result.",
 		parameters: one("query", "What to search for"),
 		exposure: "codemode",
 		annotations,
