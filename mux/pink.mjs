@@ -1103,4 +1103,16 @@ const invoked = (() => {
 		return false;
 	}
 })();
-if (invoked) await main();
+// PINK_NODE aponta outro node.exe (ex.: o 24 LTS, porque o 26 quebra nativamente no Windows): o Pink reabre nele
+export function otherNode(env = process.env, current = process.execPath) {
+	const wanted = env.PINK_NODE;
+	if (!wanted || !existsSync(wanted)) return undefined;
+	try {
+		return realpathSync(wanted).toLowerCase() === realpathSync(current).toLowerCase() ? undefined : wanted;
+	} catch {
+		return undefined;
+	}
+}
+const relaunch = invoked && otherNode();
+if (relaunch) process.exit(spawnSync(relaunch, process.argv.slice(1), { stdio: "inherit" }).status ?? 1);
+else if (invoked) await main();

@@ -93,6 +93,8 @@ facts.childExit = { codes: [m.exitCodeText(3221225786), m.exitCodeText(1), m.exi
 const muxLog = [];
 m.logMux("aberto · node v26", { PINK_CODING_AGENT_DIR: process.env.TEMP || process.env.TMPDIR || "/tmp" }, (file, text) => muxLog.push([file.replace(/\\/g, "/"), text]));
 facts.muxLog = muxLog;
+// owner 2026-11-29: o node 26 quebra nativamente; PINK_NODE reabre o Pink em outro node (nunca no mesmo, nem num caminho que não existe)
+facts.otherNode = [m.otherNode({ PINK_NODE: process.execPath }), m.otherNode({ PINK_NODE: "C:/nao/existe/node.exe" }), m.otherNode({}), m.otherNode({ PINK_NODE: process.execPath }, "C:/Windows/System32/cmd.exe") === process.execPath];
 // seletor da nova sessão: sessões salvas de várias pastas num diretório temporário
 const fs = await import("node:fs");
 const os = await import("node:os");
@@ -162,6 +164,11 @@ def facts() -> dict:
 
 def test_the_sidebar_opens_only_in_an_interactive_terminal_and_can_be_turned_off(facts: dict) -> None:
     assert facts["wants"] == {"plain": True, "noTty": False, "child": False, "optOut": False, "flag": False, "print": False, "mode": False, "help": False, "install": False, "zero": True}
+
+
+def test_pink_node_relaunches_only_in_a_different_existing_node(facts: dict) -> None:
+    # JSON perde undefined: vira None
+    assert facts["otherNode"] == [None, None, None, True]
 
 
 def test_subcommands_work_after_the_launcher_options(facts: dict) -> None:
