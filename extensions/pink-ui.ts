@@ -464,18 +464,19 @@ export const DONE_GREEN_MS = 2000;
 export function stageLines(theme, trail, { now = Date.now(), still: stopped = still(), width = 80, done = undefined, status = "" } = {}) {
 	setAppearance(theme);
 	const ready = done ? `${t("Pronto", "Listo", "Done")}${done.summary ? ` · ${done.summary}` : ""}` : "";
-	if (done && now - done.at >= DONE_GREEN_MS) return [fit(`  ${theme.fg("muted", `✓ ${ready}`)}`, width)];
+	// 1 espaço de recuo, como as linhas de ferramenta (→, + Pensou) logo abaixo (owner 2026-11-29)
+	if (done && now - done.at >= DONE_GREEN_MS) return [fit(` ${theme.fg("muted", `✓ ${ready}`)}`, width)];
 	const lit = done ? (stopped ? trail.length : Math.floor((now - done.at) / Math.min(40, 300 / Math.max(1, trail.length)))) : trail.length - 1;
 	const mark = (stage) => (stage.failed ? rgb(248, 113, 113)("✗") : GREEN("✓"));
 	const lines = trail.map((stage, index) => {
 		const spec = STAGES[stage.key] ?? STAGES.investigate;
-		if (done) return fit(`  ${index < lit ? mark(stage) : theme.fg("dim", "·")} ${theme.fg("muted", spec.label)}`, width);
-		if (index < lit) return fit(`  ${mark(stage)} ${theme.fg("muted", spec.label)}`, width);
+		if (done) return fit(` ${index < lit ? mark(stage) : theme.fg("dim", "·")} ${theme.fg("muted", spec.label)}`, width);
+		if (index < lit) return fit(` ${mark(stage)} ${theme.fg("muted", spec.label)}`, width);
 		const icon = spec.frames[stopped ? 0 : Math.floor(now / FRAME_MS) % spec.frames.length];
 		const label = stopped ? spec.color(`${spec.label}...`) : `${shimmer(spec.label, spec.color.rgb, now)}${spec.color("...")}`;
-		return fit(`  ${spec.color(icon)} ${label}${status ? theme.fg("dim", ` (${status})`) : ""}`, width);
+		return fit(` ${spec.color(icon)} ${label}${status ? theme.fg("dim", ` (${status})`) : ""}`, width);
 	});
-	return done ? [...lines, fit(`  ${GREEN(`✓ ${ready}`)}`, width)] : lines;
+	return done ? [...lines, fit(` ${GREEN(`✓ ${ready}`)}`, width)] : lines;
 }
 const BELOW_BOX = "pink-subagentes-embaixo";
 export const THREE_COLUMNS = 150; // >= 150: sessões, conversa e contexto

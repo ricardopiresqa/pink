@@ -3,6 +3,10 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.35] - 2026-11-29
+
+- As etapas ficam alinhadas com as linhas de ferramenta logo abaixo (um espaço a menos à esquerda).
+
 ## [1.0.34] - 2026-11-29
 
 - Enquanto trabalha, só a etapa atual anima e traz o tempo e os tokens; a linha "Trabalhando" de baixo saiu (modelo logado e `/agente`).

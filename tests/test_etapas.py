@@ -163,6 +163,7 @@ def test_codigo_de_saida_diferente_de_zero_e_falha(facts: dict) -> None:
 def test_etapa_atual_leva_o_status_e_nenhuma_repete_o_detalhe(facts: dict) -> None:
     lines = facts["liveStatus"]
     assert lines[-1].endswith("(15s · ↓ 739 tokens)"), lines
+    assert all(line.startswith(" ") and not line.startswith("  ") for line in lines), lines  # alinha com "→ ferramenta"
     assert not any(word in "\n".join(lines) for word in ("TODO", "app.py", "a.ts")), lines
 
 
