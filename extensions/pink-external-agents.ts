@@ -224,6 +224,13 @@ export function applyClaudeEvent(event: any, result: any, emit: () => void): voi
 		for (const part of event.message.content) {
 			// "Async agent launched": só começou em segundo plano, segue rodando
 			const text = String((Array.isArray(part?.content) ? part.content[0]?.text : part?.content) ?? "");
+			if (part?.type === "tool_result") {
+				const call = result.messages.flatMap((message: any) => message.content ?? []).find((item: any) => item.type === "toolCall" && item.id && item.id === String(part.tool_use_id ?? ""));
+				if (call) {
+					call.output = (typeof part.content === "string" ? part.content : (part.content ?? []).map((item: any) => item?.text ?? "").join("\n")).slice(-2000);
+					if (part.is_error === true) call.failed = true;
+				}
+			}
 			if (part?.type === "tool_result" && !text.startsWith("Async agent launched")) changed = subagentEnd(result, String(part.tool_use_id ?? ""), part.is_error === true) || changed;
 		}
 		if (changed) emit();
@@ -293,6 +300,12 @@ function acpArgs(update: any, before: Record<string, unknown> = {}): Record<stri
 	if (typeof input.code === "string") args.code = input.code; // opencode chama MCP por código: tools.pink.pink_tela({...})
 	return args;
 }
+// o texto que a ferramenta devolveu (content[].content.text ou rawOutput), para o ⎿ da tela
+function acpOutput(update: any): string {
+	const blocks = Array.isArray(update.content) ? update.content.map((item: any) => item?.content?.text ?? "").filter(Boolean).join("\n") : "";
+	const raw = update.rawOutput;
+	return blocks || (typeof raw === "string" ? raw : String(raw?.output ?? raw?.stdout ?? ""));
+}
 // subagente no ACP: ferramenta "task"/"agent"... ou entrada com subagent_type; status completed/failed fecha a linha
 function acpSubagent(update: any, result: any): boolean {
 	const id = String(update.toolCallId ?? "");
@@ -340,6 +353,9 @@ export function applyAcpUpdate(update: any, result: any, state: { text: string; 
 			if (!part) continue;
 			part.arguments = acpArgs(update, part.arguments);
 			if (part.name === "bash" && !part.arguments.command && update.title) part.arguments.command = String(update.title);
+			const output = acpOutput(update);
+			if (output) part.output = output.slice(-2000);
+			if (update.status === "failed") part.failed = true;
 			emit();
 			return;
 		}

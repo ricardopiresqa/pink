@@ -80,11 +80,24 @@ export function center(text, width) {
 	return " ".repeat(Math.max(0, Math.floor((width - visible(text)) / 2))) + text;
 }
 
-export function logoLines(theme, width) {
+// degradê do logo (Renoir): rosa da marca → orquídea, da esquerda para a direita; `sweep` = progresso 0..1 da faixa de luz
+// que passa uma vez ao abrir (null = sem varredura). NO_COLOR: sem degradê, a cor do tema
+export const ORCHID_RGB = [208, 140, 255];
+export const SWEEP_MS = 800;
+export function logoLines(theme, width, sweep = null) {
 	if (width < LOGO[0].length + 2) return [theme.fg("accent", "PINK")].map((line) => center(line, width));
+	const cols = LOGO[0].length;
+	setAppearance(theme);
+	const front = sweep == null ? -99 : sweep * (cols + 12) - 6;
 	return LOGO.map((row) => {
 		let out = "";
-		for (const ch of row) out += ch === "█" ? theme.fg("accent", ch) : ch === " " ? ch : theme.fg("dim", ch);
+		[...row].forEach((ch, x) => {
+			if (ch === " ") return void (out += ch);
+			if (ch !== "█" || process.env.NO_COLOR) return void (out += ch === "█" ? theme.fg("accent", ch) : theme.fg("dim", ch));
+			const base = mix(PINK_RGB, ORCHID_RGB, x / Math.max(1, cols - 1));
+			const glow = Math.max(0, 1 - Math.abs(x - front) / 5);
+			out += paint(...mix(base, [255, 255, 255], glow * 0.7), ch);
+		});
 		return center(out, width);
 	});
 }
@@ -97,8 +110,8 @@ export function homeTop(rows, bodyHeight = HEADER_BODY, editorHeight = EDITOR_BO
 	return Math.max(1, Math.floor((rows - 1 - bodyHeight - editorHeight) / 2));
 }
 
-export function homeHeader({ theme, width, rows, subtitle }) {
-	const body = [...logoLines(theme, width), "", center(theme.fg("muted", subtitle), width), ""];
+export function homeHeader({ theme, width, rows, subtitle, sweep = null }) {
+	const body = [...logoLines(theme, width, sweep), "", center(theme.fg("muted", subtitle), width), ""];
 	return [...Array(homeTop(rows, body.length)).fill(""), ...body];
 }
 
@@ -118,7 +131,8 @@ export function inputBox({ theme, content, width, label, inline = false, hints =
 	// a faixa do texto ficava preta e só o rodapé da caixa ficava rosado
 	const open = theme.bg ? theme.bg("userMessageBg", "\u0000").split("\u0000")[0] : "";
 	const keep = (value) => (open ? value.replace(/\x1b\[(?:0|49)?m/g, (reset) => reset + open) : value);
-	const bar = barRgb && !process.env.NO_COLOR ? `\x1b[38;2;${barRgb.join(";")}m${BAR}\x1b[39m` : theme.fg("accent", BAR);
+	setAppearance(theme);
+	const bar = barRgb && !process.env.NO_COLOR ? paint(...barRgb, BAR) : theme.fg("accent", BAR);
 	const row = (value) => `${bar}${panel(keep(` ${pad(fit(value, text), text)} `))}`;
 	const hint = hints ? theme.fg("dim", hints) : "";
 	const lines = inline && label ? [footerLine({ theme, width: text, left: content[0] ?? "", right: label }), ...content.slice(1)] : content;
@@ -322,7 +336,35 @@ const ABOVE_BOX = "pink-acima-da-caixa";
 // vêm dos eventos reais (ferramenta chamada, texto da resposta), nunca de um texto inventado
 // cores do Renoir (2026-11-28): leitura numa rampa fria derivada do rosa, só o build no rosa da marca, pêssego nas validações;
 // amarelo fica para "esperando você"; todas ≥ 7:1 no fundo escuro do Pink
-const paint = (r, g, b, text) => (process.env.NO_COLOR ? text : `\x1b[38;2;${r};${g};${b}m${text}\x1b[39m`);
+// recuo de cores (owner 2026-11-28): terminal sem truecolor recebe a cor mais próxima das 256 ou das 16
+export function colorDepth(env = process.env, platform = process.platform) {
+	if (["truecolor", "256", "16"].includes(env.PINK_COLORS)) return env.PINK_COLORS;
+	if (/truecolor|24bit/i.test(env.COLORTERM ?? "") || env.WT_SESSION) return "truecolor";
+	if (/256/.test(env.TERM ?? "")) return "256";
+	return platform === "win32" ? "truecolor" : "16"; // o console do Windows 10+ desenha 24 bits
+}
+const CUBE = [0, 95, 135, 175, 215, 255];
+const ANSI16 = [[30, 0, 0, 0], [31, 205, 49, 49], [32, 13, 188, 121], [33, 229, 229, 16], [34, 36, 114, 200], [35, 188, 63, 188], [36, 17, 168, 205], [37, 229, 229, 229], [90, 102, 102, 102], [91, 241, 76, 76], [92, 35, 209, 139], [93, 245, 245, 67], [94, 59, 142, 234], [95, 214, 112, 214], [96, 41, 184, 219], [97, 255, 255, 255]];
+const distance = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+const nearest = (list, rgbValue, pick) => list.reduce((best, item) => (distance(pick(item), rgbValue) < distance(pick(best), rgbValue) ? item : best));
+export function sgr(rgbValue, depth = colorDepth()) {
+	if (depth === "truecolor") return `38;2;${rgbValue.join(";")}`;
+	if (depth === "256") {
+		const [r, g, b] = rgbValue.map((v) => CUBE.indexOf(nearest(CUBE, [v, 0, 0], (c) => [c, 0, 0])));
+		return `38;5;${16 + 36 * r + 6 * g + b}`;
+	}
+	return String(nearest(ANSI16, rgbValue, (item) => item.slice(1))[0]);
+}
+// tema claro: escurece a cor até 4,5:1 sobre branco (as cores da marca foram escolhidas para fundo escuro)
+let lightTheme = false;
+export const setAppearance = (theme) => { if (theme?.appearance) lightTheme = theme.appearance === "light"; };
+const luminance = (rgbValue) => rgbValue.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+export function readable(rgbValue, light = lightTheme) {
+	let out = rgbValue;
+	while (light && 1.05 / (luminance(out) + 0.05) < 4.5) out = out.map((v) => Math.floor(v * 0.9));
+	return out;
+}
+const paint = (r, g, b, text) => (process.env.NO_COLOR ? text : `\x1b[${sgr(readable([r, g, b]))}m${text}\x1b[39m`);
 const rgb = (r, g, b) => Object.assign((text) => paint(r, g, b, text), { rgb: [r, g, b] });
 export const PINK_RGB = [255, 110, 180];
 const GREEN = rgb(74, 222, 128);
@@ -358,9 +400,10 @@ const base = (value) => String(value ?? "").split(/[\\/]/).filter(Boolean).pop()
 
 export function stageOf(toolName, input = {}) {
 	const tool = String(toolName ?? "").toLowerCase();
+	const file = base(input.path ?? input.file_path ?? input.filePath);
 	if (["grep", "find", "ls", "glob", "tool_search"].includes(tool)) return { key: "map", detail: String(input.pattern ?? input.path ?? "").slice(0, 40) };
-	if (["read", "web_fetch", "web_search"].includes(tool)) return { key: "investigate", detail: tool === "read" ? base(input.path) : String(input.query ?? input.url ?? "").slice(0, 40) };
-	if (["edit", "write", "multiedit", "apply_patch"].includes(tool)) return { key: "build", detail: base(input.path) };
+	if (["read", "web_fetch", "web_search"].includes(tool)) return { key: "investigate", detail: tool === "read" ? file : String(input.query ?? input.url ?? input.pattern ?? "").slice(0, 40) };
+	if (["edit", "write", "multiedit", "apply_patch", "delete", "move"].includes(tool)) return { key: "build", detail: file };
 	if (["bash", "powershell", "shell"].includes(tool)) {
 		const command = String(input.command ?? "").replace(/\s+/g, " ").trim();
 		return { key: TEST_COMMAND.test(command) ? "validate" : "command", detail: command.slice(0, 40) };
@@ -375,18 +418,49 @@ export function pushStage(trail, stage) {
 	return [...trail, { ...stage, count: 1 }].slice(-6);
 }
 
+// /agente (owner 2026-11-28: os mesmos efeitos do modelo logado): o rastro sai das ferramentas que o agente externo chamou
+export function trailOf(result) {
+	let trail = [{ key: "interpret", count: 1 }];
+	for (const message of result?.messages ?? []) {
+		for (const part of message.content ?? []) if (part.type === "toolCall") trail = pushStage(trail, stageOf(part.name, part.arguments ?? {}));
+	}
+	if (result?.partial?.kind === "text") trail = pushStage(trail, { key: "answer" });
+	return trail;
+}
+
+// fechamento comum aos dois: o rastro fica, os ✓ acendem em sequência e "Pronto" fica verde 2 s, depois cinza até o próximo
+// pedido; sem spinner ninguém redesenha, então só estes poucos temporizadores pedem a tela (nenhum em loop)
+let doneTimers = [];
+export function clearDone(ui) {
+	for (const timer of doneTimers) clearTimeout(timer);
+	doneTimers = [];
+	ui?.setWidget?.(ABOVE_BOX, undefined);
+}
+export function showDone(ui, trail, summary = "") {
+	clearDone(ui);
+	if (!trail?.length) return;
+	const done = { at: Date.now(), summary };
+	const calls = trail.reduce((sum, stage) => sum + (["interpret", "answer"].includes(stage.key) ? 0 : stage.count ?? 1), 0);
+	if (calls) done.summary = `${calls} ${t("operações", "operaciones", "operations")}${summary ? ` · ${summary}` : ""}`;
+	ui?.setWidget?.(ABOVE_BOX, (_tui, theme) => ({ render: (width) => [...stageLines(theme, trail, { width, done }), ""], invalidate() {} }), { placement: "aboveEditor" });
+	const redraw = () => { try { globalThis.__pinkMicTarget?.redraw?.(); } catch {} };  // o editor publica o redesenho da tela
+	doneTimers = [...Array.from({ length: 8 }, (_, i) => setTimeout(redraw, 40 * (i + 1))), setTimeout(redraw, DONE_GREEN_MS + 20)];
+	for (const timer of doneTimers) timer.unref?.();
+}
+
 // done: { at, summary } — fechamento (Renoir): os ✓ acendem em sequência (40 ms cada, até 300 ms) e "✓ Pronto · tempo ·
 // tokens" fica verde 2 s; depois só a linha de resumo, em cinza, até o próximo pedido
 export const DONE_GREEN_MS = 2000;
 export function stageLines(theme, trail, { now = Date.now(), still: stopped = still(), width = 80, done = undefined } = {}) {
+	setAppearance(theme);
 	const ready = done ? `${t("Pronto", "Listo", "Done")}${done.summary ? ` · ${done.summary}` : ""}` : "";
 	if (done && now - done.at >= DONE_GREEN_MS) return [fit(`  ${theme.fg("muted", `✓ ${ready}`)}`, width)];
 	const lit = done ? (stopped ? trail.length : Math.floor((now - done.at) / Math.min(40, 300 / Math.max(1, trail.length)))) : trail.length - 1;
 	const lines = trail.map((stage, index) => {
 		const spec = STAGES[stage.key] ?? STAGES.investigate;
 		const detail = stage.detail ? theme.fg("dim", ` · ${stage.detail}${stage.count > 1 ? ` (+${stage.count - 1})` : ""}`) : "";
-		if (done) return fit(`  ${index < lit ? GREEN("✓") : theme.fg("dim", "·")} ${theme.fg("muted", spec.label)}${detail}`, width);
-		if (index < lit) return fit(`  ${GREEN("✓")} ${theme.fg("muted", spec.label)}${detail}`, width);
+		if (done) return fit(`  ${index < lit ? (stage.failed ? rgb(248, 113, 113)("✗") : GREEN("✓")) : theme.fg("dim", "·")} ${theme.fg("muted", spec.label)}${detail}`, width);
+		if (index < lit) return fit(`  ${stage.failed ? rgb(248, 113, 113)("✗") : GREEN("✓")} ${theme.fg("muted", spec.label)}${detail}`, width);
 		const icon = spec.frames[stopped ? 0 : Math.floor(now / FRAME_MS) % spec.frames.length];
 		const label = stopped ? spec.color(`${spec.label}...`) : `${shimmer(spec.label, spec.color.rgb, now)}${spec.color("...")}`;
 		return fit(`  ${spec.color(icon)} ${label}${detail}`, width);
@@ -439,9 +513,16 @@ export function topBar({ theme, width, rows, data }) {
 
 export const SHORTCUTS = [["ctrl+p", t("comandos", "comandos", "commands")], ["ctrl+c", t("limpar", "limpiar", "clear")], ["/hotkeys", t("ajuda", "ayuda", "help")]]; // os atalhos reais do Pink
 
+// com o /agente ligado, a barra mostra o agente e o modelo dele, não o modelo do Pink
+export function externalModel(external = Reflect.get(globalThis, "__pinkExternalAgent")) {
+	return external?.name ? [external.name, external.model && shortModel(external.model)].filter(Boolean).join(" · ") : undefined;
+}
+
 export function bottomBar({ theme, width, rows, data }) {
 	const sep = theme.fg("dim", " │ ");
-	const left = ` ${theme.fg("muted", data.folder || "")}${data.branch && width >= 80 ? `${sep}${theme.fg("accent", `⎇ ${data.branch}`)}` : ""}`;
+	// modo e modelo à esquerda, como o BUILD MODE · ● modelo do mockup do guia (owner 2026-11-28)
+	const mode = width >= 90 ? `${theme.fg("accent", `${(AGENTS[data.agent]?.label ?? "Build").toUpperCase()}`)}${data.model ? ` ${theme.fg("dim", "·")} ${theme.fg("success", "●")} ${theme.fg("muted", shortModel(data.model))}` : ""}${sep}` : "";
+	const left = ` ${mode}${theme.fg("muted", data.folder || "")}${data.branch && width >= 80 ? `${sep}${theme.fg("accent", `⎇ ${data.branch}`)}` : ""}`;
 	let keys = SHORTCUTS;
 	const render = (list) => `${list.map(([key, what]) => `${theme.fg("muted", key)} ${theme.fg("dim", what)}`).join(sep)} `;
 	while (keys.length > 1 && visible(left) + visible(render(keys)) + 2 > width) keys = keys.slice(0, -1);
@@ -1016,10 +1097,19 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 	const rows = () => state.tui?.terminal?.rows ?? 24;
 	const homeRows = () => (framed() ? rows() - 2 * barRows(rows()) + 1 : rows()); // homeTop/homeBottomPad já descontam uma linha de rodapé
 
+	// varredura de luz no logo: uma vez por abertura, só na tela inicial, a 12 quadros/s por 0,8 s; qualquer tecla encerra
+	state.sweepAt = state.home && !process.env.PINK_REDUCED_MOTION && !process.env.NO_COLOR && ctx.mode === "tui" ? Date.now() : 0;
+	const sweepProgress = () => {
+		if (!state.sweepAt) return null;
+		const progress = (Date.now() - state.sweepAt) / SWEEP_MS;
+		if (progress >= 1) return void (state.sweepAt = 0) ?? null;
+		return progress;
+	};
+	if (state.sweepAt) for (let i = 1; i <= 11; i++) setTimeout(() => state.sweepAt && state.tui?.requestRender?.(), i * 75).unref?.();
 	ctx.ui.setHeader((tui, theme) => {
 		state.tui = tui;
 		return {
-			render: live((width) => (state.home ? homeHeader({ theme, width, rows: homeRows(), subtitle: `coding agent · ${t("modelo", "modelo", "model")} ${ctx.model?.id ?? t("nenhum", "ninguno", "none")}` }) : []), []),
+			render: live((width) => (state.home ? homeHeader({ theme, width, rows: homeRows(), sweep: sweepProgress(), subtitle: `coding agent · ${t("modelo", "modelo", "model")} ${ctx.model?.id ?? t("nenhum", "ninguno", "none")}` }) : []), []),
 			invalidate() {},
 		};
 	});
@@ -1040,6 +1130,7 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 
 		// ctrl+p abre a paleta e tab com a caixa vazia troca o agente (OpenCode); o resto segue para o editor do Pink
 		handleInput(data) {
+			state.sweepAt = 0; // qualquer tecla pula a varredura do logo
 			if (matchesKey?.(data, "ctrl+p") && onPalette) return void onPalette();
 			if (matchesKey?.(data, "tab") && onAgent && !String(this.getText?.() ?? "").trim()) return void onAgent();
 			// ctrl+n nova sessão; alt+↑/alt+↓ a sessão anterior/seguinte da coluna, salvo onde o Pink já usa a tecla (dequeue fora do Windows)
@@ -1214,7 +1305,7 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 	const columns = (width) => frameColumns(width, { home: state.home, on: globalThis.__pinkSidebarOn ?? true, sessions: process.env.PINK_MUX_CHILD !== "1" });
 	const bars = () => {
 		const usage = ctx.getContextUsage?.();
-		return { version, folder: tilde(ctx.cwd), branch: state.branch, agent: PINK.agent, context: usage ? { tokens: usage.tokens, percent: usage.percent, window: usage.contextWindow } : undefined };
+		return { version, folder: tilde(ctx.cwd), branch: state.branch, agent: PINK.agent, model: externalModel() ?? ctx.model?.id, context: usage ? { tokens: usage.tokens, percent: usage.percent, window: usage.contextWindow } : undefined };
 	};
 	globalThis.__pinkFrame = {
 		// clique na coluna SESSÕES: linha 0 título, 1 em branco, depois as sessões e "+ Nova sessão"
@@ -1484,6 +1575,30 @@ export function subagentLaunch(args, theme, pad, width) {
 	return [`${margin}${theme.fg("success", "●")} ${theme.fg("text", head)}${args.background ? theme.fg("dim", t(" em segundo plano", " en segundo plano", " in the background")) : ""}`, ...list.map((item, index) => `${margin}  ${theme.fg("muted", index === list.length - 1 ? "└" : "├")} ${theme.fg("text", flat(item.agent))}${flat(item.task) ? theme.fg("muted", ` (${flat(item.task)})`) : ""}`)].map((row) => fit(row, width));
 }
 
+// o resultado fica preso ao comando com ⎿ (owner 2026-11-28): as últimas linhas; o resto vira "… N linhas ocultas (ctrl+o)"
+export const TAIL_LINES = 3;
+export function outputTail(text, max = TAIL_LINES) {
+	const all = String(text ?? "").split("\n").map((row) => cleanLine(row)).filter(Boolean);
+	return { lines: all.slice(-max), hidden: Math.max(0, all.length - max) };
+}
+export function tailRows(theme, tail, { width, pad = 0, error = false, hint = " (ctrl+o)" }) {
+	if (!tail?.lines?.length) return [];
+	const margin = " ".repeat(pad + 2);
+	const rows = [...(tail.hidden ? [theme.fg("dim", `… ${tail.hidden} ${tail.hidden === 1 ? t("linha oculta", "línea oculta", "hidden line") : t("linhas ocultas", "líneas ocultas", "hidden lines")}${hint}`)] : []), ...tail.lines.map((row) => theme.fg(error ? "error" : "dim", row))];
+	return rows.map((row, i) => fit(`${margin}${i ? "  " : theme.fg("dim", "⎿ ")}${row}`, width));
+}
+
+// pedido de permissão com moldura (só ele: a conversa segue sem caixas); amarelo é "esperando você"
+export function framedAsk(title, body, width = Math.min(90, (process.stdout.columns || 80) - 6)) {
+	const inner = Math.max(20, width - 4);
+	const wrap = (text) => String(text).split("\n").flatMap((row) => row.replace(/\s+$/, "").match(new RegExp(`.{1,${inner}}`, "g")) ?? [""]);
+	const edge = (text) => paint(250, 204, 21, text);
+	const head = `─ ${String(title).slice(0, inner - 2)} `;
+	return [edge(`╭${head}${"─".repeat(Math.max(0, inner + 2 - head.length))}╮`),
+		...wrap(body).map((row) => `${edge("│")} ${row}${" ".repeat(Math.max(0, inner - [...row].length))} ${edge("│")}`),
+		edge(`╰${"─".repeat(inner + 2)}╯`)].join("\n");
+}
+
 export function compactToolRenderer(toolName, next) {
 	const base = next?.();
 	const empty = { render: () => [], invalidate() {} };
@@ -1523,12 +1638,21 @@ export function compactToolRenderer(toolName, next) {
 			const summary = line(theme, context.outputPad, toolSummary(toolName, context.args ?? {}, result), `${time}${context.isError ? theme.fg("error", t(" · erro", " · error", " · error")) : ""}`);
 			// edit e write: o diff fica aberto sob a linha (como no Claude Code); o write mostra as primeiras 40 linhas
 			const diff = context.isError ? "" : toolName === "edit" ? result?.details?.diff : toolName === "write" ? writeDiff(context.args?.content) : "";
-			if (!diff) return grouped(theme, context.outputPad, context.toolCallId, summary);
+			if (!diff) {
+				// comando e ferramenta com erro mostram o fim da saída; em grupo segue uma linha só
+				const shell = toolName === "bash" || toolName === "powershell";
+				const text = shell || context.isError ? (result?.content ?? []).filter((part) => part?.type === "text").map((part) => part.text).join("\n") : "";
+				const tail = outputTail(text);
+				return grouped(theme, context.outputPad, context.toolCallId, !tail.lines.length ? summary : {
+					render: (width) => [...summary.render(width), ...tailRows(theme, tail, { width, pad: context.outputPad, error: context.isError })],
+					invalidate() {},
+				});
+			}
 			const cache = new Map();
 			const pad2 = context.outputPad + 2;
 			return {
 				render: (width) => {
-					if (!cache.has(width)) cache.set(width, [...summary.render(width), ...diffBlock({ theme, diff, width: Math.max(8, width - pad2), max: 200 }).map((row) => " ".repeat(pad2) + row)]);
+					if (!cache.has(width)) cache.set(width, [...summary.render(width), ...diffBlock({ theme, diff, width: Math.max(8, width - pad2), max: 200 }).map((row, i) => (i ? " ".repeat(pad2) : `${" ".repeat(context.outputPad)}${theme.fg("dim", "⎿ ")}`) + row)]);
 					return cache.get(width);
 				},
 				invalidate: () => cache.clear(),
@@ -1802,9 +1926,8 @@ function registerOpenCodeFunctions(pink) {
 		// fábrica, não [""]: a lista vira Text(""), que não desenha nada, e o "Trabalhando" ficava colado (owner 2026-11-25)
 		// as etapas (interpretar, mapear, investigar...) vão aqui, embaixo do "Trabalhando"; o spinner do motor já redesenha a tela
 		PINK.stages = [{ key: "interpret", count: 1 }];
-		PINK.stagesDone = undefined;
-		for (const timer of PINK.doneTimers ?? []) clearTimeout(timer);
-		ctx.ui.setWidget?.(ABOVE_BOX, (_tui, theme) => ({ render: (width) => [...stageLines(theme, PINK.stages ?? [], { width, done: PINK.stagesDone }), ""], invalidate() {} }), { placement: "aboveEditor" });
+		clearDone();
+		ctx.ui.setWidget?.(ABOVE_BOX, (_tui, theme) => ({ render: (width) => [...stageLines(theme, PINK.stages ?? [], { width }), ""], invalidate() {} }), { placement: "aboveEditor" });
 		ctx.ui.setWidget?.(BELOW_BOX, (_tui, theme) => ({
 			render: (width) => belowBox(theme, width, { agents: [...runningSubagents(PINK.subagents), ...dagAgentsCached(ctx.cwd)], side: globalThis.__pinkRightOn === true }),
 			invalidate() {},
@@ -1815,16 +1938,10 @@ function registerOpenCodeFunctions(pink) {
 		PINK.subagents.clear(); // ferramenta bloqueada ou interrompida não manda tool_result
 		ctx.ui.setWorkingMessage?.();
 		ctx.ui.setWidget?.(BELOW_BOX, undefined);
-		// fechamento: o rastro fica, os ✓ acendem em sequência e o resumo "Pronto" fica verde 2 s, depois cinza até o próximo
-		// pedido; sem o spinner do motor ninguém redesenha, então só estes poucos temporizadores pedem a tela (nenhum em loop)
-		if (PINK.stages?.length) {
-			let summary = "";
-			try { summary = PINK.run ? runLabel(PINK.run.summary()) : ""; } catch {}
-			PINK.stagesDone = { at: Date.now(), summary };
-			const redraw = () => { try { globalThis.__pinkMicTarget?.redraw?.(); } catch {} };  // o editor publica o redesenho da tela
-			PINK.doneTimers = [...Array.from({ length: 8 }, (_, i) => setTimeout(redraw, 40 * (i + 1))), setTimeout(redraw, DONE_GREEN_MS + 20)];
-			for (const timer of PINK.doneTimers) timer.unref?.();
-		} else ctx.ui.setWidget?.(ABOVE_BOX, undefined);
+		let summary = "";
+		try { summary = PINK.run ? runLabel(PINK.run.summary()) : ""; } catch {}
+		if (PINK.stages?.length) showDone(ctx.ui, PINK.stages, summary);
+		else clearDone(ctx.ui);
 		if (PINK.run?.last !== undefined) PINK.runOf.set(PINK.run.last, PINK.run.summary());
 		[PINK.lastRun, PINK.lastRunEnd, PINK.run, PINK.runShow] = [PINK.run, Date.now(), undefined, undefined];
 	});
@@ -1873,6 +1990,7 @@ function registerOpenCodeFunctions(pink) {
 	});
 	pink.on("tool_result", async (event) => {
 		trackSubagent(PINK.subagents, event);
+		if (event?.isError && PINK.stages?.length && PINK.stages.at(-1).key !== "answer") PINK.stages = [...PINK.stages.slice(0, -1), { ...PINK.stages.at(-1), failed: true }];  // ferramenta com erro: ✗ vermelho
 		// Git Bash, docker e cia. mexem no modo do console do Windows: o teclado parava de chegar ao Pink ("trava")
 		if (process.platform === "win32" && (event?.toolName === "bash" || event?.toolName === "powershell")) {
 			try {
@@ -1894,7 +2012,7 @@ function registerOpenCodeFunctions(pink) {
 		if (PINK.agent !== "plan") return;
 		const decision = planDecision(event.toolName, pink.getAllTools?.().find((tool) => tool.name === event.toolName)?.annotations);
 		if (decision === "allow") return;
-		if (decision === "ask" && ctx.hasUI && (await ctx.ui.confirm?.(t("Agente Plano: rodar este comando?", "Agente Plan: ¿ejecutar este comando?", "Plan agent: run this command?"), String(event.input?.command ?? event.toolName)))) return;
+		if (decision === "ask" && ctx.hasUI && (await ctx.ui.confirm?.(t("Agente Plano: rodar este comando?", "Agente Plan: ¿ejecutar este comando?", "Plan agent: run this command?"), (ctx.mode === "tui" ? framedAsk(event.toolName, String(event.input?.command ?? event.toolName)) : String(event.input?.command ?? event.toolName))))) return;
 		return { block: true, reason: t(`Agente Plano (só leitura): ${event.toolName} não é permitido. Peça ao usuário para trocar para o Build (tab).`, `Agente Plan (solo lectura): ${event.toolName} no está permitido. Pide al usuario que cambie a Build (tab).`, `Plan agent (read-only): ${event.toolName} is not allowed. Ask the user to switch to Build (tab).`) };
 	});
 	// seções do prompt, não o prompt inteiro: devolver systemPrompt forçava o texto e apagava as seções das outras extensões (Ponytail)

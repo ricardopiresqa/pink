@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { closeKept, externalAgents, listModels, pinkExtras, runExternal, subagentEnd, warmKept } from "../examples/extensions/subagent/external.ts";
-import { bulleted, elapsedLabel, fit, runLabel, shortModel, stallNote, streamedTokens, thinkingLabel, cleanLine as clean, tailLine, thinkingNow, stripThothRules, thothConfigured, toolSummary, userLines, workingLabel } from "./pink-ui.ts";
+import { bulleted, elapsedLabel, fit, runLabel, shortModel, stallNote, streamedTokens, thinkingLabel, cleanLine as clean, tailLine, thinkingNow, stripThothRules, thothConfigured, toolSummary, userLines, workingLabel, clearDone, showDone, stageLines, trailOf, framedAsk, outputTail, tailRows } from "./pink-ui.ts";
 
 // reabrir o Pink volta ao último usado, modelo logado ou agente (owner 2026-11-28). O agente fica neste arquivo; o modelo
 // logado o motor grava como padrão a cada troca (rebrand.json, remember-last-model-module)
@@ -301,7 +301,9 @@ export function steps(result: any, cwd = "") {
 			else if (part.type === "thinking") out.push({ kind: "thinking", ms: part.ms >= 100 ? part.ms : 0, text: String(part.thinking ?? "").trim().slice(0, THOUGHT_MAX) });
 			else if (part.type === "toolCall") {
 				const child = result.subagents?.[part.id]; // lançamento de subagente: bloco próprio com nome e tarefa
-				out.push(child ? { kind: "agents", list: [{ agent: child.agent, task: child.task }] } : { kind: "tool", line: pinkTool(part, cwd) });
+				// o fim da saída (⎿), como no modelo logado: só de comando ou de ferramenta que falhou
+				const tail = part.failed || ["bash", "powershell", "shell"].includes(String(part.name).toLowerCase()) ? outputTail(part.output) : undefined;
+				out.push(child ? { kind: "agents", list: [{ agent: child.agent, task: child.task }] } : { kind: "tool", line: pinkTool(part, cwd), ...(tail?.lines.length ? { tail, failed: Boolean(part.failed) } : {}) });
 			}
 		}
 	}
@@ -336,7 +338,7 @@ export function compact(list: any[]) {
 			const names = [...counts].map(([action, n]) => (n > 1 ? `${action} ×${n}` : action)).join(", ");
 			return { kind: "tool", line: `tela · ${step.actions.length} ${t("ações", "acciones", "actions")}: ${names}` };
 		}
-		return step.kind === "tool" ? { kind: "tool", line: step.count > 1 ? `${step.base} ×${step.count}` : step.base } : step;
+		return step.kind === "tool" ? { kind: "tool", line: step.count > 1 ? `${step.base} ×${step.count}` : step.base, ...(step.tail ? { tail: step.tail, failed: step.failed } : {}) } : step;
 	});
 }
 
@@ -361,6 +363,7 @@ export function liveLines(result: any, width: number, cwd = ""): string[] {
 			const block = agentLines(step.list);
 			return [`● ${block.head}`, ...block.items.map((item) => `  ${item.branch} ${head(`${item.agent}${item.task ? ` (${item.task})` : ""}`)}`)];
 		}
+		if (step.kind === "tool" && step.tail) return [`→ ${head(step.line)}`, ...tailRows({ fg: (_name: string, text: string) => text }, step.tail, { width: room, hint: "" })];
 		return [step.kind === "tool" ? `→ ${head(step.line)}` : step.kind === "thinking" ? thinkingLabel(step.ms) : `● ${head(step.text)}`];
 	});
 	const part = result.partial;
@@ -442,7 +445,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 	};
 	// a fila em cinza fica em cima do "Trabalhando" e uma linha vazia o separa da caixa (owner 2026-11-25, como o Claude Code)
 	const around = (lines: string[], width: number, theme: any) => [...queueLines(active?.queue ?? [], width).map((line) => theme.fg("dim", line)), ...lines, ""];
-	const busy = (ui: any, output: () => number, doing: (width: number) => string[] = () => []) => {
+	const busy = (ui: any, output: () => number, doing: (width: number, theme?: any) => string[] = () => []) => {
 		idle();
 		lastUi = ui;
 		if (!ui?.setWidget) return;
@@ -463,12 +466,12 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 				loader?.stop?.(); // a fábrica pode ser chamada de novo: o Loader anterior para de girar
 				loader = new tui.Loader(screen, (s: string) => theme.fg("accent", s), (s: string) => theme.fg("muted", s), message());
 				const own = loader;
-				return { render: (width: number) => around([...doing(width).map((line) => theme.fg("muted", tui.truncateToWidth?.(line, width) ?? line)), ...own.render(width).slice(1)], width, theme), invalidate: () => own.invalidate?.() };
+				return { render: (width: number) => around([...doing(width, theme).map((line) => theme.fg("muted", tui.truncateToWidth?.(line, width) ?? line)), ...own.render(width).slice(1)], width, theme), invalidate: () => own.invalidate?.() };
 			}, { placement: "aboveEditor" });
 			ticker = setInterval(() => loader?.setMessage?.(message()), 1000);
 		} else {
 			let frame = 0;
-			const draw = () => ui.setWidget(WIDGET, (screen: any, theme: any) => ((screenRef = screen), { render: (width: number) => around([...doing(width).map((line) => tui?.truncateToWidth?.(line, width) ?? line), ` ${FRAMES[frame % FRAMES.length]} ${message()}`], width, theme), invalidate() {} }), { placement: "aboveEditor" });
+			const draw = () => ui.setWidget(WIDGET, (screen: any, theme: any) => ((screenRef = screen), { render: (width: number) => around([...doing(width, theme).map((line) => tui?.truncateToWidth?.(line, width) ?? line), ` ${FRAMES[frame % FRAMES.length]} ${message()}`], width, theme), invalidate() {} }), { placement: "aboveEditor" });
 			draw();
 			ticker = setInterval(() => (frame++, draw()), 120);
 		}
@@ -598,7 +601,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 				if (index && !(step.kind === "tool" && steps[index - 1]?.kind === "tool")) box.addChild(new tui.Spacer(1));
 				if (step.kind === "thinking") thought(box, step, offset + index);
 				else if (step.kind === "agents") drawAgents(box, step);
-				else if (step.kind === "tool") box.addChild(new tui.Text(theme.fg("muted", `→ ${step.line}`), pad, 0));
+				else if (step.kind === "tool") box.addChild(new tui.Text([theme.fg("muted", `→ ${step.line}`), ...tailRows(theme, step.tail, { width: 120, error: step.failed, hint: "" })].join("\n"), pad, 0));
 				else box.addChild(bulleted(new tui.Markdown(String(step.text).trim(), pad, 0, coding.getMarkdownTheme())));
 			}
 		};
@@ -663,10 +666,11 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 			ctx.ui?.setStatus?.(STATUS, `${name} ${t("trabalhando", "trabajando", "working")}${last ? `: ${last}` : "…"}`);
 		};
 		status();
-		if (ctx.hasUI) busy(ctx.ui, () => outputOf(result), (width) => liveLines(result, width, ctx.cwd));
+		// o rastro de etapas do modelo logado, em cima dos passos do agente; o fechamento do pedido anterior sai
+		if (ctx.hasUI) clearDone(ctx.ui), busy(ctx.ui, () => outputOf(result), (width, theme) => [...stageLines(theme ?? { fg: (_name: string, text: string) => text }, trailOf(result), { width }), ...liveLines(result, width, ctx.cwd)]);
 		if (ctx.hasUI) watchChildren(ctx.ui);
 		// "permitir tudo" (/permissoes): o que o agente pede é aceito sem perguntar
-		(globalThis as any).__pinkExternalAsk = ctx.hasUI ? (title: string, body: string) => ((globalThis as any).__pinkPermissionMode === "all" ? Promise.resolve(true) : ctx.ui.confirm(title, body)) : undefined;
+		(globalThis as any).__pinkExternalAsk = ctx.hasUI ? (title: string, body: string) => ((globalThis as any).__pinkPermissionMode === "all" ? Promise.resolve(true) : ctx.ui.confirm(title, ctx.mode === "tui" ? framedAsk(title, body) : body)) : undefined;
 		try {
 			await run(current.agent, before ? `${before}\n${text}` : text, ctx.cwd, controller.signal, result, status, undefined, undefined, current.resume);
 		} catch (error: any) {
@@ -677,6 +681,12 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		for (const id of Object.keys(result.subagents ?? {})) subagentEnd(result, id, result.stopReason === "error");
 		if (current.controller === controller) current.controller = undefined;
 		if (active === current || !active) idle();
+		// o mesmo fechamento do modelo logado: os ✓ acendem e "Pronto · tempo · tokens"; com erro, a última etapa leva ✗
+		if (ctx.hasUI && (active === current || !active)) {
+			const trail = trailOf(result);
+			if (result.stopReason === "error") trail[trail.length - 1] = { ...trail.at(-1)!, failed: true } as any;
+			showDone(ctx.ui, trail, runLabel({ ms: Date.now() - started, output: outputOf(result) }));
+		}
 		Reflect.get(globalThis, "__pinkTela")?.hide?.(); // o agente terminou: apaga o contorno da tela
 		if (active === current) {
 			ctx.ui?.setStatus?.(STATUS, `${t("agente", "agente", "agent")}: ${label(current.agent)}`);

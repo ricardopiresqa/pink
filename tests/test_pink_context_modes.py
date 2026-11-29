@@ -158,7 +158,7 @@ out.readsOnly = {
   mcp: pm.readsOnly(piTools, "mcp__x__y"),
   write: pm.readsOnly(piTools, "write"),
 };
-async function scenario(name, { hasUI = true, mode = "ask", rules = {}, answers = [], calls }) {
+async function scenario(name, { hasUI = true, mode = "ask", ctxMode = "print", rules = {}, answers = [], calls }) {
   const mod = await import(uiUrl + "?case=" + name);
   mod.setMode({ ui: { notify() {} } }, mode);
   fs.writeFileSync(path.join(agentDir, "permissions.json"), JSON.stringify(rules));
@@ -166,7 +166,7 @@ async function scenario(name, { hasUI = true, mode = "ask", rules = {}, answers 
   pm.permissions(pi, { env });
   const queue = [...answers];
   const selects = [];
-  const ctx = { cwd: workDir, hasUI, mode: "print", isProjectTrusted: () => false, ui: { notify() {}, select: async (title, options) => { selects.push({ title, options }); return queue.shift(); } } };
+  const ctx = { cwd: workDir, hasUI, mode: ctxMode, isProjectTrusted: () => false, ui: { notify() {}, select: async (title, options) => { selects.push({ title, options }); return queue.shift(); } } };
   const results = [];
   for (const [toolName, input] of calls) {
     const r = await pi.handlers.tool_call({ toolName, input }, ctx);
@@ -177,7 +177,8 @@ async function scenario(name, { hasUI = true, mode = "ask", rules = {}, answers 
   return { results, selects: selects.length, titles: selects.map((s) => s.title), options: selects[0]?.options ?? null };
 }
 out.askReads = await scenario("askReads", { calls: [["read", { path: "a.md" }], ["grep", { path: "a.md" }], ["lookup", {}], ["mcp__x__y", {}]], answers: ["Permitir uma vez"] });
-out.askWrites = await scenario("askWrites", { calls: [["write", { path: "notes.md" }]], answers: ["Negar"] });
+out.askTui = await scenario("askTui", { ctxMode: "tui", calls: [["write", { path: "notes.md" }]], answers: ["Negar"] });
+out.askWrites = await scenario("askWrites",{ calls: [["write", { path: "notes.md" }]], answers: ["Negar"] });
 out.askSession = await scenario("askSession", { calls: [["write", { path: "a.md" }], ["write", { path: "a.md" }], ["write", { path: "b.md" }]], answers: ["Permitir nesta sessão", "Permitir uma vez"] });
 out.askDeny = await scenario("askDeny", { rules: { deny: ["write(blocked.md)"] }, calls: [["write", { path: "blocked.md" }]], answers: [] });
 out.askNoUI = await scenario("askNoUI", { hasUI: false, calls: [["write", { path: "notes.md" }]], answers: [] });
@@ -379,6 +380,19 @@ def test_ask_mode_lets_read_only_tools_through_and_confirms_mcp(perm_out: dict) 
     s = perm_out["askReads"]
     assert s["results"] == ["allow"] * 4  # read, grep, readOnlyHint de ferramenta comum, e o mcp so pergunta:
     assert s["selects"] == 1 and s["titles"][0].startswith("Confirmar mcp__x__y: modo pergunta tudo")
+
+
+def test_ask_mode_in_tui_gets_the_framed_title(perm_out: dict) -> None:
+    s = perm_out["askTui"]
+    assert s["selects"] == 1
+    title = re.sub(r"\x1b\[[0-9;]*m", "", s["titles"][0])  # a moldura vem com cor de destaque
+    assert title.startswith("╭") and title.rstrip().endswith("╯")  # moldura só na TUI
+    assert "│" in title and "╰" in title and "Confirmar write" in title
+
+
+def test_ask_mode_outside_tui_keeps_the_plain_title(perm_out: dict) -> None:
+    s = perm_out["askWrites"]
+    assert s["titles"][0].startswith("Confirmar write") and "╭" not in s["titles"][0]
 
 
 def test_ask_mode_confirms_a_write_and_a_no_is_a_block(perm_out: dict) -> None:

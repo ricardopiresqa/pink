@@ -16,12 +16,14 @@ fs.unlinkSync(copy);
 const theme = { fg: (name, text) => `<${name}>${text}</>`, bg: (name, text) => `[${name}]${text}[/]` };
 const plain = { fg: (_n, t) => t, bg: (_n, t) => t };
 const out = {};
+// o logo pinta o bloco com cor crua: mede-se o texto visível
+const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
 // -- the logo and the home header at many widths
 out.logoWidths = {};
 for (const width of [20, 31, 32, 40, 60, 80, 100, 120, 200]) {
 	const lines = ui.logoLines(plain, width);
-	out.logoWidths[width] = { rows: lines.length, max: Math.max(...lines.map(ui.visible)), first: lines[0].trim().slice(0, 12) };
+	out.logoWidths[width] = { rows: lines.length, max: Math.max(...lines.map(ui.visible)), first: strip(lines[0]).trim().slice(0, 12) };
 }
 const header = (rows) => ui.homeHeader({ theme: plain, width: 100, rows, subtitle: "coding agent" });
 out.header = { rows24: header(24).length, rows50: header(50).length, topBlank24: header(24).findIndex((l) => l.trim() !== ""), topBlank50: header(50).findIndex((l) => l.trim() !== "") };
@@ -177,7 +179,7 @@ const fresh = session();
 const h1 = fresh.captured.header.render(100);
 fresh.handlers.agent_start();
 const h2 = fresh.captured.header.render(100);
-out.state = { homeHeaderLines: h1.length, hasLogo: h1.some((l) => l.includes("██")), afterAgentStart: h2.length, homeFlag: fresh.state.home, redrawn: fresh.captured.renders ?? 0 };
+out.state = { homeHeaderLines: h1.length, hasLogo: h1.some((l) => strip(l).includes("██")), afterAgentStart: h2.length, homeFlag: fresh.state.home, redrawn: fresh.captured.renders ?? 0 };
 const home = session();
 const homeBox = home.captured.editor.render(120);
 out.editorHome = { lines: homeBox.length, margin: homeBox[0].length - homeBox[0].trimStart().length, boxWidth: ui.visible(homeBox[0].trimStart()), hints: homeBox.some((l) => l.includes("comandos")), paddedToTheBottom: homeBox.length > 10, cursorKept: homeBox.some((l) => l.includes("typed text")), borderGone: !homeBox.some((l) => l.includes("──")) };

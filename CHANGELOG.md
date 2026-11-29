@@ -3,6 +3,15 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.32] - 2026-11-28
+
+- Valem nos modelos logados e no `/agente`: rastro das etapas do trabalho com ícones animados, fechamento "Pronto · operações · tempo · tokens" e a barra da caixa pulsando enquanto o agente trabalha.
+- O resultado de comando (e de ferramenta com erro) aparece preso ao comando com `⎿`, com as últimas linhas e "N linhas ocultas".
+- Pedido de permissão vem numa caixa com moldura.
+- ↑ e ↓ trazem as mensagens já enviadas, também depois de reabrir o Pink.
+- Tela inicial: logo em degradê com uma faixa de luz ao abrir, caixa mais limpa; a barra de baixo mostra o modo e o modelo.
+- Cores com recuo para terminais de 256 e 16 cores e versão legível em tema claro (`PINK_COLORS` força; `PINK_REDUCED_MOTION` para as animações).
+
 ## [1.0.29] - 2026-11-28
 
 - Nos modelos logados no Pink e no `/agente`: ao lançar subagentes, o chat mostra o bloco "N subagentes lançados" com o nome e a tarefa de cada um, sem ficar escondido no resumo.

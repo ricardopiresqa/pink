@@ -12,6 +12,7 @@
 //   ofuscação ($(echo rm), eval) escapa do padrão. Isolamento de verdade é o sandbox do sistema, não isto.
 // - /permissoes mostra as regras em uso.
 import { noArgs, t } from "./pink-i18n.ts";
+import { framedAsk } from "./pink-ui.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -230,7 +231,9 @@ export function permissions(pink, deps = {}) {
 		if (sessionAllowed.has(key)) return undefined;
 		if (!ctx?.hasUI) return { block: true, reason: t(`Precisa de confirmação e não há tela para pedir (${why}): ${shown}`, `Necesita confirmación y no hay pantalla para pedirla (${why}): ${shown}`, `Needs confirmation and there is no screen to ask (${why}): ${shown}`) };
 		const [once, session, deny] = [t("Permitir uma vez", "Permitir una vez", "Allow once"), t("Permitir nesta sessão", "Permitir en esta sesión", "Allow this session"), t("Negar", "Denegar", "Deny")];
-	const choice = await ctx.ui.select(t(`Confirmar ${toolName}: ${why}\n\n  ${shown}\n`, `Confirmar ${toolName}: ${why}\n\n  ${shown}\n`, `Confirm ${toolName}: ${why}\n\n  ${shown}\n`), [once, session, deny]);
+	// a moldura só na tela: em RPC o título vai como texto puro para quem desenha
+		const plain = t(`Confirmar ${toolName}: ${why}\n\n  ${shown}\n`, `Confirmar ${toolName}: ${why}\n\n  ${shown}\n`, `Confirm ${toolName}: ${why}\n\n  ${shown}\n`);
+		const choice = await ctx.ui.select(ctx.mode === "tui" ? framedAsk(t(`Confirmar ${toolName}`, `Confirmar ${toolName}`, `Confirm ${toolName}`), `${why}\n\n${shown}`) : plain, [once, session, deny]);
 		if (choice === once) return undefined;
 		if (choice === session) { sessionAllowed.add(key); return undefined; }
 		return { block: true, reason: t("A pessoa negou esta ação", "La persona denegó esta acción", "The person denied this action") };
