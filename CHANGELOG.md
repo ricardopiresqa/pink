@@ -3,6 +3,12 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.38] - 2026-11-29
+
+- `/agente`: quando o Claude Code ou o Codex avisam que a cota acabou (como texto da resposta), o Pink trata como falha: ponto "sem cota" e aviso acima da caixa.
+- Novo `/efeitos`: completo, reduzido (sem animação) ou simples (sem animação e sem cor); fica salvo.
+- Revisão do Renoir: o ponto antes do modelo só aparece com problema e com texto curto; modo plano em lavanda e "permite tudo" em magenta; o subagente trabalhando gira um arco (não repete o giro da etapa) e voltou o espaço antes do nome; o anel gira também com o agente parado; o aviso do limite do ChatGPT usa o mesmo aviso acima da caixa; "ctrl+enter envia agora" igual na caixa e na fila.
+
 ## [1.0.37] - 2026-11-29
 
 - Ponto de conexão com o provedor antes do modelo (verde quando responde; com problema mostra a causa: cota ou limite esgotado, sem acesso, sem conexão, pedido recusado) e aviso curto acima da caixa quando a resposta falha, a conversa é compactada ou a compactação falha. Vale no Pink e no `/agente`.

@@ -97,4 +97,9 @@ out.exitFailed = ["x\nExit code: 1", "ok\nExit code: 0", "exit status 2", "fala 
 out.trailFailed = ui.trailOf({ messages: [{ content: [{ type: "toolCall", name: "bash", arguments: { command: "npm test" }, output: "falhou\nExit code: 1" }] }] }).at(-1).failed === true;
 out.liveStatus = ui.stageLines(colored, sample, { now: 0, width: 80, status: "15s · ↓ 739 tokens" }).map(strip);
 
-process.stdout.write(JSON.stringify(out) + "\n");
+// /efeitos: grava num diretório isolado e troca as variáveis que os efeitos já leem
+{
+  const env = { PINK_CODING_AGENT_DIR: fs.mkdtempSync((await import("node:os")).default.tmpdir() + "/pink-efeitos-") };
+  out.effects = [ui.saveEffects("simples", env), env.PINK_REDUCED_MOTION, env.NO_COLOR, ui.saveEffects("completo", env), env.PINK_REDUCED_MOTION ?? null, env.NO_COLOR ?? null, ui.saveEffects("nada", env), JSON.parse(fs.readFileSync(ui.effectsFile(env), "utf8")).effects];
+  fs.rmSync(env.PINK_CODING_AGENT_DIR, { recursive: true, force: true });
+}process.stdout.write(JSON.stringify(out) + "\n");

@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { closeKept, externalAgents, listModels, pinkExtras, runExternal, subagentEnd, warmKept } from "../examples/extensions/subagent/external.ts";
-import { bulleted, elapsedLabel, fit, runLabel, shortModel, stallNote, streamedTokens, thinkingLabel, cleanLine as clean, tailLine, thinkingNow, stripThothRules, thothConfigured, toolSummary, userLines, workingLabel, clearDone, showDone, stageLines, trailOf, framedAsk, outputTail, tailRows, exitFailed, QUEUE_HINT } from "./pink-ui.ts";
+import { bulleted, elapsedLabel, fit, runLabel, shortModel, stallNote, streamedTokens, thinkingLabel, cleanLine as clean, tailLine, thinkingNow, stripThothRules, thothConfigured, toolSummary, userLines, workingLabel, clearDone, showDone, stageLines, trailOf, framedAsk, outputTail, tailRows, exitFailed, QUEUE_HINT, agentMark } from "./pink-ui.ts";
 
 // reabrir o Pink volta ao último usado, modelo logado ou agente (owner 2026-11-28). O agente fica neste arquivo; o modelo
 // logado o motor grava como padrão a cada troca (rebrand.json, remember-last-model-module)
@@ -344,6 +344,13 @@ export function compact(list: any[]) {
 	});
 }
 
+// Claude Code e Codex avisam que a cota acabou como TEXTO da resposta, não como erro: sem isto o Pink mostrava a frase
+// como se fosse uma resposta e nada avisava (owner 2026-11-29). Só vale para resposta curta que é a própria frase.
+export const limitNotice = (answer: string) => {
+	const text = String(answer ?? "").replace(/\s+/g, " ").trim();
+	return text.length > 0 && text.length < 300 && /hit your (usage )?limit|usage limit (reached|exceeded)|limit reached|out of (extra )?usage|rate.?limit(ed)?\b|you'?ve reached your|resets? (at|in|on) \d|acabou a cota|limite de uso/i.test(text) ? text : "";
+};
+
 export function render(result: any, cwd = ""): string {
 	const all = compact(steps(result, cwd));
 	const tools = all.filter((step) => step.kind === "tool" || step.kind === "agents").map((step) => (step.kind === "tool" ? `→ ${step.line}` : step.list.map((item: any) => `→ ${t("subagente", "subagente", "subagent")} ${item.agent}: ${item.task}`).join("\n")));
@@ -516,7 +523,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 			ui.setWidget(CHILDREN, items.length && !side ? (_screen: any, theme: any) => ({
 				render: (width: number) => items.map((item: any) => {
 					const clock = item.clock ?? elapsedLabel(Date.now() - item.started);
-					const mark = theme.fg(item.mark === "✗" ? "error" : item.mark === "✓" ? "success" : "accent", item.mark ?? "●");
+					const mark = theme.fg(item.mark === "✗" ? "error" : item.mark === "✓" ? "success" : "accent", agentMark(item.mark));
 					return fit(` ${mark} ${theme.fg("text", item.agent)} ${theme.fg("muted", item.task)}  ${theme.fg("dim", clock)}`, width);
 				}),
 				invalidate() {},
@@ -525,6 +532,12 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		};
 		tick();
 		childTimer = setInterval(tick, 2000);
+		// o anel do subagente gira entre uma leitura e outra: só redesenha, sem reler o banco
+		const spin = setInterval(() => {
+			if (!childTimer) return clearInterval(spin);
+			if (((globalThis as any).__pinkAgentChildren ?? []).length) screenRef?.requestRender?.();
+		}, 125);
+		spin.unref?.();
 		childTimer.unref?.();
 	};
 
@@ -688,6 +701,10 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		} catch (error: any) {
 			result.stopReason = "error";
 			result.errorMessage = controller.signal.aborted ? t("cancelado", "cancelado", "cancelled") : String(error?.message ?? error);
+		}
+		if (result.stopReason !== "error" && !controller.signal.aborted) {
+			const limit = limitNotice(compact(steps(result, ctx.cwd)).filter((step: any) => step.kind === "text").at(-1)?.text ?? "");
+			if (limit) (result.stopReason = "error"), (result.errorMessage = limit);
 		}
 		// acabou a mensagem: subagente sem aviso de fim não pode ficar "rodando" para sempre
 		for (const id of Object.keys(result.subagents ?? {})) subagentEnd(result, id, result.stopReason === "error");

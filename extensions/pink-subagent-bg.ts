@@ -28,6 +28,8 @@ const muxWrite = (text: string) => {
 	if (process.env.PINK_MUX_CHILD === "1" && process.stdout.isTTY) process.stdout.write(text);
 };
 
+const RING = ["◜", "◝", "◞", "◟"]; // o mesmo anel girando da lateral (pink-ui), no lugar do ⏳ parado
+
 export function createBackground(pink: any, { now = Date.now, write = muxWrite } = {}) {
 	const jobs = new Map<number, Job>();
 	let next = 1;
@@ -38,7 +40,7 @@ export function createBackground(pink: any, { now = Date.now, write = muxWrite }
 	(globalThis as any).__pinkSubagentJobs = jobs; // a seção SUBAGENTES da lateral lê daqui
 
 	const lines = () => [
-		...[...jobs.values()].map((job) => `⏳ #${job.id} ${job.agent} · ${oneLine(job.task, 60)} · ${clock(now() - job.started)} · ↓ ${tokens(job.tokens)} tokens`),
+		...[...jobs.values()].map((job) => `${RING[Math.floor(now() / 125) % RING.length]} #${job.id} ${job.agent} · ${oneLine(job.task, 60)} · ${clock(now() - job.started)} · ↓ ${tokens(job.tokens)} tokens`),
 		t("   /subagentes para listar ou cancelar", "   /subagentes para listar o cancelar", "   /subagentes to list or cancel"),
 	];
 	const refresh = () => {
@@ -59,7 +61,7 @@ export function createBackground(pink: any, { now = Date.now, write = muxWrite }
 			}
 		}
 		if (jobs.size && !closed && !timer) {
-			timer = setInterval(refresh, 1000); // o relógio de cada linha
+			timer = setInterval(refresh, 125); // o relógio de cada linha e o anel girando
 			timer.unref?.();
 		} else if ((!jobs.size || closed) && timer) {
 			clearInterval(timer);

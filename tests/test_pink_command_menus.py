@@ -115,7 +115,7 @@ def test_subagents_show_below_the_box_only_without_the_side_column(menus: dict) 
     lines = menus["belowNoSide"]
     assert len(lines) == 2 and "SUBAGENTES  1" in lines[0]
     assert "tifa" in lines[1] and "rodar os cenários" in lines[1] and lines[1].rstrip().endswith("12s")
-    assert menus["line"].startswith("● tifa")
+    assert menus["line"][0] in "◜◝◞◟" and menus["line"][1:].startswith(" tifa")  # subagente trabalhando gira (owner 2026-11-29)
 
 
 def test_thoth_personas_are_pink_subagents_by_their_short_name(menus: dict) -> None:

@@ -177,3 +177,7 @@ def test_barra_sem_barrgb_usa_a_accent_do_tema(facts: dict) -> None:
     assert facts["barAccentRows"], "sem linha de barra"
     assert all("<accent>▌</>" in line for line in facts["barAccentRows"]), facts["barAccentRows"]
     assert all("38;2" not in line for line in facts["barAccentRows"])
+
+
+def test_efeitos_salva_e_troca_movimento_e_cor(facts: dict) -> None:
+    assert facts["effects"] == [True, "1", "1", True, None, None, False, "completo"]
