@@ -160,6 +160,26 @@ export function logChildExit(session, exitCode, signal, env = process.env, write
 	} catch { /* sem disco, sem registro */ }
 }
 
+// o próprio mux morria sem rastro (owner 2026-11-29: tela congelada, mouse vazando no PowerShell, nada no crash.log nem no
+// Windows). Agora ele registra quando abre e quando sai: abertura sem saída no log = processo encerrado por fora (ou queda
+// nativa, que deixa o relatório do Node em ~/.pink/agent)
+export function logMux(text, env = process.env, write = appendFileSync) {
+	try {
+		const dir = env.PINK_CODING_AGENT_DIR || path.join(homedir(), ".pink", "agent");
+		mkdirSync(dir, { recursive: true });
+		write(path.join(dir, "crash.log"), `${new Date().toISOString()} mux pid=${process.pid} ${text}\n`);
+	} catch { /* sem disco, sem registro */ }
+}
+export function watchMux(proc = process, env = process.env) {
+	logMux(`aberto · node ${proc.version}`, env);
+	proc.on("uncaughtExceptionMonitor", (err, origin) => logMux(`${origin}: ${err?.stack || err}`, env));
+	proc.on("exit", (code) => logMux(`saiu · código ${exitCodeText(code)}`, env));
+	try {
+		proc.report.reportOnFatalError = true;
+		proc.report.directory = env.PINK_CODING_AGENT_DIR || path.join(homedir(), ".pink", "agent");
+	} catch { /* Node sem relatório */ }
+}
+
 export function onSignal(session, signal, isActive) {
 	if (signal === "work") session.working = true;
 	if (signal === "idle") {
@@ -1001,6 +1021,7 @@ async function main() {
 		}
 	}
 	out.write(`\x1b[?1049h\x1b[2J\x1b[?25l${MOUSE_ON}`);
+	watchMux();
 	process.on("exit", () => finished || out.write(`${MOUSE_OFF}\x1b[?2004l\x1b[?1l\x1b[?25h\x1b[?1049l`)); // finish já restaurou e pode ter escrito o erro
 	process.on("SIGTERM", () => { quittingAll = true; finish(143); });
 	process.on("SIGHUP", () => { quittingAll = true; finish(129); }); // janela do terminal fechada: guarda as abertas como "sair do Pink"

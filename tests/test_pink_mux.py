@@ -89,6 +89,10 @@ facts.fit = [width(m.fit("😀😀😀", 5)), m.fit("abc", 5)];
 const written = [];
 m.logChildExit({ cwd: "C:/Projetos/marketing-stack", started: Date.now() - 5000 }, 3221225786, undefined, { PINK_CODING_AGENT_DIR: process.env.TEMP || process.env.TMPDIR || "/tmp" }, (file, text) => written.push([file.replace(/\\/g, "/"), text]));
 facts.childExit = { codes: [m.exitCodeText(3221225786), m.exitCodeText(1), m.exitCodeText(undefined)], written };
+// owner 2026-11-29: o próprio mux registra abertura e saída (abertura sem saída = encerrado por fora)
+const muxLog = [];
+m.logMux("aberto · node v26", { PINK_CODING_AGENT_DIR: process.env.TEMP || process.env.TMPDIR || "/tmp" }, (file, text) => muxLog.push([file.replace(/\\/g, "/"), text]));
+facts.muxLog = muxLog;
 // seletor da nova sessão: sessões salvas de várias pastas num diretório temporário
 const fs = await import("node:fs");
 const os = await import("node:os");
@@ -261,6 +265,7 @@ def test_the_sidebar_looks_like_the_owners_print_and_every_item_is_clickable(fac
     assert child["codes"] == ["0xC000013A", "1", "undefined"]
     assert len(child["written"]) == 1 and child["written"][0][0].endswith("/crash.log")
     assert "mux: sessão C:/Projetos/marketing-stack saiu sozinha · código 0xC000013A" in child["written"][0][1]
+    assert facts["muxLog"][0][0].endswith("/crash.log") and " mux pid=" in facts["muxLog"][0][1] and "aberto · node v26" in facts["muxLog"][0][1]
 
 
 def test_the_new_session_picker_lists_folders_and_saved_sessions_from_every_folder(facts: dict) -> None:

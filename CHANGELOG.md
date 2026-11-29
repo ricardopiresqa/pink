@@ -3,6 +3,10 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.40] - 2026-11-29
+
+- O Pink registra em `~/.pink/agent/crash.log` quando abre e quando fecha (e o relatório do Node numa falha fatal). Se ele cair de novo sem deixar a linha de saída, sabemos que foi encerrado por fora.
+
 ## [1.0.39] - 2026-11-29
 
 - "Permite tudo" não volta mais sozinho ao modo padrão quando o Pink recarrega as extensões (troca de sessão, /reload); vale até fechar o Pink ou trocar o modo, como o aviso diz.
