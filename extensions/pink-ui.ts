@@ -1021,7 +1021,8 @@ function tilde(cwd) {
 
 export function hasMessages(ctx) {
 	try {
-		return ctx.sessionManager.getEntries().some((entry) => entry.type === "message");
+		// o /agente grava o pedido como custom_message: sem contá-lo, a sessão só dele abria como nova (owner 2026-11-28)
+		return ctx.sessionManager.getEntries().some((entry) => entry.type === "message" || isAsk(entry) || (entry.type === "custom_message" && entry.customType === "pink-agente"));
 	} catch {
 		return false;
 	}

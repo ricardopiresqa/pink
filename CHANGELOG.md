@@ -3,6 +3,10 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.33] - 2026-11-29
+
+- Reabrir uma sessão com conversa só do `/agente` abre direto na conversa, com a caixa de digitar embaixo, em vez da tela inicial.
+
 ## [1.0.32] - 2026-11-28
 
 - Valem nos modelos logados e no `/agente`: rastro das etapas do trabalho com ícones animados, fechamento "Pronto · operações · tempo · tokens" e a barra da caixa pulsando enquanto o agente trabalha.
