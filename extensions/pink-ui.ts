@@ -10,8 +10,30 @@
 // assistant-footer, user-bar) that only call globalThis.__pinkFrame, __pinkAssistantFooter and __pinkUserBar.
 // The layout functions are pure and exported for tests.
 
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { builtinWithArgs, completeFrom, noArgs, t, unknown } from "./pink-i18n.ts";
 import { micBar } from "./pink-microfone.ts";
+
+// ↑/↓ na caixa trazem as mensagens já enviadas (owner 2026-11-28): o editor do motor já navega, mas o histórico morria com
+// a sessão; agora fica em disco, as 100 últimas, mais nova primeiro
+export const HISTORY_MAX = 100;
+export const historyFile = (env = process.env) => path.join(env.PINK_CODING_AGENT_DIR || path.join(os.homedir(), ".pink", "agent"), "historico.json");
+export function loadHistory(file = historyFile()) {
+	try {
+		const items = JSON.parse(fs.readFileSync(file, "utf8"));
+		return Array.isArray(items) ? items.filter((item) => typeof item === "string" && item.trim()).slice(0, HISTORY_MAX) : [];
+	} catch {
+		return [];
+	}
+}
+export function saveHistory(items, file = historyFile()) {
+	try {
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(file, JSON.stringify(items.slice(0, HISTORY_MAX)));
+	} catch {} // sem disco o histórico fica só nesta sessão, como antes
+}
 export const LOGO = [
 	"██████╗ ██╗███╗   ██╗██╗  ██╗",
 	"██╔══██╗██║████╗  ██║██║ ██╔╝",
@@ -97,12 +119,12 @@ export function inputBox({ theme, content, width, label, inline = false, hints =
 	const open = theme.bg ? theme.bg("userMessageBg", "\u0000").split("\u0000")[0] : "";
 	const keep = (value) => (open ? value.replace(/\x1b\[(?:0|49)?m/g, (reset) => reset + open) : value);
 	const row = (value) => `${theme.fg("accent", BAR)}${panel(keep(` ${pad(fit(value, text), text)} `))}`;
-	const hint = theme.fg("dim", hints);
+	const hint = hints ? theme.fg("dim", hints) : "";
 	const lines = inline && label ? [footerLine({ theme, width: text, left: content[0] ?? "", right: label }), ...content.slice(1)] : content;
 	const own = !inline && label && visible(label) + 1 + visible(hint) > text;
 	const left = inline || !label || own ? "" : theme.fg("muted", label);
 	// os botões do microfone (opcional) vão antes das dicas; sem lugar para os dois, as dicas saem
-	const tip = mic ? (visible(left) + 1 + visible(mic) + 3 + visible(hint) <= text ? `${mic}   ${hint}` : mic) : hint;
+	const tip = mic ? (hint && visible(left) + 1 + visible(mic) + 3 + visible(hint) <= text ? `${mic}   ${hint}` : mic) : hint;
 	// a coluna onde os botões começam dentro da caixa (a barra e um espaço vêm antes), para o clique
 	const at = (rowIndex) => Object.assign(out, mic ? { micAt: { y: rowIndex, x: own ? 2 : 2 + Math.max(visible(left) + 1, text - visible(tip)) } } : {});
 	let out;
@@ -138,7 +160,7 @@ export function modelLabel({ theme, model, thinking, agent, permission = "edits"
 }
 
 export function hintsLine({ theme, width }) {
-	return center(theme.fg("dim", t("ctrl+p comandos   tab agente   alt+m modo   @ arquivo   ! bash   ctrl+t pensamento   ctrl+c sair", "ctrl+p comandos   tab agente   alt+m modo   @ archivo   ! bash   ctrl+t razonamiento   ctrl+c salir", "ctrl+p commands   tab agent   alt+m mode   @ file   ! bash   ctrl+t thinking   ctrl+c quit")), width);
+	return center(theme.fg("dim", t("ctrl+p comandos   tab agente   alt+m modo   @ arquivo   ! bash   ↑ anteriores   shift+tab pensar   ctrl+t pensamento   ctrl+c sair", "ctrl+p comandos   tab agente   alt+m modo   @ archivo   ! bash   ↑ anteriores   shift+tab pensar   ctrl+t razonamiento   ctrl+c salir", "ctrl+p commands   tab agent   alt+m mode   @ file   ! bash   ↑ previous   shift+tab think   ctrl+t thinking   ctrl+c quit")), width);
 }
 
 // -- funções do OpenCode (owner 2026-10-28: "gosto muito do opencode, poderia replicar as funções dele")
@@ -294,6 +316,51 @@ export async function savedSnapshot(entries, entryId, cwd, run = runGit) {
 export const LEFT_WIDTH = 32; // com a borda (pink.3: +2 para o horário de cada sessão)
 export const RIGHT_WIDTH = 36; // com a borda
 const ABOVE_BOX = "pink-acima-da-caixa";
+
+// etapas do trabalho acima da caixa (owner 2026-11-28): a atual anima com ícone e cor próprios, as que passaram ficam com ✓;
+// vêm dos eventos reais (ferramenta chamada, texto da resposta), nunca de um texto inventado
+const rgb = (r, g, b) => (text) => (process.env.NO_COLOR ? text : `\x1b[38;2;${r};${g};${b}m${text}\x1b[39m`);
+export const STAGES = {
+	interpret: { frames: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], color: rgb(45, 212, 191), label: t("Interpretando solicitação", "Interpretando la solicitud", "Reading the request") },
+	map: { frames: ["◇", "◈", "◆", "◈"], color: rgb(167, 139, 250), label: t("Mapeando o projeto", "Mapeando el proyecto", "Mapping the project") },
+	investigate: { frames: ["○", "◎", "◉", "◎"], color: rgb(96, 165, 250), label: t("Investigando", "Investigando", "Investigating") },
+	build: { frames: ["⠿", "⠾", "⠽", "⠻", "⠟", "⠯", "⠷"], color: rgb(244, 114, 182), label: t("Elaborando a implementação", "Elaborando la implementación", "Writing the change") },
+	validate: { frames: ["◐", "◓", "◑", "◒"], color: rgb(250, 204, 21), label: t("Executando validações", "Ejecutando validaciones", "Running checks") },
+	command: { frames: ["◐", "◓", "◑", "◒"], color: rgb(250, 204, 21), label: t("Executando comando", "Ejecutando comando", "Running a command") },
+	answer: { frames: ["✓"], color: rgb(74, 222, 128), label: t("Escrevendo a resposta", "Escribiendo la respuesta", "Writing the answer") },
+};
+const TEST_COMMAND = /\b(test|tests|pytest|jest|vitest|mocha|playwright|maestro|go test|cargo test|npm (run )?test|ruff|eslint|tsc|lint|check|verify)\b/i;
+const base = (value) => String(value ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
+
+export function stageOf(toolName, input = {}) {
+	const tool = String(toolName ?? "").toLowerCase();
+	if (["grep", "find", "ls", "glob", "tool_search"].includes(tool)) return { key: "map", detail: String(input.pattern ?? input.path ?? "").slice(0, 40) };
+	if (["read", "web_fetch", "web_search"].includes(tool)) return { key: "investigate", detail: tool === "read" ? base(input.path) : String(input.query ?? input.url ?? "").slice(0, 40) };
+	if (["edit", "write", "multiedit", "apply_patch"].includes(tool)) return { key: "build", detail: base(input.path) };
+	if (["bash", "powershell", "shell"].includes(tool)) {
+		const command = String(input.command ?? "").replace(/\s+/g, " ").trim();
+		return { key: TEST_COMMAND.test(command) ? "validate" : "command", detail: command.slice(0, 40) };
+	}
+	return { key: "investigate", detail: tool };
+}
+
+// a mesma etapa seguida não repete a linha: troca o detalhe; só as 6 últimas ficam na tela
+export function pushStage(trail, stage) {
+	const last = trail.at(-1);
+	if (last?.key === stage.key) return [...trail.slice(0, -1), { ...last, detail: stage.detail || last.detail, count: (last.count ?? 1) + 1 }];
+	return [...trail, { ...stage, count: 1 }].slice(-6);
+}
+
+export function stageLines(theme, trail, { now = Date.now(), still = !!process.env.PINK_REDUCED_MOTION, width = 80 } = {}) {
+	return trail.map((stage, index) => {
+		const spec = STAGES[stage.key] ?? STAGES.investigate;
+		const current = index === trail.length - 1;
+		const detail = stage.detail ? theme.fg("dim", ` · ${stage.detail}${stage.count > 1 ? ` (+${stage.count - 1})` : ""}`) : "";
+		if (!current) return fit(`  ${rgb(74, 222, 128)("✓")} ${theme.fg("muted", spec.label)}${detail}`, width);
+		const icon = spec.frames[still ? 0 : Math.floor(now / 110) % spec.frames.length];
+		return fit(`  ${spec.color(icon)} ${spec.color(`${spec.label}...`)}${detail}`, width);
+	});
+}
 const BELOW_BOX = "pink-subagentes-embaixo";
 export const THREE_COLUMNS = 150; // >= 150: sessões, conversa e contexto
 export const TWO_COLUMNS = 115; // 115-149: some a coluna de sessões; < 115: só a conversa
@@ -931,6 +998,12 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 			state.tui = tui;
 			state.editor = this;
 			this.pinkKeys = keybindings;
+			if (Array.isArray(this.history) && !this.history.length) this.history.push(...loadHistory());
+		}
+
+		addToHistory(text) {
+			super.addToHistory?.(text);
+			if (Array.isArray(this.history)) saveHistory(this.history);
 		}
 
 		// ctrl+p abre a paleta e tab com a caixa vazia troca o agente (OpenCode); o resto segue para o editor do Pink
@@ -999,7 +1072,8 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 			const mic = globalThis.__pinkMicrofone;
 			const bar = framed() && mic ? micBar(theme, mic.view()) : undefined;
 			const working = globalThis.__pinkAgentBusy === true || (typeof ctx.isIdle === "function" && !ctx.isIdle());
-			const box = inputBox({ theme, content, width: outer, label, inline, mic: bar?.text, ...(working ? { hints: WORK_HINTS } : {}) });
+			// tela inicial: a linha de atalhos embaixo já tem as dicas; na caixa ficam só o modelo e o microfone (owner 2026-11-28)
+			const box = inputBox({ theme, content, width: outer, label, inline, mic: bar?.text, ...(working ? { hints: WORK_HINTS } : state.home ? { hints: "" } : {}) });
 			state.micHits = bar && box.micAt ? { y: box.micAt.y, spans: bar.spans.map((span) => ({ ...span, from: margin + box.micAt.x + span.from, to: margin + box.micAt.x + span.to })) } : undefined;
 			const lines = box.map((line) => " ".repeat(margin) + line);
 			if (!state.home) return lines;
@@ -1693,7 +1767,9 @@ function registerOpenCodeFunctions(pink) {
 		PINK.runTimer.unref?.();
 		// uma linha vazia entre o "Trabalhando" e a caixa; o relógio de cima (1 s) redesenha a tela e a lista de baixo junto
 		// fábrica, não [""]: a lista vira Text(""), que não desenha nada, e o "Trabalhando" ficava colado (owner 2026-11-25)
-		ctx.ui.setWidget?.(ABOVE_BOX, () => ({ render: () => [""], invalidate() {} }), { placement: "aboveEditor" });
+		// as etapas (interpretar, mapear, investigar...) vão aqui, embaixo do "Trabalhando"; o spinner do motor já redesenha a tela
+		PINK.stages = [{ key: "interpret", count: 1 }];
+		ctx.ui.setWidget?.(ABOVE_BOX, (_tui, theme) => ({ render: (width) => [...stageLines(theme, PINK.stages ?? [], { width }), ""], invalidate() {} }), { placement: "aboveEditor" });
 		ctx.ui.setWidget?.(BELOW_BOX, (_tui, theme) => ({
 			render: (width) => belowBox(theme, width, { agents: [...runningSubagents(PINK.subagents), ...dagAgentsCached(ctx.cwd)], side: globalThis.__pinkRightOn === true }),
 			invalidate() {},
@@ -1705,6 +1781,7 @@ function registerOpenCodeFunctions(pink) {
 		ctx.ui.setWorkingMessage?.();
 		ctx.ui.setWidget?.(ABOVE_BOX, undefined);
 		ctx.ui.setWidget?.(BELOW_BOX, undefined);
+		PINK.stages = undefined;
 		if (PINK.run?.last !== undefined) PINK.runOf.set(PINK.run.last, PINK.run.summary());
 		[PINK.lastRun, PINK.lastRunEnd, PINK.run, PINK.runShow] = [PINK.run, Date.now(), undefined, undefined];
 	});
@@ -1732,6 +1809,7 @@ function registerOpenCodeFunctions(pink) {
 			PINK.runShow?.();
 		}
 		const kind = event?.assistantMessageEvent?.type;
+		if (kind === "text_delta" && PINK.stages && PINK.stages.at(-1)?.key !== "answer") PINK.stages = pushStage(PINK.stages, { key: "answer" });
 		if (kind !== "thinking_start" && kind !== "thinking_end") return;
 		const key = event.message?.timestamp;
 		const runs = PINK.thinking.get(key) ?? [];
@@ -1761,6 +1839,7 @@ function registerOpenCodeFunctions(pink) {
 	});
 	pink.on("tool_call", async (event, ctx) => {
 		trackSubagent(PINK.subagents, event);
+		if (PINK.stages) PINK.stages = pushStage(PINK.stages, stageOf(event?.toolName, event?.input ?? {}));
 		const target = event.toolName === "write" ? event.input?.path : undefined;
 		if (typeof target === "string" && target) {
 			try {

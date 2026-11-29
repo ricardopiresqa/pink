@@ -1,0 +1,72 @@
+// Rastro de etapas: dirige extensions/pink-ui.ts sem o runtime do Pi e imprime os fatos (JSON).
+// tests/test_etapas.py faz as asserções. Argumento: <pink-ui.ts>.
+import { pathToFileURL } from "node:url";
+import fs from "node:fs";
+
+const file = process.argv[2];
+// o módulo é TypeScript: carrega uma cópia temporária .mjs ao lado, como o driver do f50
+const copy = file.replace(/\.ts$/, ".etapas.driver.mjs");
+fs.copyFileSync(file, copy);
+const ui = await import(pathToFileURL(copy).href);
+fs.unlinkSync(copy);
+
+// tema que emite códigos de cor (como o real), para provar que NO_COLOR tira os das etapas
+const colored = { fg: (_n, text) => `\x1b[2m${text}\x1b[22m`, bg: (_n, text) => text };
+const out = {};
+
+// -- stageOf
+const cases = {
+	grep: ui.stageOf("grep", { pattern: "TODO" }),
+	find: ui.stageOf("find", { path: "src" }),
+	ls: ui.stageOf("ls", { path: "src" }),
+	read: ui.stageOf("read", { path: "C:\\proj\\src\\app.py" }),
+	edit: ui.stageOf("edit", { path: "src/a.ts" }),
+	write: ui.stageOf("write", { path: "src/b.ts" }),
+	bashTest: ui.stageOf("bash", { command: "npm test" }),
+	bashPytest: ui.stageOf("bash", { command: "pytest -q" }),
+	bashGit: ui.stageOf("bash", { command: "git status" }),
+	unknown: ui.stageOf("ferramenta_x", {}),
+};
+out.stageOf = cases;
+
+// -- pushStage
+const once = ui.pushStage([], { key: "map", detail: "a" });
+const same = ui.pushStage(once, { key: "map", detail: "b" });
+const sameTwice = ui.pushStage(same, { key: "map", detail: "c" });
+out.sameStage = { lines: sameTwice.length, detail: sameTwice[0].detail, count: sameTwice[0].count };
+
+let trail = [];
+const keys = ["map", "investigate", "build", "validate", "command", "answer", "map", "build", "investigate"];
+for (const key of keys) trail = ui.pushStage(trail, { key, detail: key });
+out.limitLines = trail.length;
+out.limitLast = trail.at(-1).key;
+
+// -- stageLines
+const sample = [
+	{ key: "map", detail: "TODO", count: 1 },
+	{ key: "investigate", detail: "app.py", count: 2 },
+	{ key: "build", detail: "a.ts", count: 1 },
+];
+const width = 60;
+out.animNow1 = ui.stageLines(colored, sample, { now: 0, width });
+out.animNow2 = ui.stageLines(colored, sample, { now: 110, width });
+out.stillNow1 = ui.stageLines(colored, sample, { now: 0, still: true, width });
+out.stillNow2 = ui.stageLines(colored, sample, { now: 1100, still: true, width });
+out.reducedEnv = (() => {
+	process.env.PINK_REDUCED_MOTION = "1";
+	const lines = ui.stageLines(colored, sample, { now: 0, width: 60, still: !!process.env.PINK_REDUCED_MOTION });
+	const again = ui.stageLines(colored, sample, { now: 1100, width: 60, still: !!process.env.PINK_REDUCED_MOTION });
+	delete process.env.PINK_REDUCED_MOTION;
+	return { same: lines.at(-1) === again.at(-1), lines };
+})();
+
+// NO_COLOR: a cor das etapas vem de rgb(), que lê o ambiente na hora da chamada
+process.env.NO_COLOR = "1";
+out.noColor = ui.stageLines(colored, sample, { now: 0, width });
+delete process.env.NO_COLOR;
+
+const long = [{ key: "investigate", detail: "x".repeat(200), count: 1 }, { key: "build", detail: "y".repeat(200), count: 1 }];
+out.widths = ui.stageLines(colored, long, { now: 0, width: 40 }).map((line) => ui.visible(line));
+out.width = 40;
+
+process.stdout.write(JSON.stringify(out) + "\n");
