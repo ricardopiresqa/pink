@@ -3,6 +3,16 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.37] - 2026-11-29
+
+- Ponto de conexão com o provedor antes do modelo (verde quando responde; com problema mostra a causa: cota ou limite esgotado, sem acesso, sem conexão, pedido recusado) e aviso curto acima da caixa quando a resposta falha, a conversa é compactada ou a compactação falha. Vale no Pink e no `/agente`.
+- A barra da caixa muda de cor com o modo: âmbar (pergunta tudo), azul (plano), vermelho (permite tudo); no padrão continua rosa.
+- Subagente trabalhando ganha um ícone girando no lugar da bolinha parada.
+
+## [1.0.36] - 2026-11-29
+
+- Mensagem na fila, como no Claude Code: embaixo dela aparece "└ Na fila · ctrl+enter envia agora" no `/agente` (interrompe o agente e manda a fila) e "└ Na fila · entra no próximo passo" no modelo logado. O texto da fila do modelo logado saiu do inglês.
+
 ## [1.0.35] - 2026-11-29
 
 - As etapas ficam alinhadas com as linhas de ferramenta logo abaixo (um espaço a menos à esquerda).

@@ -823,9 +823,11 @@ def test_agente_refuses_a_second_message_while_busy_picks_from_a_menu_and_turns_
     # o rastro de etapas (animado) entra entre a fila e o "Trabalhando", como no modelo logado (owner 2026-11-28)
     rows = session["queueShown"].split("|")
     assert rows[:2] == ["> outra", "> e mais"]
+    # owner 2026-11-29, como o Claude Code: embaixo da fila, como mandar já
+    assert rows[2].strip() == "└ Na fila · ctrl+enter envia agora", rows
     # owner 2026-11-29: a etapa atual é a única linha animada e leva o tempo e os tokens; o "Trabalhando" saiu
-    assert "Interpretando solicitação" in rows[2] and "tokens)" in rows[2]
-    assert rows[3] == ""  # linha vazia antes da caixa
+    assert "Interpretando solicitação" in rows[3] and "tokens)" in rows[3]
+    assert rows[4] == ""  # linha vazia antes da caixa
     assert session["sendNowIdle"] is True and session["queueEnd"] is False  # a caixa sabe quando o agente trabalha (dicas esc/ctrl+enter)
     assert session["queued"] == ["devagar", "outra\n\ne mais"]  # a fila sai quando ele termina, numa mensagem só
     assert session["picked"] == ["codex", "gpt-mini", "high"]

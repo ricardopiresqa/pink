@@ -4,7 +4,7 @@
   "package_json": {
     "set": {
       "name": "@thothdev/pink",
-      "version": "1.0.35",
+      "version": "1.0.37",
       "description": "Open-source AI coding agent for the terminal that also drives Claude Code, Codex, OpenCode and other agents, with parallel sessions, visible plan and changes, and real undo.",
       "keywords": ["ai", "ai-agent", "ai-coding", "coding-agent", "coding-assistant", "agentic-ai", "llm", "cli", "tui", "terminal", "developer-tools", "claude-code", "codex", "opencode", "gemini", "qwen", "mcp", "multi-agent"],
       "homepage": "https://pink.thothdev.ia.br",
@@ -2041,6 +2041,27 @@
       "regex": true,
       "find": "To report this crash: \\$\\{resume\\} run /bug\\. The crash details are attached automatically\\.",
       "replace": "Restart pink to continue.",
+      "count": 1
+    },
+    {
+      "id": "queued-messages-hint-module",
+      "file": "dist/modes/interactive/interactive-mode.js",
+      "find": "            for (const message of steeringMessages) {\n                const text = theme.fg(\"dim\", `Steering: ${message}`);",
+      "replace": "            for (const message of steeringMessages) {\n                const text = theme.fg(\"dim\", globalThis.__pinkQueue ? `> ${message}` : `Steering: ${message}`);",
+      "count": 1
+    },
+    {
+      "id": "queued-followup-hint-module",
+      "file": "dist/modes/interactive/interactive-mode.js",
+      "find": "                const text = theme.fg(\"dim\", `Follow-up: ${message}`);",
+      "replace": "                const text = theme.fg(\"dim\", globalThis.__pinkQueue ? `> ${message}${globalThis.__pinkQueue.followUp}` : `Follow-up: ${message}`);",
+      "count": 1
+    },
+    {
+      "id": "queued-dequeue-hint-module",
+      "file": "dist/modes/interactive/interactive-mode.js",
+      "find": "            const hintText = theme.fg(\"dim\", `↳ ${dequeueHint} to edit all queued messages`);",
+      "replace": "            const hintText = theme.fg(\"dim\", globalThis.__pinkQueue ? globalThis.__pinkQueue.hint(dequeueHint) : `↳ ${dequeueHint} to edit all queued messages`);",
       "count": 1
     },
     {

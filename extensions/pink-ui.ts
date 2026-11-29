@@ -162,8 +162,12 @@ export function footerLine({ theme, width, left, right }) {
 // "thoth  thoth  off" dizia modelo, provedor e nível sem explicar nada: agora o nome do modelo, o provedor só quando é
 // outro, e o nível só quando está ligado ("Sonnet 5.5 · medium", o nível sempre na palavra em inglês)
 // como no OpenCode, o agente (Build/Plano) vem antes do modelo, na cor da marca
-export function modelLabel({ theme, model, thinking, agent, permission = "edits", external = Reflect.get(globalThis, "__pinkExternalAgent") }) {
-	const mode = agent !== "build" ? "" : permission === "ask" ? t(" (pergunta tudo)", " (pregunta todo)", " (ask everything)") : permission === "all" ? t(" (permite tudo)", " (permite todo)", " (allows everything)") : "";
+export function modelLabel({ theme, model, thinking, agent, permission = "edits", external = Reflect.get(globalThis, "__pinkExternalAgent"), link = undefined }) {
+	const dot = linkLabel(theme, link);
+	return dot + modelName({ theme, model, thinking, agent, permission, external });
+}
+function modelName({ theme, model, thinking, agent, permission, external }) {
+	const mode =agent !== "build" ? "" : permission === "ask" ? t(" (pergunta tudo)", " (pregunta todo)", " (ask everything)") : permission === "all" ? t(" (permite tudo)", " (permite todo)", " (allows everything)") : "";
 	const who = AGENTS[agent] ? `${theme.fg("accent", `${AGENTS[agent].label}${mode}`)}${theme.fg("muted", " · ")}` : "";
 	// /agente ligado (card 1dfwh7kgfjr): o Build fica; no lugar do modelo do Pink, o agente instalado e o modelo dele
 	if (external?.name) return `${who}${external.name}${theme.fg("muted", ` · ${external.model ?? t("modelo padrão", "modelo predeterminado", "default model")}${external.effort ? ` · ${external.effort}` : ""}`)}`;
@@ -383,10 +387,65 @@ const still = () => !!process.env.PINK_REDUCED_MOTION;  // NO_COLOR tira só a c
 const mix = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
 
 // barra que respira (Renoir): enquanto o agente trabalha, a ▌ vai do rosa da marca ao rosa escuro em ciclos de 1,6 s
-export function breathe(now = Date.now(), period = 1600) {
+export function breathe(now = Date.now(), period = 1600, base = PINK_RGB) {
 	const step = Math.floor(now / FRAME_MS) * FRAME_MS;
-	return mix(PINK_RGB, [194, 69, 127], (1 - Math.cos((2 * Math.PI * (step % period)) / period)) / 2);
+	const dark = base === PINK_RGB ? [194, 69, 127] : base.map((v) => Math.round(v * 0.76));
+	return mix(base, dark, (1 - Math.cos((2 * Math.PI * (step % period)) / period)) / 2);
 }
+
+// a cor da barra da caixa diz o modo de permissão (owner 2026-11-29); "aceita edições" é o padrão e fica rosa
+export const MODE_RGB = { ask: [255, 179, 0], plan: [90, 170, 255], all: [255, 82, 82] };
+
+// conexão com o provedor (Connection Pulse): o status da última resposta ou o erro da última mensagem
+export function classifyLink({ status, error } = {}) {
+	if (error !== undefined) {
+		const text = String(error);
+		if (/429|quota|cota|rate.?limit|usage.?limit|limit.?exceeded|insufficient|exhaust|too many/i.test(text)) return "limit";
+		if (/401|403|unauthori[sz]ed|forbidden|api.?key|not.?logged|sign.?in|login/i.test(text)) return "auth";
+		if (/econn|enotfound|etimedout|fetch failed|network|socket|timed? ?out|offline/i.test(text)) return "net";
+		return "fail";
+	}
+	if (status >= 200 && status < 300) return "ok";
+	return status === 429 ? "limit" : status === 401 || status === 403 ? "auth" : "fail";
+}
+export const LINKS = {
+	ok: { tone: "success", text: "" },
+	limit: { tone: "warning", text: t("cota ou limite esgotado", "cuota o límite agotado", "quota or limit reached"), tip: t("Troque de modelo com /model ou espere a cota voltar.", "Cambia de modelo con /model o espera a que vuelva la cuota.", "Switch model with /model or wait for the quota to return.") },
+	auth: { tone: "error", text: t("sem acesso ao provedor", "sin acceso al proveedor", "no access to the provider"), tip: t("Refaça o /login desse provedor.", "Rehaz el /login de ese proveedor.", "Redo /login for that provider.") },
+	net: { tone: "warning", text: t("sem conexão com o provedor", "sin conexión con el proveedor", "cannot reach the provider"), tip: t("Confira a internet e envie de novo.", "Revisa internet y envía de nuevo.", "Check the network and send again.") },
+	fail: { tone: "error", text: t("o provedor recusou o pedido", "el proveedor rechazó el pedido", "the provider rejected the request"), tip: t("Envie de novo ou troque de modelo com /model.", "Envía de nuevo o cambia de modelo con /model.", "Send again or switch model with /model.") },
+};
+// o ponto antes do modelo: verde quando responde; com problema, vem a causa
+export function linkLabel(theme, kind) {
+	const link = LINKS[kind];
+	if (!link) return "";
+	return link.text ? `${theme.fg(link.tone, `● ${link.text}`)}${theme.fg("muted", " · ")}` : `${theme.fg(link.tone, "●")} `;
+}
+
+// aviso curto dentro do Pink (toast): uma linha acima da caixa que some sozinha
+let toastTimer;
+export function toast(ui, text, tone = "warning", ms = 7000) {
+	if (!ui?.setWidget) return;
+	clearTimeout(toastTimer);
+	ui.setWidget("pink-toast", (_screen, theme) => ({ render: (width) => [fit(` ${theme.fg(tone, "●")} ${theme.fg("text", text)}`, width)], invalidate() {} }), { placement: "aboveEditor" });
+	toastTimer = setTimeout(() => {
+		try {
+			ui.setWidget("pink-toast", undefined);
+		} catch {
+			/* tela já fechada */
+		}
+	}, ms);
+	toastTimer.unref?.();
+}
+// o Pink e o /agente contam o resultado de cada resposta por aqui: o ponto e o aviso são os mesmos nos dois
+export function reportLink(ui, input) {
+	const kind = classifyLink(input);
+	globalThis.__pinkLink = kind;
+	if (kind !== "ok" && input.error !== undefined) toast(ui, `${LINKS[kind].text}. ${LINKS[kind].tip}`, LINKS[kind].tone);
+	return kind;
+}
+globalThis.__pinkReportLink = reportLink;
+globalThis.__pinkToast = toast;
 
 // brilho (shimmer): uma faixa de 3 letras, a cor da etapa com 35% de branco, percorre o rótulo da etapa atual
 export function shimmer(text, color, now = Date.now()) {
@@ -483,6 +542,13 @@ export const THREE_COLUMNS = 150; // >= 150: sessões, conversa e contexto
 export const TWO_COLUMNS = 115; // 115-149: some a coluna de sessões; < 115: só a conversa
 export const PLACEHOLDER = t("Peça a próxima etapa...", "Pide el siguiente paso...", "Ask for the next step...");
 // enquanto o agente trabalha, como o "esc interrupt" do OpenCode (owner 2026-11-25)
+// mensagem na fila (owner 2026-11-29, como o Claude Code): logo abaixo dela, como mandar já. No modelo logado o Enter já
+// entra no próximo passo do agente; o texto do Pi vem por patch (rebrand.json, queued-*-module) e lê isto
+globalThis.__pinkQueue = {
+	followUp: t(" (no fim)", " (al final)", " (at the end)"),
+	hint: (key) => t(`  └ Na fila · entra no próximo passo · ${key} edita`, `  └ En cola · entra en el próximo paso · ${key} edita`, `  └ Queued · goes in at the next step · ${key} edits`),
+};
+export const QUEUE_HINT = t("  └ Na fila · ctrl+enter envia agora", "  └ En cola · ctrl+enter envía ya", "  └ Queued · ctrl+enter to send now");
 export const WORK_HINTS = t("esc interromper · ctrl+enter enviar agora", "esc interrumpir · ctrl+enter enviar ya", "esc interrupt · ctrl+enter send now");
 export const BOX_HINTS = t("Enter enviar · shift+tab pensar · ctrl+t ver pensamento", "Enter enviar · shift+tab pensar · ctrl+t ver razonamiento", "Enter send · shift+tab think · ctrl+t show thinking");
 
@@ -620,9 +686,11 @@ export function rightColumn({ theme, width, height, data }) {
 }
 
 // uma linha de SUBAGENTES: "● persona tarefa ........ 12s" (coluna da direita e a lista acima da caixa)
+const AGENT_FRAMES = ["⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷"]; // anel de braille girando; só o subagente trabalhando o usa (owner 2026-11-29)
 export function agentLine(theme, item, width, now = Date.now()) {
 	const clock = theme.fg("dim", item.clock ?? elapsedLabel(now - item.started));
-	const text = `${theme.fg(item.mark === "✗" ? "error" : item.mark === "✓" ? "success" : "accent", item.mark ?? "●")} ${theme.fg("text", String(item.agent ?? "?"))} ${theme.fg("muted", String(item.task ?? "").replace(/\s+/g, " ").trim())}`;
+	const mark = item.mark ?? (still() ? "●" : AGENT_FRAMES[Math.floor(now / FRAME_MS) % AGENT_FRAMES.length]);
+	const text = `${theme.fg(item.mark === "✗" ? "error" : item.mark === "✓" ? "success" : "accent", mark)}${theme.fg("text", String(item.agent ?? "?"))} ${theme.fg("muted", String(item.task ?? "").replace(/\s+/g, " ").trim())}`;
 	return footerLine({ theme, width, left: fit(text, Math.max(1, width - visible(clock) - 1)), right: clock });
 }
 
@@ -1192,7 +1260,7 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 			const outer = state.home ? Math.min(width, HOME_WIDTH) : width;
 			const margin = state.home ? Math.floor((width - outer) / 2) : 0;
 			const theme = ctx.ui.theme;
-			const label = modelLabel({ theme, model: ctx.model, thinking: pink.getThinkingLevel?.(), agent: PINK.agent, permission: PINK.permission });
+			const label = modelLabel({ theme, model: ctx.model, thinking: pink.getThinkingLevel?.(), agent: PINK.agent, permission: PINK.permission, link: globalThis.__pinkLink });
 			const text = outer - 4;
 			// o rótulo fica embaixo, na linha das dicas: à direita da 1ª linha ele estreitava o editor e o pedido quebrava em
 			// ~35 colunas na tela inicial (owner 2026-11-15)
@@ -1209,7 +1277,10 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 			const working = globalThis.__pinkAgentBusy === true || (typeof ctx.isIdle === "function" && !ctx.isIdle());
 			// tela inicial: a linha de atalhos embaixo já tem as dicas; na caixa ficam só o modelo e o microfone (owner 2026-11-28)
 			const box = inputBox({ theme, content, width: outer, label, inline, mic: bar?.text, ...(working ? { hints: WORK_HINTS } : state.home ? { hints: "" } : {}),
-				...(working && !still() ? { barRgb: breathe() } : {}) });  // a barra respira só com o agente trabalhando
+				...(() => {
+					const tint = MODE_RGB[currentMode()];  // a cor da barra é a do modo; só no padrão ela é rosa
+					return working && !still() ? { barRgb: breathe(Date.now(), 1600, tint ?? PINK_RGB) } : tint ? { barRgb: tint } : {};  // a barra respira só com o agente trabalhando
+				})() });
 			state.micHits = bar && box.micAt ? { y: box.micAt.y, spans: bar.spans.map((span) => ({ ...span, from: margin + box.micAt.x + span.from, to: margin + box.micAt.x + span.to })) } : undefined;
 			const lines = box.map((line) => " ".repeat(margin) + line);
 			if (!state.home) return lines;
@@ -2000,6 +2071,13 @@ function registerOpenCodeFunctions(pink) {
 		else if (runs.length && runs.at(-1).ms === undefined) runs.at(-1).ms = Date.now() - runs.at(-1).start;
 		PINK.thinking.set(key, runs);
 	});
+	pink.on("after_provider_response", async (event) => {
+		globalThis.__pinkLink = classifyLink({ status: event?.status });
+	});
+	pink.on("session_compact", async (event, ctx) => toast(ctx?.ui, event?.reason === "overflow" ? t("Contexto estourou: conversa compactada, tento de novo.", "El contexto se desbordó: conversación compactada, reintento.", "Context overflowed: conversation compacted, retrying.") : t("Conversa compactada para caber no contexto.", "Conversación compactada para caber en el contexto.", "Conversation compacted to fit the context."), "info"));
+	pink.on("session_compact_failed", async (event, ctx) => {
+		if (!event?.aborted) toast(ctx?.ui, t(`Não deu para compactar: ${String(event?.errorMessage ?? "erro").slice(0, 80)}`, `No se pudo compactar: ${String(event?.errorMessage ?? "error").slice(0, 80)}`, `Could not compact: ${String(event?.errorMessage ?? "error").slice(0, 80)}`), "error");
+	});
 	pink.on("turn_start", async () => {
 		PINK.turnStart = Date.now();
 	});
@@ -2008,7 +2086,11 @@ function registerOpenCodeFunctions(pink) {
 		for (const run of PINK.thinking.get(event?.message?.timestamp) ?? []) run.ms ??= Date.now() - run.start;  // interrompido no meio: não fica "Pensando" para sempre
 		const hint = chatgptLimitHint(event?.message?.errorMessage);
 		if (hint) ctx?.ui?.notify?.(hint, "warning");
-		const timing = event?.message?.role === "assistant" ? PINK.timing.get(event.message.timestamp) : undefined;
+		if (event?.message?.role === "assistant") {
+			if (event.message.stopReason === "error") reportLink(ctx?.ui, { error: event.message.errorMessage ?? "" });
+			else if (event.message.stopReason !== "aborted") globalThis.__pinkLink = "ok";
+		}
+		const timing =event?.message?.role === "assistant" ? PINK.timing.get(event.message.timestamp) : undefined;
 		if (timing?.start) timing.ms = Date.now() - timing.start;
 	});
 	pink.on("tool_result", async (event) => {
