@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { closeKept, externalAgents, listModels, pinkExtras, runExternal, subagentEnd, warmKept } from "../examples/extensions/subagent/external.ts";
-import { bulleted, elapsedLabel, fit, runLabel, shortModel, stallNote, streamedTokens, thinkingLabel, cleanLine as clean, tailLine, thinkingNow, stripThothRules, thothConfigured, toolSummary, userLines, workingLabel, clearDone, showDone, stageLines, trailOf, framedAsk, outputTail, tailRows } from "./pink-ui.ts";
+import { bulleted, elapsedLabel, fit, runLabel, shortModel, stallNote, streamedTokens, thinkingLabel, cleanLine as clean, tailLine, thinkingNow, stripThothRules, thothConfigured, toolSummary, userLines, workingLabel, clearDone, showDone, stageLines, trailOf, framedAsk, outputTail, tailRows, exitFailed } from "./pink-ui.ts";
 
 // reabrir o Pink volta ao último usado, modelo logado ou agente (owner 2026-11-28). O agente fica neste arquivo; o modelo
 // logado o motor grava como padrão a cada troca (rebrand.json, remember-last-model-module)
@@ -217,7 +217,6 @@ export const lastAgentSession = (entries: any[] | undefined, name: string): stri
 	[...(entries ?? [])].reverse().find((e) => e?.type === "custom_message" && e.customType === "pink-agente" && e.details?.agent === name && typeof e.details?.session === "string" && e.details.session)?.details.session;
 // fila como no Claude Code (owner 2026-11-24): cada mensagem esperando aparece em cinza acima da caixa, numa linha
 export const queueLines = (queue: string[], width: number) => queue.map((text) => fit(`> ${String(text).replace(/\s+/g, " ").trim()}`, width));
-const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const THOUGHT_MAX = 8000; // o pensamento guardado na sessão, por passo
 // como o OpenCode: o trabalho antes da resposta vira uma linha "+ 4 comandos, 4 pensamentos" que abre com clique
 export function workSummary(list: any[]) {
@@ -302,8 +301,11 @@ export function steps(result: any, cwd = "") {
 			else if (part.type === "toolCall") {
 				const child = result.subagents?.[part.id]; // lançamento de subagente: bloco próprio com nome e tarefa
 				// o fim da saída (⎿), como no modelo logado: só de comando ou de ferramenta que falhou
-				const tail = part.failed || ["bash", "powershell", "shell"].includes(String(part.name).toLowerCase()) ? outputTail(part.output) : undefined;
-				out.push(child ? { kind: "agents", list: [{ agent: child.agent, task: child.task }] } : { kind: "tool", line: pinkTool(part, cwd), ...(tail?.lines.length ? { tail, failed: Boolean(part.failed) } : {}) });
+				const shell = ["bash", "powershell", "shell"].includes(String(part.name).toLowerCase());
+				const failed = Boolean(part.failed) || (shell && exitFailed(part.output));
+				const tail = failed || shell ? outputTail(part.output) : undefined;
+				const line = pinkTool(part, cwd) + (failed ? ` · ${t("erro", "error", "error")}` : "");
+				out.push(child ? { kind: "agents", list: [{ agent: child.agent, task: child.task }] } : { kind: "tool", line, ...(tail?.lines.length ? { tail, failed } : {}) });
 			}
 		}
 	}
@@ -445,7 +447,9 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 	};
 	// a fila em cinza fica em cima do "Trabalhando" e uma linha vazia o separa da caixa (owner 2026-11-25, como o Claude Code)
 	const around = (lines: string[], width: number, theme: any) => [...queueLines(active?.queue ?? [], width).map((line) => theme.fg("dim", line)), ...lines, ""];
-	const busy = (ui: any, output: () => number, doing: (width: number, theme?: any) => string[] = () => []) => {
+	// a etapa atual leva o tempo e os tokens e é a única linha animada (owner 2026-11-29): o Loader segue vivo só para
+	// redesenhar a tela, sem a linha "Trabalhando" embaixo
+	const busy = (ui: any, output: () => number, doing: (width: number, theme: any, status: string) => string[]) => {
 		idle();
 		lastUi = ui;
 		if (!ui?.setWidget) return;
@@ -458,6 +462,11 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 			if (out !== seen) (seen = out), (since = now);
 			return workingLabel({ ms: now - started, output: out }) + stallNote(now - since);
 		};
+		const status = () => {
+			const now = Date.now(), out = output();
+			if (out !== seen) (seen = out), (since = now);
+			return runLabel({ ms: now - started, output: out }) + stallNote(now - since);
+		};
 		(globalThis as any).__pinkAgentBusy = true; // a caixa mostra "esc interromper · ctrl+enter envia agora" (pink-ui)
 		// a área dos widgets já deixa uma linha em branco antes: a linha vazia do topo do Loader sai
 		if (tui?.Loader) {
@@ -466,14 +475,13 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 				loader?.stop?.(); // a fábrica pode ser chamada de novo: o Loader anterior para de girar
 				loader = new tui.Loader(screen, (s: string) => theme.fg("accent", s), (s: string) => theme.fg("muted", s), message());
 				const own = loader;
-				return { render: (width: number) => around([...doing(width, theme).map((line) => theme.fg("muted", tui.truncateToWidth?.(line, width) ?? line)), ...own.render(width).slice(1)], width, theme), invalidate: () => own.invalidate?.() };
+				return { render: (width: number) => around(doing(width, theme, status()).map((line) => theme.fg("muted", tui.truncateToWidth?.(line, width) ?? line)), width, theme), invalidate: () => own.invalidate?.() };
 			}, { placement: "aboveEditor" });
 			ticker = setInterval(() => loader?.setMessage?.(message()), 1000);
 		} else {
-			let frame = 0;
-			const draw = () => ui.setWidget(WIDGET, (screen: any, theme: any) => ((screenRef = screen), { render: (width: number) => around([...doing(width, theme).map((line) => tui?.truncateToWidth?.(line, width) ?? line), ` ${FRAMES[frame % FRAMES.length]} ${message()}`], width, theme), invalidate() {} }), { placement: "aboveEditor" });
+			const draw = () => ui.setWidget(WIDGET, (screen: any, theme: any) => ((screenRef = screen), { render: (width: number) => around(doing(width, theme, status()).map((line) => tui?.truncateToWidth?.(line, width) ?? line), width, theme), invalidate() {} }), { placement: "aboveEditor" });
 			draw();
-			ticker = setInterval(() => (frame++, draw()), 120);
+			ticker = setInterval(draw, 83);
 		}
 		ticker.unref?.();
 	};
@@ -667,7 +675,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		};
 		status();
 		// o rastro de etapas do modelo logado, em cima dos passos do agente; o fechamento do pedido anterior sai
-		if (ctx.hasUI) clearDone(ctx.ui), busy(ctx.ui, () => outputOf(result), (width, theme) => [...stageLines(theme ?? { fg: (_name: string, text: string) => text }, trailOf(result), { width }), ...liveLines(result, width, ctx.cwd)]);
+		if (ctx.hasUI) clearDone(ctx.ui), busy(ctx.ui, () => outputOf(result), (width, theme, status) => [...stageLines(theme ?? { fg: (_name: string, text: string) => text }, trailOf(result), { width, status }), ...liveLines(result, width, ctx.cwd)]);
 		if (ctx.hasUI) watchChildren(ctx.ui);
 		// "permitir tudo" (/permissoes): o que o agente pede é aceito sem perguntar
 		(globalThis as any).__pinkExternalAsk = ctx.hasUI ? (title: string, body: string) => ((globalThis as any).__pinkPermissionMode === "all" ? Promise.resolve(true) : ctx.ui.confirm(title, ctx.mode === "tui" ? framedAsk(title, body) : body)) : undefined;

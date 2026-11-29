@@ -188,11 +188,12 @@ def test_agente_shows_what_it_is_doing_while_it_works(cli: Path, fake_provider: 
     path = os.pathsep.join([str(stubs), str(Path(node).parent), os.environ["SYSTEMROOT"] + "\\System32"])
     steps = [(None, 8.0)] + [(ch, 0.15) for ch in "/agente opencode fake/modelo"] + [("\r", 3.0)] + [(ch, 0.15) for ch in "oi"] + [("\r", 6.0)]
     screen = "\n".join(run_tui(cli, tmp_path, steps, extra_env={"PATH": path, "PINK_LANG": "pt"}, columns=90, rows=40)[-1])
-    assert "git status --short" in screen and "muito muito" in screen and "Trabalhando" in screen, screen
+    # owner 2026-11-29: o tempo e os tokens vão na etapa atual; a linha "Trabalhando" saiu
+    assert "git status --short" in screen and "muito muito" in screen and "tokens)" in screen and "Trabalhando" not in screen, screen
     # tela larga: ALTERAÇÕES e SESSÃO da direita são as do agente, durante a resposta e depois dela
     screens = run_tui(cli, tmp_path, steps + [("", 10.0)], extra_env={"PATH": path, "PINK_LANG": "pt"}, columns=170, rows=50)
     during, after = "\n".join(screens[-2]), "\n".join(screens[-1])
-    assert "Trabalhando" in during and "alterado.txt  " in during and "SESSÃO  opencode" in during, during
+    assert "tokens)" in during and "alterado.txt  " in during and "SESSÃO  opencode" in during, during
     assert "alterado.txt  " in after and "SESSÃO  opencode" in after and "1.2K entrada" in after and "modelo modelo" in after, after
 
 
@@ -205,6 +206,7 @@ def test_a_provider_model_shows_what_it_is_doing_while_it_works(cli, fake_provid
     screens = run_tui(cli, tmp_path, steps, columns=100, rows=36, extra_env={"PINK_LANG": "pt"}, args=["--provider", "fake", "--model", "live-native"])
     thinking, running = "\n".join(screens[-2]), "\n".join(screens[-1])
     print(thinking)
-    assert "Trabalhando" in thinking and "Pensando" in thinking and "preciso olhar o repositorio" in thinking
+    # owner 2026-11-29: o tempo e os tokens vão na etapa atual; a linha "Trabalhando" do motor saiu
+    assert "tokens)" in thinking and "Trabalhando" not in thinking and "Pensando" in thinking and "preciso olhar o repositorio" in thinking
     assert "Pensando" not in running
-    assert "echo ao-vivo" in running and "Vou conferir" in running and "Trabalhando" in running
+    assert "echo ao-vivo" in running and "Vou conferir" in running and "tokens)" in running

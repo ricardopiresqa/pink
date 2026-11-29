@@ -823,9 +823,9 @@ def test_agente_refuses_a_second_message_while_busy_picks_from_a_menu_and_turns_
     # o rastro de etapas (animado) entra entre a fila e o "Trabalhando", como no modelo logado (owner 2026-11-28)
     rows = session["queueShown"].split("|")
     assert rows[:2] == ["> outra", "> e mais"]
-    assert "Interpretando solicitação" in rows[2]
-    assert re.match(r"^\s*\S Trabalhando…", rows[3]) is not None  # o ícone é animado: confere só o rótulo
-    assert rows[4] == ""  # linha vazia antes da caixa
+    # owner 2026-11-29: a etapa atual é a única linha animada e leva o tempo e os tokens; o "Trabalhando" saiu
+    assert "Interpretando solicitação" in rows[2] and "tokens)" in rows[2]
+    assert rows[3] == ""  # linha vazia antes da caixa
     assert session["sendNowIdle"] is True and session["queueEnd"] is False  # a caixa sabe quando o agente trabalha (dicas esc/ctrl+enter)
     assert session["queued"] == ["devagar", "outra\n\ne mais"]  # a fila sai quando ele termina, numa mensagem só
     assert session["picked"] == ["codex", "gpt-mini", "high"]
@@ -856,8 +856,8 @@ def test_agente_shows_working_while_the_agent_answers_and_the_menu_goes_back_to_
     # o rastro de etapas vem antes do "Trabalhando" (ícone animado: confere o rótulo, o tempo e os tokens)
     assert key == "pink-agente-trabalhando" and placement == "aboveEditor" and line.endswith("|")  # o mesmo do Pink, com uma linha vazia antes da caixa
     rows = line.split("|")
-    assert "Interpretando solicitação" in rows[0]
-    assert re.match(r"^\s*\S Trabalhando… \(0s · ↓ 0 tokens\)", rows[1]) is not None
+    assert re.search(r"Interpretando solicitação\.\.\. \(0s · ↓ 0 tokens\)", rows[0]) is not None
+    assert "Trabalhando" not in line  # uma linha animada só (owner 2026-11-29)
     assert session["workingEnd"] == ["pink-agente-trabalhando", None, None]  # some quando a resposta chega
     assert session["back"] == ["continue", "Voltar ao Pink (desliga o claude)"]  # 1º item do menu com agente ligado
     assert session["menus"][1][1][0] == "Voltar ao Pink (desliga o claude)"

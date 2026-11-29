@@ -92,4 +92,9 @@ const boxAccent = ui.inputBox({ theme: accentTheme, content: ["abc"], width: 60,
 out.barRgbRows = boxRgb.filter((line) => line.includes("▌"));
 out.barAccentRows = boxAccent.filter((line) => line.includes("▌"));
 
+// código de saída diferente de 0 é falha (owner 2026-11-29); a etapa atual leva o status e não repete o comando
+out.exitFailed = ["x\nExit code: 1", "ok\nExit code: 0", "exit status 2", "fala de exit code 1 no meio\nmais", ""].map(ui.exitFailed);
+out.trailFailed = ui.trailOf({ messages: [{ content: [{ type: "toolCall", name: "bash", arguments: { command: "npm test" }, output: "falhou\nExit code: 1" }] }] }).at(-1).failed === true;
+out.liveStatus = ui.stageLines(colored, sample, { now: 0, width: 80, status: "15s · ↓ 739 tokens" }).map(strip);
+
 process.stdout.write(JSON.stringify(out) + "\n");

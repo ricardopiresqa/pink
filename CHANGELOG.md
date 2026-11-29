@@ -3,6 +3,12 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.34] - 2026-11-29
+
+- Enquanto trabalha, só a etapa atual anima e traz o tempo e os tokens; a linha "Trabalhando" de baixo saiu (modelo logado e `/agente`).
+- A etapa mostra só o nome; o comando ou arquivo fica na linha da ferramenta, sem repetir.
+- Comando que termina com código de saída diferente de 0 aparece com "erro" e a etapa fica com ✗, também no `/agente` (OpenCode e ACP mandam "Exit code" no texto).
+
 ## [1.0.33] - 2026-11-29
 
 - Reabrir uma sessão com conversa só do `/agente` abre direto na conversa, com a caixa de digitar embaixo, em vez da tela inicial.

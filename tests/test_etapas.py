@@ -154,6 +154,18 @@ def test_still_mostra_todas_as_etapas_com_check(facts: dict) -> None:
     assert lines[-1] == "✓ Pronto · 3 s · 120 tokens"
 
 
+# -- uma linha animada só, sem repetir o comando, e falha com ✗ (owner 2026-11-29)
+def test_codigo_de_saida_diferente_de_zero_e_falha(facts: dict) -> None:
+    assert facts["exitFailed"] == [True, False, True, False, False]
+    assert facts["trailFailed"] is True
+
+
+def test_etapa_atual_leva_o_status_e_nenhuma_repete_o_detalhe(facts: dict) -> None:
+    lines = facts["liveStatus"]
+    assert lines[-1].endswith("(15s · ↓ 739 tokens)"), lines
+    assert not any(word in "\n".join(lines) for word in ("TODO", "app.py", "a.ts")), lines
+
+
 # -- caixa: barra com barRgb ou accent do tema
 def test_barra_usa_barrgb_quando_informada(facts: dict) -> None:
     assert facts["barRgbRows"], "sem linha de barra"

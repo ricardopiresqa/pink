@@ -411,6 +411,10 @@ export function stageOf(toolName, input = {}) {
 	return { key: "investigate", detail: tool };
 }
 
+// comando que terminou com código diferente de 0 é falha, mesmo quando a ferramenta não marca erro (o OpenCode e o ACP
+// devolvem "Exit code: 1" no texto; owner 2026-11-29)
+export const exitFailed = (text) => /(?:^|\n)\s*(?:exit code|exit status|código de saída)\s*[:=]?\s*-?[1-9]\d*\s*$/im.test(String(text ?? "").slice(-2000));
+
 // a mesma etapa seguida não repete a linha: troca o detalhe; só as 6 últimas ficam na tela
 export function pushStage(trail, stage) {
 	const last = trail.at(-1);
@@ -422,7 +426,11 @@ export function pushStage(trail, stage) {
 export function trailOf(result) {
 	let trail = [{ key: "interpret", count: 1 }];
 	for (const message of result?.messages ?? []) {
-		for (const part of message.content ?? []) if (part.type === "toolCall") trail = pushStage(trail, stageOf(part.name, part.arguments ?? {}));
+		for (const part of message.content ?? []) {
+			if (part.type !== "toolCall") continue;
+			trail = pushStage(trail, stageOf(part.name, part.arguments ?? {}));
+			if (part.failed || exitFailed(part.output)) trail[trail.length - 1] = { ...trail.at(-1), failed: true };
+		}
 	}
 	if (result?.partial?.kind === "text") trail = pushStage(trail, { key: "answer" });
 	return trail;
@@ -451,19 +459,21 @@ export function showDone(ui, trail, summary = "") {
 // done: { at, summary } — fechamento (Renoir): os ✓ acendem em sequência (40 ms cada, até 300 ms) e "✓ Pronto · tempo ·
 // tokens" fica verde 2 s; depois só a linha de resumo, em cinza, até o próximo pedido
 export const DONE_GREEN_MS = 2000;
-export function stageLines(theme, trail, { now = Date.now(), still: stopped = still(), width = 80, done = undefined } = {}) {
+// status: "15s · ↓ 739 tokens" vai na etapa atual, que é a única linha animada (owner 2026-11-29: o "Trabalhando" embaixo
+// repetia o spinner); a etapa mostra só o nome, porque a linha da ferramenta logo abaixo já diz o comando ou o arquivo
+export function stageLines(theme, trail, { now = Date.now(), still: stopped = still(), width = 80, done = undefined, status = "" } = {}) {
 	setAppearance(theme);
 	const ready = done ? `${t("Pronto", "Listo", "Done")}${done.summary ? ` · ${done.summary}` : ""}` : "";
 	if (done && now - done.at >= DONE_GREEN_MS) return [fit(`  ${theme.fg("muted", `✓ ${ready}`)}`, width)];
 	const lit = done ? (stopped ? trail.length : Math.floor((now - done.at) / Math.min(40, 300 / Math.max(1, trail.length)))) : trail.length - 1;
+	const mark = (stage) => (stage.failed ? rgb(248, 113, 113)("✗") : GREEN("✓"));
 	const lines = trail.map((stage, index) => {
 		const spec = STAGES[stage.key] ?? STAGES.investigate;
-		const detail = stage.detail ? theme.fg("dim", ` · ${stage.detail}${stage.count > 1 ? ` (+${stage.count - 1})` : ""}`) : "";
-		if (done) return fit(`  ${index < lit ? (stage.failed ? rgb(248, 113, 113)("✗") : GREEN("✓")) : theme.fg("dim", "·")} ${theme.fg("muted", spec.label)}${detail}`, width);
-		if (index < lit) return fit(`  ${stage.failed ? rgb(248, 113, 113)("✗") : GREEN("✓")} ${theme.fg("muted", spec.label)}${detail}`, width);
+		if (done) return fit(`  ${index < lit ? mark(stage) : theme.fg("dim", "·")} ${theme.fg("muted", spec.label)}`, width);
+		if (index < lit) return fit(`  ${mark(stage)} ${theme.fg("muted", spec.label)}`, width);
 		const icon = spec.frames[stopped ? 0 : Math.floor(now / FRAME_MS) % spec.frames.length];
 		const label = stopped ? spec.color(`${spec.label}...`) : `${shimmer(spec.label, spec.color.rgb, now)}${spec.color("...")}`;
-		return fit(`  ${spec.color(icon)} ${label}${detail}`, width);
+		return fit(`  ${spec.color(icon)} ${label}${status ? theme.fg("dim", ` (${status})`) : ""}`, width);
 	});
 	return done ? [...lines, fit(`  ${GREEN(`✓ ${ready}`)}`, width)] : lines;
 }
@@ -1636,7 +1646,9 @@ export function compactToolRenderer(toolName, next) {
 			if (options.expanded) return wrap(base?.renderResult?.(result, options, theme, context) ?? output(result, theme, 0), context.outputPad);
 			if (options.isPartial) return empty;
 			const time = context.durationMs >= 100 ? theme.fg("dim", ` · ${(context.durationMs / 1000).toFixed(1)}s`) : "";
-			const summary = line(theme, context.outputPad, toolSummary(toolName, context.args ?? {}, result), `${time}${context.isError ? theme.fg("error", t(" · erro", " · error", " · error")) : ""}`);
+			const shellText = (result?.content ?? []).filter((part) => part?.type === "text").map((part) => part.text).join("\n");
+			const failed = context.isError || ((toolName === "bash" || toolName === "powershell") && exitFailed(shellText));
+			const summary = line(theme, context.outputPad, toolSummary(toolName, context.args ?? {}, result), `${time}${failed ? theme.fg("error", t(" · erro", " · error", " · error")) : ""}`);
 			// edit e write: o diff fica aberto sob a linha (como no Claude Code); o write mostra as primeiras 40 linhas
 			const diff = context.isError ? "" : toolName === "edit" ? result?.details?.diff : toolName === "write" ? writeDiff(context.args?.content) : "";
 			if (!diff) {
@@ -1645,7 +1657,7 @@ export function compactToolRenderer(toolName, next) {
 				const text = shell || context.isError ? (result?.content ?? []).filter((part) => part?.type === "text").map((part) => part.text).join("\n") : "";
 				const tail = outputTail(text);
 				return grouped(theme, context.outputPad, context.toolCallId, !tail.lines.length ? summary : {
-					render: (width) => [...summary.render(width), ...tailRows(theme, tail, { width, pad: context.outputPad, error: context.isError })],
+					render: (width) => [...summary.render(width), ...tailRows(theme, tail, { width, pad: context.outputPad, error: failed })],
 					invalidate() {},
 				});
 			}
@@ -1928,7 +1940,14 @@ function registerOpenCodeFunctions(pink) {
 		// as etapas (interpretar, mapear, investigar...) vão aqui, embaixo do "Trabalhando"; o spinner do motor já redesenha a tela
 		PINK.stages = [{ key: "interpret", count: 1 }];
 		clearDone();
-		ctx.ui.setWidget?.(ABOVE_BOX, (_tui, theme) => ({ render: (width) => [...stageLines(theme, PINK.stages ?? [], { width }), ""], invalidate() {} }), { placement: "aboveEditor" });
+		// a etapa atual é a única linha animada e leva o tempo e os tokens: a linha "Trabalhando" do motor sai (owner
+		// 2026-11-29); sem o spinner dele ninguém redesenha, então o redesenho vem daqui, a 12 quadros/s
+		ctx.ui.setWorkingVisible?.(false);
+		clearInterval(PINK.stageTimer);
+		PINK.stageTimer = setInterval(() => { try { globalThis.__pinkMicTarget?.redraw?.(); } catch {} }, FRAME_MS);
+		PINK.stageTimer.unref?.();
+		const status = () => { try { return PINK.run ? runLabel(PINK.run.summary()) : ""; } catch { return ""; } };
+		ctx.ui.setWidget?.(ABOVE_BOX, (_tui, theme) => ({ render: (width) => [...stageLines(theme, PINK.stages ?? [], { width, status: status() }), ""], invalidate() {} }), { placement: "aboveEditor" });
 		ctx.ui.setWidget?.(BELOW_BOX, (_tui, theme) => ({
 			render: (width) => belowBox(theme, width, { agents: [...runningSubagents(PINK.subagents), ...dagAgentsCached(ctx.cwd)], side: globalThis.__pinkRightOn === true }),
 			invalidate() {},
@@ -1936,6 +1955,8 @@ function registerOpenCodeFunctions(pink) {
 	});
 	pink.on("agent_end", async (_event, ctx) => {
 		clearInterval(PINK.runTimer);
+		clearInterval(PINK.stageTimer);
+		ctx.ui.setWorkingVisible?.(true);
 		PINK.subagents.clear(); // ferramenta bloqueada ou interrompida não manda tool_result
 		ctx.ui.setWorkingMessage?.();
 		ctx.ui.setWidget?.(BELOW_BOX, undefined);
@@ -1991,7 +2012,8 @@ function registerOpenCodeFunctions(pink) {
 	});
 	pink.on("tool_result", async (event) => {
 		trackSubagent(PINK.subagents, event);
-		if (event?.isError && PINK.stages?.length && PINK.stages.at(-1).key !== "answer") PINK.stages = [...PINK.stages.slice(0, -1), { ...PINK.stages.at(-1), failed: true }];  // ferramenta com erro: ✗ vermelho
+		const shellFailed = ["bash", "powershell"].includes(event?.toolName) && exitFailed((event?.content ?? []).filter((part) => part?.type === "text").map((part) => part.text).join("\n"));
+		if ((event?.isError || shellFailed) && PINK.stages?.length && PINK.stages.at(-1).key !== "answer") PINK.stages = [...PINK.stages.slice(0, -1), { ...PINK.stages.at(-1), failed: true }];  // ferramenta com erro: ✗ vermelho
 		// Git Bash, docker e cia. mexem no modo do console do Windows: o teclado parava de chegar ao Pink ("trava")
 		if (process.platform === "win32" && (event?.toolName === "bash" || event?.toolName === "powershell")) {
 			try {
