@@ -68,7 +68,7 @@ def test_limite_de_seis_linhas(facts: dict) -> None:
 
 # -- stageLines
 def _icon(line: str) -> str:
-    return line.strip().split(" ")[0]
+    return ESC_COLOR.sub("", line).strip().split(" ")[0]
 
 
 def test_so_a_ultima_linha_anima(facts: dict) -> None:
@@ -79,9 +79,10 @@ def test_so_a_ultima_linha_anima(facts: dict) -> None:
 
 
 def test_anteriores_mostram_check(facts: dict) -> None:
-    for line in facts["animNow1"][:-1]:
-        assert line.lstrip().startswith("✓")
-    assert not facts["animNow1"][-1].lstrip().startswith("✓")
+    plain = [ESC_COLOR.sub("", line).strip() for line in facts["animNow1"]]
+    for line in plain[:-1]:
+        assert line.startswith("✓")
+    assert not plain[-1].startswith("✓")
 
 
 def test_icone_parado_com_still(facts: dict) -> None:
@@ -100,3 +101,66 @@ def test_no_color_nenhuma_linha_leva_cor_das_etapas(facts: dict) -> None:
 def test_nenhuma_linha_passa_da_largura(facts: dict) -> None:
     assert facts["widths"], "sem linhas"
     assert all(width <= facts["width"] for width in facts["widths"]), facts["widths"]
+
+
+# -- respiração (breathe) e brilho (shimmer)
+def _close(rgb: list[int], target: list[int], tol: int = 3) -> bool:
+    return all(abs(a - b) <= tol for a, b in zip(rgb, target))
+
+
+def test_breathe_rosa_da_marca_em_0_e_1600(facts: dict) -> None:
+    assert facts["breathe0"] == [255, 110, 180]
+    assert facts["breathe1600"] == [255, 110, 180]
+
+
+def test_breathe_no_meio_do_ciclo_fica_perto_do_rosa_escuro(facts: dict) -> None:
+    assert _close(facts["breathe800"], [194, 69, 127])
+
+
+def test_breathe_muda_so_em_passos_de_83_ms(facts: dict) -> None:
+    assert facts["breathe0"] == facts["breathe80"]
+
+
+def test_shimmer_texto_visivel_igual_ao_original(facts: dict) -> None:
+    assert facts["shimmerPlain"] == "Executando comando"
+
+
+def test_shimmer_muda_entre_0_e_166(facts: dict) -> None:
+    assert facts["shimmer0"] != facts["shimmer166"]
+
+
+# -- fechamento (done)
+def _strip(lines: list[str]) -> list[str]:
+    return [line.strip() for line in lines]
+
+
+def test_logo_apos_at_a_ultima_linha_e_pronto_e_as_etapas_acendem_em_sequencia(facts: dict) -> None:
+    at = _strip(facts["doneAt"])
+    assert at[-1] == "✓ Pronto · 3 s · 120 tokens"
+    mid = _strip(facts["doneMid"])
+    assert mid[-1] == "✓ Pronto · 3 s · 120 tokens"
+    checks = [line.startswith("✓") for line in mid[:-1]]
+    assert any(checks) and not all(checks), mid  # com now = at + 60, nem todas têm ✓
+
+
+def test_depois_de_2s_sai_so_a_linha_de_pronto(facts: dict) -> None:
+    after = _strip(facts["doneAfter"])
+    assert after == ["✓ Pronto · 3 s · 120 tokens"]
+
+
+def test_still_mostra_todas_as_etapas_com_check(facts: dict) -> None:
+    lines = _strip(facts["doneStill"])
+    assert all(line.startswith("✓") for line in lines[:-1]), lines
+    assert lines[-1] == "✓ Pronto · 3 s · 120 tokens"
+
+
+# -- caixa: barra com barRgb ou accent do tema
+def test_barra_usa_barrgb_quando_informada(facts: dict) -> None:
+    assert facts["barRgbRows"], "sem linha de barra"
+    assert all("38;2;1;2;3m" in line for line in facts["barRgbRows"]), facts["barRgbRows"]
+
+
+def test_barra_sem_barrgb_usa_a_accent_do_tema(facts: dict) -> None:
+    assert facts["barAccentRows"], "sem linha de barra"
+    assert all("<accent>▌</>" in line for line in facts["barAccentRows"]), facts["barAccentRows"]
+    assert all("38;2" not in line for line in facts["barAccentRows"])

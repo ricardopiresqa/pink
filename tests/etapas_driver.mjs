@@ -69,4 +69,27 @@ const long = [{ key: "investigate", detail: "x".repeat(200), count: 1 }, { key: 
 out.widths = ui.stageLines(colored, long, { now: 0, width: 40 }).map((line) => ui.visible(line));
 out.width = 40;
 
+// -- respiração, brilho e fechamento (Renoir)
+const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, "");
+out.breathe0 = ui.breathe(0);
+out.breathe1600 = ui.breathe(1600);
+out.breathe800 = ui.breathe(800);
+out.breathe80 = ui.breathe(80);
+out.shimmerPlain = strip(ui.shimmer("Executando comando", [255, 170, 140], 0));
+out.shimmer0 = ui.shimmer("Executando comando", [255, 170, 140], 0);
+out.shimmer166 = ui.shimmer("Executando comando", [255, 170, 140], 166);
+
+const doneState = { at: 1000, summary: "3 s · 120 tokens" };
+out.doneAt = ui.stageLines(colored, sample, { now: 1000, done: doneState, width: 80 }).map(strip);
+out.doneMid = ui.stageLines(colored, sample, { now: 1060, done: doneState, width: 80 }).map(strip);
+out.doneAfter = ui.stageLines(colored, sample, { now: 3000, done: doneState, width: 80 }).map(strip);
+out.doneStill = ui.stageLines(colored, sample, { now: 1060, still: true, done: doneState, width: 80 }).map(strip);
+
+// caixa: barra com barRgb e a cor accent do tema sem barRgb
+const accentTheme = { fg: (name, text) => (name === "accent" ? `<accent>${text}</>` : text), bg: (_n, text) => text };
+const boxRgb = ui.inputBox({ theme: accentTheme, content: ["abc"], width: 60, label: "x", hints: "", barRgb: [1, 2, 3] });
+const boxAccent = ui.inputBox({ theme: accentTheme, content: ["abc"], width: 60, label: "x", hints: "" });
+out.barRgbRows = boxRgb.filter((line) => line.includes("▌"));
+out.barAccentRows = boxAccent.filter((line) => line.includes("▌"));
+
 process.stdout.write(JSON.stringify(out) + "\n");

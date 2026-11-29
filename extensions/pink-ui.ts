@@ -107,7 +107,7 @@ export function homeBottomPad(rows, headerHeight, editorHeight) {
 	return Math.max(0, rows - 1 - headerHeight - editorHeight);
 }
 
-export function inputBox({ theme, content, width, label, inline = false, hints = BOX_HINTS, mic = "" }) {
+export function inputBox({ theme, content, width, label, inline = false, hints = BOX_HINTS, mic = "", barRgb = undefined }) {
 	// `content` are the lines of the built-in editor without its top and bottom borders; the box is exactly `width` wide.
 	// Barra rosa cheia à esquerda + fundo, como a barra do OpenCode (owner 2026-10-29, pink.3; antes era a borda inteira);
 	// `inline`: o rótulo "Build · modelo" fica à direita da primeira linha (o editor foi desenhado mais estreito para caber);
@@ -118,7 +118,8 @@ export function inputBox({ theme, content, width, label, inline = false, hints =
 	// a faixa do texto ficava preta e só o rodapé da caixa ficava rosado
 	const open = theme.bg ? theme.bg("userMessageBg", "\u0000").split("\u0000")[0] : "";
 	const keep = (value) => (open ? value.replace(/\x1b\[(?:0|49)?m/g, (reset) => reset + open) : value);
-	const row = (value) => `${theme.fg("accent", BAR)}${panel(keep(` ${pad(fit(value, text), text)} `))}`;
+	const bar = barRgb && !process.env.NO_COLOR ? `\x1b[38;2;${barRgb.join(";")}m${BAR}\x1b[39m` : theme.fg("accent", BAR);
+	const row = (value) => `${bar}${panel(keep(` ${pad(fit(value, text), text)} `))}`;
 	const hint = hints ? theme.fg("dim", hints) : "";
 	const lines = inline && label ? [footerLine({ theme, width: text, left: content[0] ?? "", right: label }), ...content.slice(1)] : content;
 	const own = !inline && label && visible(label) + 1 + visible(hint) > text;
@@ -319,16 +320,39 @@ const ABOVE_BOX = "pink-acima-da-caixa";
 
 // etapas do trabalho acima da caixa (owner 2026-11-28): a atual anima com ícone e cor próprios, as que passaram ficam com ✓;
 // vêm dos eventos reais (ferramenta chamada, texto da resposta), nunca de um texto inventado
-const rgb = (r, g, b) => (text) => (process.env.NO_COLOR ? text : `\x1b[38;2;${r};${g};${b}m${text}\x1b[39m`);
+// cores do Renoir (2026-11-28): leitura numa rampa fria derivada do rosa, só o build no rosa da marca, pêssego nas validações;
+// amarelo fica para "esperando você"; todas ≥ 7:1 no fundo escuro do Pink
+const paint = (r, g, b, text) => (process.env.NO_COLOR ? text : `\x1b[38;2;${r};${g};${b}m${text}\x1b[39m`);
+const rgb = (r, g, b) => Object.assign((text) => paint(r, g, b, text), { rgb: [r, g, b] });
+export const PINK_RGB = [255, 110, 180];
+const GREEN = rgb(74, 222, 128);
 export const STAGES = {
-	interpret: { frames: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], color: rgb(45, 212, 191), label: t("Interpretando solicitação", "Interpretando la solicitud", "Reading the request") },
-	map: { frames: ["◇", "◈", "◆", "◈"], color: rgb(167, 139, 250), label: t("Mapeando o projeto", "Mapeando el proyecto", "Mapping the project") },
-	investigate: { frames: ["○", "◎", "◉", "◎"], color: rgb(96, 165, 250), label: t("Investigando", "Investigando", "Investigating") },
-	build: { frames: ["⠿", "⠾", "⠽", "⠻", "⠟", "⠯", "⠷"], color: rgb(244, 114, 182), label: t("Elaborando a implementação", "Elaborando la implementación", "Writing the change") },
-	validate: { frames: ["◐", "◓", "◑", "◒"], color: rgb(250, 204, 21), label: t("Executando validações", "Ejecutando validaciones", "Running checks") },
-	command: { frames: ["◐", "◓", "◑", "◒"], color: rgb(250, 204, 21), label: t("Executando comando", "Ejecutando comando", "Running a command") },
-	answer: { frames: ["✓"], color: rgb(74, 222, 128), label: t("Escrevendo a resposta", "Escribiendo la respuesta", "Writing the answer") },
+	interpret: { frames: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], color: rgb(216, 180, 255), label: t("Interpretando solicitação", "Interpretando la solicitud", "Reading the request") },
+	map: { frames: ["◇", "◈", "◆", "◈"], color: rgb(190, 150, 255), label: t("Mapeando o projeto", "Mapeando el proyecto", "Mapping the project") },
+	investigate: { frames: ["○", "◎", "◉", "◎"], color: rgb(160, 160, 255), label: t("Investigando", "Investigando", "Investigating") },
+	build: { frames: ["⠿", "⠾", "⠽", "⠻", "⠟", "⠯", "⠷"], color: rgb(...PINK_RGB), label: t("Elaborando a implementação", "Elaborando la implementación", "Writing the change") },
+	validate: { frames: ["◐", "◓", "◑", "◒"], color: rgb(255, 170, 140), label: t("Executando validações", "Ejecutando validaciones", "Running checks") },
+	command: { frames: ["◐", "◓", "◑", "◒"], color: rgb(255, 170, 140), label: t("Executando comando", "Ejecutando comando", "Running a command") },
+	answer: { frames: ["✓"], color: GREEN, label: t("Escrevendo a resposta", "Escribiendo la respuesta", "Writing the answer") },
 };
+// todo efeito anda a no máximo 12 quadros/s: o tempo vira passos de 83 ms (o redesenho vem do spinner do motor)
+const FRAME_MS = 83;
+const still = () => !!process.env.PINK_REDUCED_MOTION;  // NO_COLOR tira só a cor (o padrão no-color.org), não o movimento
+const mix = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
+
+// barra que respira (Renoir): enquanto o agente trabalha, a ▌ vai do rosa da marca ao rosa escuro em ciclos de 1,6 s
+export function breathe(now = Date.now(), period = 1600) {
+	const step = Math.floor(now / FRAME_MS) * FRAME_MS;
+	return mix(PINK_RGB, [194, 69, 127], (1 - Math.cos((2 * Math.PI * (step % period)) / period)) / 2);
+}
+
+// brilho (shimmer): uma faixa de 3 letras, a cor da etapa com 35% de branco, percorre o rótulo da etapa atual
+export function shimmer(text, color, now = Date.now()) {
+	const chars = [...text];
+	const at = (Math.floor(now / FRAME_MS) % (chars.length + 6)) - 3;
+	const light = mix(color, [255, 255, 255], 0.35);
+	return chars.map((char, i) => (Math.abs(i - at) <= 1 ? paint(...light, char) : paint(...color, char))).join("");
+}
 const TEST_COMMAND = /\b(test|tests|pytest|jest|vitest|mocha|playwright|maestro|go test|cargo test|npm (run )?test|ruff|eslint|tsc|lint|check|verify)\b/i;
 const base = (value) => String(value ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
 
@@ -351,15 +375,23 @@ export function pushStage(trail, stage) {
 	return [...trail, { ...stage, count: 1 }].slice(-6);
 }
 
-export function stageLines(theme, trail, { now = Date.now(), still = !!process.env.PINK_REDUCED_MOTION, width = 80 } = {}) {
-	return trail.map((stage, index) => {
+// done: { at, summary } — fechamento (Renoir): os ✓ acendem em sequência (40 ms cada, até 300 ms) e "✓ Pronto · tempo ·
+// tokens" fica verde 2 s; depois só a linha de resumo, em cinza, até o próximo pedido
+export const DONE_GREEN_MS = 2000;
+export function stageLines(theme, trail, { now = Date.now(), still: stopped = still(), width = 80, done = undefined } = {}) {
+	const ready = done ? `${t("Pronto", "Listo", "Done")}${done.summary ? ` · ${done.summary}` : ""}` : "";
+	if (done && now - done.at >= DONE_GREEN_MS) return [fit(`  ${theme.fg("muted", `✓ ${ready}`)}`, width)];
+	const lit = done ? (stopped ? trail.length : Math.floor((now - done.at) / Math.min(40, 300 / Math.max(1, trail.length)))) : trail.length - 1;
+	const lines = trail.map((stage, index) => {
 		const spec = STAGES[stage.key] ?? STAGES.investigate;
-		const current = index === trail.length - 1;
 		const detail = stage.detail ? theme.fg("dim", ` · ${stage.detail}${stage.count > 1 ? ` (+${stage.count - 1})` : ""}`) : "";
-		if (!current) return fit(`  ${rgb(74, 222, 128)("✓")} ${theme.fg("muted", spec.label)}${detail}`, width);
-		const icon = spec.frames[still ? 0 : Math.floor(now / 110) % spec.frames.length];
-		return fit(`  ${spec.color(icon)} ${spec.color(`${spec.label}...`)}${detail}`, width);
+		if (done) return fit(`  ${index < lit ? GREEN("✓") : theme.fg("dim", "·")} ${theme.fg("muted", spec.label)}${detail}`, width);
+		if (index < lit) return fit(`  ${GREEN("✓")} ${theme.fg("muted", spec.label)}${detail}`, width);
+		const icon = spec.frames[stopped ? 0 : Math.floor(now / FRAME_MS) % spec.frames.length];
+		const label = stopped ? spec.color(`${spec.label}...`) : `${shimmer(spec.label, spec.color.rgb, now)}${spec.color("...")}`;
+		return fit(`  ${spec.color(icon)} ${label}${detail}`, width);
 	});
+	return done ? [...lines, fit(`  ${GREEN(`✓ ${ready}`)}`, width)] : lines;
 }
 const BELOW_BOX = "pink-subagentes-embaixo";
 export const THREE_COLUMNS = 150; // >= 150: sessões, conversa e contexto
@@ -1073,7 +1105,8 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 			const bar = framed() && mic ? micBar(theme, mic.view()) : undefined;
 			const working = globalThis.__pinkAgentBusy === true || (typeof ctx.isIdle === "function" && !ctx.isIdle());
 			// tela inicial: a linha de atalhos embaixo já tem as dicas; na caixa ficam só o modelo e o microfone (owner 2026-11-28)
-			const box = inputBox({ theme, content, width: outer, label, inline, mic: bar?.text, ...(working ? { hints: WORK_HINTS } : state.home ? { hints: "" } : {}) });
+			const box = inputBox({ theme, content, width: outer, label, inline, mic: bar?.text, ...(working ? { hints: WORK_HINTS } : state.home ? { hints: "" } : {}),
+				...(working && !still() ? { barRgb: breathe() } : {}) });  // a barra respira só com o agente trabalhando
 			state.micHits = bar && box.micAt ? { y: box.micAt.y, spans: bar.spans.map((span) => ({ ...span, from: margin + box.micAt.x + span.from, to: margin + box.micAt.x + span.to })) } : undefined;
 			const lines = box.map((line) => " ".repeat(margin) + line);
 			if (!state.home) return lines;
@@ -1769,7 +1802,9 @@ function registerOpenCodeFunctions(pink) {
 		// fábrica, não [""]: a lista vira Text(""), que não desenha nada, e o "Trabalhando" ficava colado (owner 2026-11-25)
 		// as etapas (interpretar, mapear, investigar...) vão aqui, embaixo do "Trabalhando"; o spinner do motor já redesenha a tela
 		PINK.stages = [{ key: "interpret", count: 1 }];
-		ctx.ui.setWidget?.(ABOVE_BOX, (_tui, theme) => ({ render: (width) => [...stageLines(theme, PINK.stages ?? [], { width }), ""], invalidate() {} }), { placement: "aboveEditor" });
+		PINK.stagesDone = undefined;
+		for (const timer of PINK.doneTimers ?? []) clearTimeout(timer);
+		ctx.ui.setWidget?.(ABOVE_BOX, (_tui, theme) => ({ render: (width) => [...stageLines(theme, PINK.stages ?? [], { width, done: PINK.stagesDone }), ""], invalidate() {} }), { placement: "aboveEditor" });
 		ctx.ui.setWidget?.(BELOW_BOX, (_tui, theme) => ({
 			render: (width) => belowBox(theme, width, { agents: [...runningSubagents(PINK.subagents), ...dagAgentsCached(ctx.cwd)], side: globalThis.__pinkRightOn === true }),
 			invalidate() {},
@@ -1779,9 +1814,17 @@ function registerOpenCodeFunctions(pink) {
 		clearInterval(PINK.runTimer);
 		PINK.subagents.clear(); // ferramenta bloqueada ou interrompida não manda tool_result
 		ctx.ui.setWorkingMessage?.();
-		ctx.ui.setWidget?.(ABOVE_BOX, undefined);
 		ctx.ui.setWidget?.(BELOW_BOX, undefined);
-		PINK.stages = undefined;
+		// fechamento: o rastro fica, os ✓ acendem em sequência e o resumo "Pronto" fica verde 2 s, depois cinza até o próximo
+		// pedido; sem o spinner do motor ninguém redesenha, então só estes poucos temporizadores pedem a tela (nenhum em loop)
+		if (PINK.stages?.length) {
+			let summary = "";
+			try { summary = PINK.run ? runLabel(PINK.run.summary()) : ""; } catch {}
+			PINK.stagesDone = { at: Date.now(), summary };
+			const redraw = () => { try { globalThis.__pinkMicTarget?.redraw?.(); } catch {} };  // o editor publica o redesenho da tela
+			PINK.doneTimers = [...Array.from({ length: 8 }, (_, i) => setTimeout(redraw, 40 * (i + 1))), setTimeout(redraw, DONE_GREEN_MS + 20)];
+			for (const timer of PINK.doneTimers) timer.unref?.();
+		} else ctx.ui.setWidget?.(ABOVE_BOX, undefined);
 		if (PINK.run?.last !== undefined) PINK.runOf.set(PINK.run.last, PINK.run.summary());
 		[PINK.lastRun, PINK.lastRunEnd, PINK.run, PINK.runShow] = [PINK.run, Date.now(), undefined, undefined];
 	});
