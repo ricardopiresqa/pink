@@ -124,6 +124,8 @@ out.tabBuild = PINK.agent;
 ui.setMode(ctx, "ask");
 const fresh = await import(uiUrl + "?fresh=ask");
 out.freshAsk = fresh.PINK.permission;
+globalThis.__pinkPermissionSaved = "all";  // owner 2026-11-29: o "permite tudo" voltava ao padrão sozinho ao recarregar
+out.freshAll = (await import(uiUrl + "?fresh=all")).PINK.permission;
 delete globalThis.__pinkPermissionSaved;
 const fresh2 = await import(uiUrl + "?fresh=none");
 out.freshNone = fresh2.PINK.permission;
@@ -362,6 +364,7 @@ def test_the_agent_commands_switch_plan_and_build_like_tab(modes_out: dict) -> N
 
 def test_a_fresh_import_with_the_saved_ask_starts_in_ask(modes_out: dict) -> None:
     assert modes_out["freshAsk"] == "ask" and modes_out["freshNone"] == "edits"
+    assert modes_out["freshAll"] == "all"  # o "permite tudo" vale até fechar o Pink ou trocar o modo, não some ao recarregar
 
 
 def test_the_modes_run_leaves_no_global_behind(modes_out: dict) -> None:
