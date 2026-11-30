@@ -3,6 +3,11 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.43] - 2026-11-30
+
+- Os modelos do gateway Thoth aparecem sozinhos: ao abrir, o Pink pergunta ao provedor `thoth` do `models.json` quais modelos ele serve (`GET /v1/models`) e registra os novos, como o `thoth-pro`. Sem rede, nada muda. `PINK_GATEWAY_MODELS=0` desliga.
+- Escolher no `/model` o modelo que já estava selecionado também desliga o agente externo (antes a caixa seguia dizendo "opencode · deepseek" com `Model: thoth` no topo).
+
 ## [1.0.40] - 2026-11-29
 
 - O Pink registra em `~/.pink/agent/crash.log` quando abre e quando fecha (e o relatório do Node numa falha fatal). Se ele cair de novo sem deixar a linha de saída, sabemos que foi encerrado por fora.
