@@ -80,4 +80,4 @@ def test_runExternal_verifica_o_texto_para_todos_e_o_banco_so_no_opencode() -> N
     # owner 2026-11-29: o texto de limite vale para qualquer agente externo; o banco do opencode só para o opencode
     src = (ROOT / "extensions" / "pink-external-agents.ts").read_text(encoding="utf-8")
     assert 'const opencode = /opencode/i.test(agent.command ?? "");' in src
-    assert 'const limit = result.stopReason !== "error" ? limitError(result, opencode ? probe.id : undefined, since) : undefined;' in src
+    assert 'const limit = result.stopReason !== "error" ? await limitError(result, opencode ? probe.id : undefined, since) : undefined;' in src

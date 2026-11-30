@@ -58,17 +58,93 @@ async function suggestModel(agent: ExternalAgent, tried: string[], task: string,
 	return runExternal(agent, task, cwd, signal, result, emit, start, () => undefined, resume);
 }
 
+// leitura do opencode.db FORA do processo do Pink (owner 2026-11-29, dumps das quedas: o heap do V8 aparecia corrompido e o
+// node:sqlite, lido a cada 2-15 s, era um dos dois códigos nativos no processo). Um node à parte, aberto uma vez, responde cada
+// consulta por uma linha JSON; se ele cair, só ele cai, e a próxima consulta abre outro. Mesmo formato do DatabaseSync, mas
+// assíncrono: prepare(sql).all(...)/get(...) devolvem Promise
+const READER = `const {DatabaseSync}=require("node:sqlite");require("node:readline").createInterface({input:process.stdin}).on("line",(l)=>{let m;try{m=JSON.parse(l)}catch{return}let o;try{const db=new DatabaseSync(m.file,{readOnly:true});try{const s=db.prepare(m.sql);o={id:m.id,rows:m.get?(s.get(...m.params)??null):s.all(...m.params)}}finally{db.close()}}catch(e){o={id:m.id,error:String(e&&e.message||e)}}process.stdout.write(JSON.stringify(o)+"\\n")})`;
+let reader: { child: any; waiting: Map<number, (msg: any) => void>; next: number } | undefined;
+function dbQuery(file: string, sql: string, params: unknown[], get: boolean, timeoutMs = 8000): Promise<any> {
+	if (!reader) {
+		const child = spawn(process.execPath, ["-e", READER], { stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+		const state = { child, waiting: new Map<number, (msg: any) => void>(), next: 0 };
+		let buffer = "";
+		child.stdout.setEncoding("utf8");
+		child.stdout.on("data", (chunk: string) => {
+			buffer += chunk;
+			for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
+				const line = buffer.slice(0, end);
+				buffer = buffer.slice(end + 1);
+				try {
+					const msg = JSON.parse(line);
+					state.waiting.get(msg.id)?.(msg);
+					state.waiting.delete(msg.id);
+				} catch {}
+			}
+		});
+		const gone = () => {
+			if (reader === state) reader = undefined;
+			for (const finish of state.waiting.values()) finish({ error: "leitor do banco saiu" });
+			state.waiting.clear();
+		};
+		child.on("exit", gone);
+		child.on("error", gone);
+		child.unref(); // não segura o Pink aberto na saída
+		child.stdin.unref?.();
+		child.stdout.unref?.();
+		reader = state;
+	}
+	const state = reader;
+	const id = ++state.next;
+	// com consulta pendente o filho segura o processo (senão a resposta nunca chega); sem nenhuma, solta de novo
+	const hold = (on: boolean) => {
+		for (const handle of [state.child, state.child.stdout, state.child.stdin]) on ? handle?.ref?.() : handle?.unref?.();
+	};
+	return new Promise((resolve, reject) => {
+		const timer = setTimeout(() => {
+			state.waiting.delete(id);
+			if (!state.waiting.size) hold(false);
+			// leitor preso: troca por outro, senão a próxima consulta também estoura (Tifa, 1.0.42)
+			if (reader === state) reader = undefined;
+			try {
+				state.child.kill();
+			} catch {}
+			reject(new Error("leitor do banco não respondeu"));
+		}, timeoutMs);
+		if (!state.waiting.size) hold(true);
+		state.waiting.set(id, (msg) => {
+			clearTimeout(timer);
+			state.waiting.delete(id);
+			if (!state.waiting.size) hold(false);
+			if (msg.error) reject(new Error(String(msg.error)));
+			else resolve(msg.rows);
+		});
+		try {
+			state.child.stdin.write(`${JSON.stringify({ id, file, sql, params, get })}\n`);
+		} catch (error) {
+			clearTimeout(timer);
+			state.waiting.delete(id);
+			if (!state.waiting.size) hold(false);
+			reject(error);
+		}
+	});
+}
+export const remoteDb = (file: string) => ({
+	prepare: (sql: string) => ({ all: (...params: unknown[]) => dbQuery(file, sql, params, false), get: (...params: unknown[]) => dbQuery(file, sql, params, true).then((row) => row ?? undefined) }),
+	close() {},
+});
+
 // o erro que o opencode gravou no turno (limite grátis, cota, modelo fora do ar) ou o mesmo aviso no texto da resposta
 const LIMIT_TEXT = /free usage limit|freeusagelimit|usage limit reached|rate.?limit|quota exceeded|insufficient.?quota|model (is )?unavailable|no-route|free-limit|\b429\b/i;
 export function opencodeDbFile(env: NodeJS.ProcessEnv = process.env, home = os.homedir()) {
 	return path.join(env.XDG_DATA_HOME || path.join(home, ".local", "share"), "opencode", "opencode.db");
 }
-export function limitError(result: any, sessionId: string | undefined, since: number, file = opencodeDbFile(), open = (f: string) => new (process.getBuiltinModule?.("node:sqlite") as any).DatabaseSync(f, { readOnly: true })): string | undefined {
+export async function limitError(result: any, sessionId: string | undefined, since: number, file = opencodeDbFile(), open: (f: string) => any = remoteDb): Promise<string | undefined> {
 	if (sessionId && fs.existsSync(file)) {
 		let db: any;
 		try {
 			db = open(file);
-			for (const row of db.prepare("SELECT data FROM session_message WHERE session_id = ? AND time_created >= ? ORDER BY seq DESC LIMIT 5").all(sessionId, since - 1000) as any[]) {
+			for (const row of (await db.prepare("SELECT data FROM session_message WHERE session_id = ? AND time_created >= ? ORDER BY seq DESC LIMIT 5").all(sessionId, since - 1000)) as any[]) {
 				const data = JSON.parse(row.data ?? "{}");
 				const error = data.error ?? data.info?.error;
 				if (error) return String(error.message ?? error.type ?? "erro do provedor");
@@ -666,7 +742,7 @@ export async function runExternal(agent: ExternalAgent, task: string, cwd: strin
 			await runExternal({ ...agent, model, fallback: undefined, single: true } as ExternalAgent, task, cwd, signal, result, emit, start, ask, probe);
 			// limite grátis, cota ou modelo fora do ar: o opencode encerra o turno sem erro no ACP; o erro fica no banco dele
 			// (provider.free-limit, no-route) ou no texto (owner 2026-11-29: "limite grátis tem que entrar na mudança")
-			const limit = result.stopReason !== "error" ? limitError(result, opencode ? probe.id : undefined, since) : undefined; // o banco é só do opencode; o texto vale para todos
+			const limit = result.stopReason !== "error" ? await limitError(result, opencode ? probe.id : undefined, since) : undefined; // o banco é só do opencode; o texto vale para todos
 			if (limit) (result.stopReason = "error"), (result.errorMessage = limit);
 			if (result.stopReason !== "error") {
 				if (model) (agent.model = model), (agent.fallback = chain.slice(index + 1));

@@ -21,6 +21,11 @@ sys.path[:0] = [str(Path(__file__).resolve().parent)]
 
 from test_f50 import built, cli, package_dir  # noqa: E402, F401 - fixtures do pacote construido (cli: instalado com as dependências)
 
+def KEEP(code: str) -> str:
+    # remoteDb usa filho unref: o snippet precisa de um timer ativo até o fim, senão a consulta some
+    return 'const __keep = setInterval(() => {}, 1000);\n' + code + '\nclearInterval(__keep);\n'
+
+
 FAKE_CLAUDE = r"""
 let input = "";
 process.stdin.on("data", (d) => (input += d));
@@ -441,7 +446,7 @@ def ext(package_dir: Path, tmp_path_factory: pytest.TempPathFactory) -> dict:
         (root / name).write_text(body, encoding="utf-8")
         scripts.append(str(root / name))
     url = (package_dir / "examples" / "extensions" / "subagent" / "external.ts").as_uri()
-    done = subprocess.run(["node", "--input-type=module", "-e", DRIVER, url, str(root), *scripts], capture_output=True, text=True, encoding="utf-8", timeout=180, check=False)
+    done = subprocess.run(["node", "--input-type=module", "-e", KEEP(DRIVER), url, str(root), *scripts], capture_output=True, text=True, encoding="utf-8", timeout=180, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
     return json.loads(done.stdout.strip().splitlines()[-1])
 
@@ -526,7 +531,7 @@ def test_permission_says_what_the_agent_wants_to_do(package_dir: Path) -> None:
     # owner 2026-11-25: o opencode pedia permissão só com "bash", e a pessoa permitia no escuro
     url = (package_dir / "examples" / "extensions" / "subagent" / "external.ts").as_uri()
     code = "const m = await import(process.argv[1]); console.log(JSON.stringify([m.permissionText({ title: 'bash', kind: 'execute', rawInput: { command: 'npm i left-pad', description: 'Instala a dependência' } }), m.permissionText({ title: 'edit', kind: 'edit', locations: [{ path: 'C:/p/a.ts' }] }), m.permissionText(undefined)]));"
-    done = subprocess.run(["node", "--input-type=module", "-e", code, url], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
+    done = subprocess.run(["node", "--input-type=module", "-e", KEEP(code), url], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
     bash, edit, empty = json.loads(done.stdout.strip().splitlines()[-1])
     assert bash == "Rodar um comando: bash\nComando: npm i left-pad\nMotivo: Instala a dependência\nSim vale só para esta vez."
@@ -563,9 +568,9 @@ v2.run("h", "root", "Executar Gherkin", "tifa", now - 500000, now - 400000, now 
 v2.run("j", "root", "Reparar build", "yuffie", now - 8000, now - 2000, now - 8000, null, null, now - 8000);
 v2.run("i", "root", "Antigo", "argus", now - 99000, now - 60000, now - 99000, now - 60000, "succeeded", null);
 db.close();
-console.log(JSON.stringify({ items: m.readChildren(file, "root", now), none: m.readChildren(file, "", now), missing: m.readChildren(file + ".nao", "root", now), path: m.opencodeDb({ XDG_DATA_HOME: "/x" }, "/h").replace(/\\/g, "/"), home: m.opencodeDb({}, "/h").replace(/\\/g, "/") }));
+console.log(JSON.stringify({ items: await m.readChildren(file, "root", now), none: await m.readChildren(file, "", now), missing: await m.readChildren(file + ".nao", "root", now), path: m.opencodeDb({ XDG_DATA_HOME: "/x" }, "/h").replace(/\\/g, "/"), home: m.opencodeDb({}, "/h").replace(/\\/g, "/") }));
 """
-    done = subprocess.run(["node", "--input-type=module", "-e", code, url, str(tmp_path / "oc.db")], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
+    done = subprocess.run(["node", "--input-type=module", "-e", KEEP(code), url, str(tmp_path / "oc.db")], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
     out = json.loads(done.stdout.strip().splitlines()[-1])
     rows = [(i["agent"], i["task"], i.get("mark"), i.get("clock"), i["running"]) for i in out["items"]]
@@ -585,7 +590,7 @@ const call = (id) => ({ type: "toolCall", id, name: "tool", arguments: {} });
 const result = { messages: [{ content: [call("a"), call("b")] }], subagents: { a: { agent: "cloud", task: "Reparar build" }, b: { agent: "tifa", task: "Escrever testes" } } };
 console.log(JSON.stringify({ live: m.liveLines(result, 80), text: m.render(result), steps: m.compact(m.steps(result)) }));
 """
-    done = subprocess.run(["node", "--input-type=module", "-e", code, url], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
+    done = subprocess.run(["node", "--input-type=module", "-e", KEEP(code), url], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
     out = json.loads(done.stdout.strip().splitlines()[-1])
     assert [line.strip() for line in out["live"][-3:]] == ["● 2 subagentes lançados", "├ cloud (Reparar build)", "└ tifa (Escrever testes)"] or "subagent" in out["live"][-3]
@@ -601,7 +606,7 @@ const args = { background: true, tasks: [{ agent: "argus", task: "Revisar o diff
 const call = ui.compactToolRenderer("subagent", () => undefined).renderCall(args, theme, { expanded: false, isPartial: false, outputPad: 1, toolCallId: "s1" });
 console.log(JSON.stringify({ lines: call.render(120), none: ui.subagentLaunch({ action: "list" }, theme, 1, 80) }));
 """
-    done = subprocess.run(["node", "--input-type=module", "-e", code, url], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
+    done = subprocess.run(["node", "--input-type=module", "-e", KEEP(code), url], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
     out = json.loads(done.stdout.strip().splitlines()[-1])
     assert "2" in out["lines"][0] and "argus (Revisar o diff)" in out["lines"][1] and "tifa (Testar)" in out["lines"][2] and out["none"] == []
@@ -621,7 +626,7 @@ console.log(JSON.stringify({
   text: m.handoffText("opencode", ["corrige o login", " ", "e roda os testes"]),
 }));
 """
-    done = subprocess.run(["node", "--input-type=module", "-e", code, url], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
+    done = subprocess.run(["node", "--input-type=module", "-e", KEEP(code), url], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
     out = json.loads(done.stdout.strip().splitlines()[-1])
     assert (out["oc"], out["bin"], out["codex"], out["none"]) == (True, True, False, False)
@@ -646,7 +651,7 @@ console.log(JSON.stringify({
   cut: m.contextFor([user("a".repeat(500))], "codex", 100).length < 400,
 }));
 """
-    done = subprocess.run(["node", "--input-type=module", "-e", code, url], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
+    done = subprocess.run(["node", "--input-type=module", "-e", KEEP(code), url], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
     out = json.loads(done.stdout.strip().splitlines()[-1])
     # o codex já viu até a resposta dele: recebe só o que veio depois, com o modelo do Pink identificado
@@ -680,7 +685,7 @@ console.log(JSON.stringify([
   has.call({ fileEntries: [msg("user")] }),
 ]));
 """
-    done = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
+    done = subprocess.run(["node", "--input-type=module", "-e", KEEP(code)], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
     assert json.loads(done.stdout.strip()) == [True, True, False, True]
     # o começo e o fim do turno do /agente chegam a quem reage ao modelo do Pink (mux, /undo, título, notificação, hook Stop)
@@ -767,7 +772,7 @@ const r = { subagents: { s1: { agent: "argus", task: "rev", started: 1000, state
 out.live = a.liveAgents(r, 17000).map((i) => [i.agent, i.mark ?? null, i.clock ?? null, i.running]);
 console.log(JSON.stringify(out));
 """
-    done = subprocess.run(["node", "--input-type=module", "-e", code, ext_url, agente_url], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
+    done = subprocess.run(["node", "--input-type=module", "-e", KEEP(code), ext_url, agente_url], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
     out = json.loads(done.stdout.strip().splitlines()[-1])
     assert out["claudeOpen"] == [["code-reviewer", "Revisar o login", "running"], ["general-purpose", "Auditar", "running"]]
@@ -808,7 +813,7 @@ def session(package_dir: Path, cli: Path) -> dict:
     url = (package_dir / "extensions" / "pink-agente.ts").as_uri()
     installed = cli.parents[2]  # <prefixo>/node_modules/@thothdev/pink: os componentes de tela vêm do pacote instalado
     tui = next(p for p in (installed / "node_modules" / "@earendil-works" / "pi-tui" / "dist" / "index.js", installed.parents[1] / "@earendil-works" / "pi-tui" / "dist" / "index.js") if p.is_file())
-    done = subprocess.run(["node", "--input-type=module", "-e", SESSION_DRIVER, url, tui.as_uri(), (installed / "dist" / "index.js").as_uri()], capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
+    done = subprocess.run(["node", "--input-type=module", "-e", KEEP(SESSION_DRIVER), url, tui.as_uri(), (installed / "dist" / "index.js").as_uri()], capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
     return json.loads(done.stdout.strip().splitlines()[-1])
 
@@ -1044,7 +1049,7 @@ def test_the_pink_mcp_server_runs_a_task_in_pink_and_refuses_to_chain(package_di
     fake.write_text('console.log("pink fez: " + process.argv.slice(2).join(" | ") + " depth=" + process.env.PINK_MCP_DEPTH);\n', encoding="utf-8")
     url = (package_dir / "extensions" / "pink-mcp-server.mjs").as_uri()
     agente = (package_dir / "extensions" / "pink-agente.ts").as_uri()
-    done = subprocess.run(["node", "--input-type=module", "-e", MCP_DRIVER, url, str(fake), agente], capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
+    done = subprocess.run(["node", "--input-type=module", "-e", KEEP(MCP_DRIVER), url, str(fake), agente], capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
     out = json.loads(done.stdout.strip().splitlines()[-1])
     assert out["server"] == "pink" and out["tools"] == ["pink_tarefa"]
@@ -1059,7 +1064,7 @@ def test_the_agent_uses_the_screen_of_the_pink_that_opened_it(package_dir: Path,
     fake.write_text("console.log(1)\n", encoding="utf-8")
     url = (package_dir / "extensions" / "pink-mcp-server.mjs").as_uri()
     agente = (package_dir / "extensions" / "pink-agente.ts").as_uri()
-    done = subprocess.run(["node", "--input-type=module", "-e", MCP_DRIVER, url, str(fake), agente], capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
+    done = subprocess.run(["node", "--input-type=module", "-e", KEEP(MCP_DRIVER), url, str(fake), agente], capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
     out = json.loads(done.stdout.strip().splitlines()[-1])
     assert out["tela"]["tools"] == ["pink_tarefa", "pink_tela"]

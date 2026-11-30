@@ -794,7 +794,8 @@ async function main() {
 		const { rows, inner } = size();
 		const term = new Terminal({ cols: inner, rows, allowProposedApi: true, scrollback: 0 });
 		const banner = path.join(tmpdir(), `pink-exit-${process.pid}-${++opened}.txt`); // o fechamento (logo e resumo) que a sessão escreve ao sair
-		const child = pty.spawn(process.execPath, [CLI, ...args], { name: "xterm-256color", cols: inner, rows, cwd, env: { ...process.env, ...extraEnv, PINK_MUX_CHILD: "1", PINK_MUX_BANNER: banner, PINK_PROGRAM_STATUS: "1", PI_PROGRAM_STATUS: "1" } }); // PINK_ no pacote do Pink (rebrand), PI_ no pi-tui original: o filho informa o estado sem perguntar se o terminal suporta
+		// opções do node (ex.: --no-maglev do pink24) valem também na sessão
+		const child = pty.spawn(process.execPath, [...process.execArgv, CLI, ...args], { name: "xterm-256color", cols: inner, rows, cwd, env: { ...process.env, ...extraEnv, PINK_MUX_CHILD: "1", PINK_MUX_BANNER: banner, PINK_PROGRAM_STATUS: "1", PI_PROGRAM_STATUS: "1" } }); // PINK_ no pacote do Pink (rebrand), PI_ no pi-tui original: o filho informa o estado sem perguntar se o terminal suporta
 		// com o arquivo conhecido, a identidade é o arquivo, não a pasta inteira
 		const resumed = !file && args.some((arg) => FIRST_ONLY.has(arg) || FIRST_ONLY_VALUE.has(arg.split("=")[0]));
 		const session = { term, child, cwd, file, resumed, banner, started: Date.now(), title: "", working: false, attention: false, exited: false, scratch: undefined, agent: extraEnv.PINK_OPEN_AGENT };
@@ -1183,7 +1184,7 @@ const supervised = invoked && process.env.PINK_MUX_SUPERVISED !== "1" && wantsMu
 if (relaunch || supervised) {
 	// PINK_NODE vai junto: o filho já está no node certo e não consulta o registro de novo
 	const env = { ...process.env, ...(relaunch ? { PINK_NODE: relaunch } : {}), ...(supervised ? { PINK_MUX_SUPERVISED: "1" } : {}) };
-	const run = (args, crashed = false) => spawnSync(relaunch || process.execPath, [process.argv[1], ...args], { stdio: "inherit", env: crashed ? { ...env, PINK_MUX_CRASHED: "1" } : env }).status ?? 1;
+	const run = (args, crashed = false) => spawnSync(relaunch || process.execPath, [...process.execArgv, process.argv[1], ...args], { stdio: "inherit", env: crashed ? { ...env, PINK_MUX_CRASHED: "1" } : env }).status ?? 1;
 	process.on("SIGINT", () => {}); // o Ctrl+C é do mux, não deste processo
 	process.exit(supervised ? supervise(process.argv.slice(2), run, (text) => logMux(text, process.env)) : run(process.argv.slice(2)));
 } else if (invoked) await main();

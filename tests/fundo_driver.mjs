@@ -1,3 +1,4 @@
+const __keep = setInterval(() => {}, 1000); // remoteDb usa filho unref: sem timer ativo a consulta some
 // Subagentes em segundo plano do opencode (Pink, card 1dfwh7kh4bu): opencodeBackground, backgroundChanges, backgroundText e o
 // relay (watchChildren -> relayBackground -> send) com node:sqlite falso em pasta temporária e relógio controlado.
 // Uso: node fundo_driver.mjs <pink root>
@@ -15,7 +16,7 @@ const xdg = path.join(scratch, "xdg");
 fs.mkdirSync(path.join(xdg, "opencode"), { recursive: true });
 process.env.XDG_DATA_HOME = xdg; // opencodeDb() lê isto na hora da chamada: o banco é este
 const stubFile = path.join(scratch, "external.mjs");
-fs.writeFileSync(stubFile, "export const closeKept = () => {}, externalAgents = () => [], listModels = () => [], pinkExtras = () => ({}), runExternal = () => {}, subagentEnd = () => false, warmKept = () => {};\n");
+fs.writeFileSync(stubFile, "import { DatabaseSync } from \"node:sqlite\";\nexport const closeKept = () => {}, externalAgents = () => [], listModels = () => [], pinkExtras = () => ({}), runExternal = () => {}, subagentEnd = () => false, warmKept = () => {}, remoteDb = (file) => ({ prepare: (sql) => ({ all: async (...p) => { const d = new DatabaseSync(file, { readOnly: true }); try { return d.prepare(sql).all(...p); } finally { d.close(); } }, get: async (...p) => { const d = new DatabaseSync(file, { readOnly: true }); try { return d.prepare(sql).get(...p) ?? undefined; } finally { d.close(); } } }), close() {} });\n");
 register(new URL("./saida_hooks.mjs", import.meta.url), { data: { stub: stubFile } });
 
 // relógio controlado: o módulo usa Date.now() em todo lugar; os ticks reais (2 s) leem este valor
@@ -48,9 +49,9 @@ child("c1", { agent: "revisor", title: "revisar", busy: clock - 10 * MIN, idle: 
 // ---------- opencodeBackground: filhos diretos, últimas 3 h, com a última mensagem
 {
 	child("c-fora", { agent: "outro", title: "de outro pai", busy: clock - MIN, last: clock, parent: "outra-raiz" });
-	const rows = mod.opencodeBackground(dbFile, "root-1", clock);
+	const rows = await mod.opencodeBackground(dbFile, "root-1", clock);
 	const ids = rows.map((r) => r.id).sort();
-	out.bgQuery = { ids, lastOfC1: rows.find((r) => r.id === "c1")?.last === clock - 9 * MIN, missingRoot: mod.opencodeBackground(dbFile, "", clock).length, noFile: mod.opencodeBackground(path.join(scratch, "nao.db"), "root-1", clock).length };
+	out.bgQuery = { ids, lastOfC1: rows.find((r) => r.id === "c1")?.last === clock - 9 * MIN, missingRoot: (await mod.opencodeBackground(dbFile, "", clock)).length, noFile: (await mod.opencodeBackground(path.join(scratch, "nao.db"), "root-1", clock)).length };
 	db.prepare("DELETE FROM session_v2 WHERE id = 'c-fora'").run();
 }
 

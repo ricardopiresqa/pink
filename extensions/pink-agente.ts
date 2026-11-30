@@ -10,7 +10,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { closeKept, externalAgents, listModels, pinkExtras, runExternal, subagentEnd, warmKept } from "../examples/extensions/subagent/external.ts";
+import { closeKept, externalAgents, listModels, pinkExtras, remoteDb, runExternal, subagentEnd, warmKept } from "../examples/extensions/subagent/external.ts";
 import { bulleted, elapsedLabel, fit, runLabel, shortModel, stallNote, streamedTokens, thinkingLabel, cleanLine as clean, tailLine, thinkingNow, stripThothRules, thothConfigured, toolSummary, userLines, workingLabel, clearDone, showDone, stageLines, trailOf, framedAsk, outputTail, tailRows, exitFailed, QUEUE_HINT, agentMark } from "./pink-ui.ts";
 
 // reabrir o Pink volta ao último usado, modelo logado ou agente (owner 2026-11-28). O agente fica neste arquivo; o modelo
@@ -183,14 +183,15 @@ export function childAgents(rows: any[], now: number) {
 	}
 	return out;
 }
-export function readChildren(file: string, rootId: string, now = Date.now(), open = (f: string) => new (process.getBuiltinModule?.("node:sqlite") as any).DatabaseSync(f, { readOnly: true })) {
+// o banco do opencode é lido fora do processo (remoteDb, ver pink-external-agents): as quatro leituras abaixo são assíncronas
+export async function readChildren(file: string, rootId: string, now = Date.now(), open: (f: string) => any = remoteDb): Promise<any[]> {
 	if (!rootId || !fs.existsSync(file)) return [];
 	let db: any;
 	try {
 		db = open(file);
 		const since = now - 10 * 60000;
-		const has = (table: string) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table));
-		const rows = [...(has("session_v2") ? db.prepare(CHILDREN_SQL).all(rootId, since) : []), ...(has("session") ? db.prepare(LEGACY_SQL).all(rootId, since) : [])];
+		const has = async (table: string) => Boolean(await db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table));
+		const rows = [...((await has("session_v2")) ? await db.prepare(CHILDREN_SQL).all(rootId, since) : []), ...((await has("session")) ? await db.prepare(LEGACY_SQL).all(rootId, since) : [])];
 		return childAgents(rows, now);
 	} catch {
 		return []; // banco trancado, versão sem a tabela ou Node sem node:sqlite: só não mostra
@@ -204,12 +205,12 @@ export function readChildren(file: string, rootId: string, now = Date.now(), ope
 // subagentes em segundo plano do opencode (owner 2026-11-29: "o Cloud parou e o agente não continuou"): no terminal do
 // opencode o pai retoma quando um filho termina; pelo ACP o turno já acabou e ninguém avisa. Filhos diretos das últimas
 // 3 h, com a hora da última mensagem de cada um
-export function opencodeBackground(file: string, rootId: string, now = Date.now(), open = (f: string) => new (process.getBuiltinModule?.("node:sqlite") as any).DatabaseSync(f, { readOnly: true })) {
+export async function opencodeBackground(file: string, rootId: string, now = Date.now(), open: (f: string) => any = remoteDb): Promise<any[]> {
 	if (!rootId || !fs.existsSync(file)) return [];
 	let db: any;
 	try {
 		db = open(file);
-		return db.prepare("SELECT s.id, s.title, s.agent, s.time_busy AS busy, s.time_idle AS idle, s.idle_outcome AS outcome, (SELECT max(m.time_created) FROM session_message m WHERE m.session_id = s.id) AS last FROM session_v2 s WHERE s.parent_id = ? AND s.time_created > ?").all(rootId, now - 3 * 3600000) as any[];
+		return await db.prepare("SELECT s.id, s.title, s.agent, s.time_busy AS busy, s.time_idle AS idle, s.idle_outcome AS outcome, (SELECT max(m.time_created) FROM session_message m WHERE m.session_id = s.id) AS last FROM session_v2 s WHERE s.parent_id = ? AND s.time_created > ?").all(rootId, now - 3 * 3600000) as any[];
 	} catch {
 		return [];
 	} finally {
@@ -248,23 +249,23 @@ export const backgroundText = (finished: any[], dead: any[]) =>
 // o turno do opencode visto pelo banco dele (owner 2026-11-29: compactou e "não voltou"; na verdade um subagente falhou na hora
 // e o opencode ficou esperando para sempre): compactando agora, compactações desde `since`, tempo sem novidade com a sessão
 // ocupada, e se há ferramenta ou subagente ainda rodando (aí o silêncio é trabalho, não trava)
-export function opencodeTurn(file: string, id: string, since: number, now = Date.now(), open = (f: string) => new (process.getBuiltinModule?.("node:sqlite") as any).DatabaseSync(f, { readOnly: true })) {
+export async function opencodeTurn(file: string, id: string, since: number, now = Date.now(), open: (f: string) => any = remoteDb): Promise<any> {
 	if (!id || !fs.existsSync(file)) return undefined;
 	let db: any;
 	try {
 		db = open(file);
-		const session = db.prepare("SELECT time_compacting AS compacting, time_busy AS busy, time_idle AS idle FROM session_v2 WHERE id = ?").get(id);
+		const session = await db.prepare("SELECT time_compacting AS compacting, time_busy AS busy, time_idle AS idle FROM session_v2 WHERE id = ?").get(id);
 		if (!session) return undefined;
-		const compactions = Number(db.prepare("SELECT count(*) AS n FROM session_message WHERE session_id = ? AND type = 'compaction' AND time_created > ?").get(id, since)?.n ?? 0);
-		const last = db.prepare("SELECT id, time_updated AS updated FROM session_message WHERE session_id = ? ORDER BY seq DESC LIMIT 1").get(id);
-		const running = (db.prepare("SELECT data FROM session_part WHERE message_id = ?").all(last?.id ?? "") as any[]).some((row) => {
+		const compactions = Number((await db.prepare("SELECT count(*) AS n FROM session_message WHERE session_id = ? AND type = 'compaction' AND time_created > ?").get(id, since))?.n ?? 0);
+		const last = await db.prepare("SELECT id, time_updated AS updated FROM session_message WHERE session_id = ? ORDER BY seq DESC LIMIT 1").get(id);
+		const running = ((await db.prepare("SELECT data FROM session_part WHERE message_id = ?").all(last?.id ?? "")) as any[]).some((row) => {
 			try {
 				return ["running", "pending"].includes(JSON.parse(row.data)?.state?.status);
 			} catch {
 				return false;
 			}
 		});
-		const child = Number(db.prepare("SELECT count(*) AS n FROM session_v2 WHERE parent_id = ? AND time_busy IS NOT NULL AND (time_idle IS NULL OR time_idle < time_busy)").get(id)?.n ?? 0) > 0;
+		const child = Number((await db.prepare("SELECT count(*) AS n FROM session_v2 WHERE parent_id = ? AND time_busy IS NOT NULL AND (time_idle IS NULL OR time_idle < time_busy)").get(id))?.n ?? 0) > 0;
 		const busy = Boolean(session.busy) && (!session.idle || session.idle < session.busy);
 		return { compacting: Boolean(session.compacting), compactions, inFlight: running || child, quietMs: busy && last?.updated ? now - Number(last.updated) : undefined };
 	} catch {
@@ -615,16 +616,18 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 	let bgFor: string | undefined;
 	let bgPending: { finished: any[]; dead: any[] } = { finished: [], dead: [] };
 	let bgLast = 0;
-	const relayBackground = (dbFile: string) => {
+	const relayBackground = async (dbFile: string) => {
 		const id = active?.resume?.id;
 		if (!id || Date.now() - bgLast < 10000) return;
 		bgLast = Date.now();
+		const rows = await opencodeBackground(dbFile, id);
+		if (active?.resume?.id !== id) return; // trocou de sessão enquanto lia
 		if (bgFor !== id) {
 			bgFor = id;
 			bgSeen = new Map();
 			bgPending = { finished: [], dead: [] };
 		}
-		const changes = backgroundChanges(opencodeBackground(dbFile, id), bgSeen);
+		const changes = backgroundChanges(rows, bgSeen);
 		bgPending.finished.push(...changes.finished);
 		bgPending.dead.push(...changes.dead);
 		if (active?.controller || !screenCtx || (!bgPending.finished.length && !bgPending.dead.length)) return;
@@ -644,11 +647,23 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 	const watchChildren = (ui: any, read = readChildren, dbFile = opencodeDb()) => {
 		if (childTimer || !ui?.setWidget) return;
 		let shown = false;
-		const tick = () => {
+		let reading = false;
+		const tick = async () => {
+			if (reading) return; // a leitura anterior do banco ainda não voltou
+			reading = true;
+			try {
+				await draw();
+			} catch {
+				/* leitor do banco fora: tenta no próximo tique */
+			} finally {
+				reading = false;
+			}
+		};
+		const draw = async () => {
 			// opencode: o banco dele mostra também os de segundo plano; os outros (e o opencode sem node:sqlite): o fluxo
 			const opencode = isOpencode(active?.agent);
-			const fromDb = opencode && active?.resume?.id ? read(dbFile, active.resume.id) : [];
-			if (opencode && active?.resume?.id) relayBackground(dbFile);
+			const fromDb = opencode && active?.resume?.id ? await read(dbFile, active.resume.id) : [];
+			if (opencode && active?.resume?.id) await relayBackground(dbFile);
 			const items = fromDb.length ? fromDb : liveAgents(active?.live, Date.now());
 			(globalThis as any).__pinkAgentChildren = items; // a lateral mostra em SUBAGENTES, abaixo da SESSÃO
 			// segue olhando enquanto o /agente estiver ligado: o agente lança subagente sozinho, depois da resposta
@@ -666,8 +681,8 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 			}) : undefined, { placement: "belowEditor" }); // sem a lateral: embaixo da caixa, como no Claude Code (owner 2026-11-25)
 			screenRef?.requestRender?.(); // a lateral relê a lista mesmo com a conversa parada
 		};
-		tick();
-		childTimer = setInterval(tick, 2000);
+		void tick();
+		childTimer = setInterval(() => void tick(), 2000);
 		// o anel do subagente gira entre uma leitura e outra: só redesenha, sem reler o banco
 		const spin = setInterval(() => {
 			if (!childTimer) return clearInterval(spin);
@@ -856,9 +871,9 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		let resumeAfter = false;
 		let warned = false;
 		const watch = isOpencode(current.agent)
-			? setInterval(() => {
-					const state = current.resume?.id && !controller.signal.aborted ? opencodeTurn(opencodeDb(), current.resume.id, started) : undefined;
-					if (!state) return;
+			? setInterval(async () => {
+					const state = current.resume?.id && !controller.signal.aborted ? await opencodeTurn(opencodeDb(), current.resume.id, started).catch(() => undefined) : undefined;
+					if (!state || controller.signal.aborted) return;
 					if (state.compacting) ctx.ui?.setStatus?.(STATUS, `${name} ${t("compactando a conversa…", "compactando la conversación…", "compacting the conversation…")}`);
 					if (state.compactions > compactions) {
 						compactions = state.compactions;
@@ -903,7 +918,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		if (active === current) {
 			ctx.ui?.setStatus?.(STATUS, `${t("agente", "agente", "agent")}: ${label(current.agent)}`);
 			// a caixa passa a mostrar o modelo que o agente usou de fato, em vez de "modelo padrão"
-			if (!current.agent.model && result.model && result.model !== name) (globalThis as any).__pinkExternalAgent = { name, model: result.model, effort: current.agent.effort };
+			if (result.model && result.model !== name) (globalThis as any).__pinkExternalAgent = { name, model: result.model, effort: current.agent.effort };
 		}
 		const error = result.stopReason === "error" ? String(result.errorMessage ?? t("erro", "error", "error")) : undefined;
 		// o ponto de conexão e o aviso são os do Pink (pink-ui)

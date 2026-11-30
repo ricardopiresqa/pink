@@ -19,7 +19,7 @@ else delete process.env.PINK_MCP_TIMEOUT_MS;
 
 // examples/extensions/subagent/external.ts não existe na árvore do Pink: o import do pink-agente recebe um stub (como no saida_driver)
 const stubFile = path.join(scratch, "external.mjs");
-fs.writeFileSync(stubFile, "export const closeKept = () => {}, externalAgents = () => [], listModels = () => [], pinkExtras = () => ({}), runExternal = () => {}, subagentEnd = () => false, warmKept = () => {};\n");
+fs.writeFileSync(stubFile, "import { DatabaseSync } from \"node:sqlite\";\nexport const closeKept = () => {}, externalAgents = () => [], listModels = () => [], pinkExtras = () => ({}), runExternal = () => {}, subagentEnd = () => false, warmKept = () => {}, remoteDb = (file) => ({ prepare: (sql) => ({ all: async (...p) => { const d = new DatabaseSync(file, { readOnly: true }); try { return d.prepare(sql).all(...p); } finally { d.close(); } }, get: async (...p) => { const d = new DatabaseSync(file, { readOnly: true }); try { return d.prepare(sql).get(...p) ?? undefined; } finally { d.close(); } } }), close() {} });\n");
 process.env.SAIDA_STUB = stubFile;
 register(new URL("./saida_hooks.mjs", import.meta.url));
 const ui = await import(pathToFileURL(path.join(dir, "pink-ui.ts")).href);

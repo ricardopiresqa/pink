@@ -1,3 +1,4 @@
+const __keep = setInterval(() => {}, 1000); // remoteDb usa filho unref: sem timer ativo a consulta some
 // Agentes com modelo opencode/… (Pink, card 1dfwh7kh4bu): asOpencode (com e sem opencode no PATH, reserva lida do arquivo,
 // modelo que não é opencode) e a cadeia de runExternal com um servidor ACP falso (tests/fake_acp.mjs).
 // Pasta temporária e PINK_CODING_AGENT_DIR isolado. Uso: node reserva_opencode_driver.mjs <pink root>
@@ -68,3 +69,4 @@ const texts = (result) => result.messages.flatMap((m) => (m.content ?? []).filte
 
 process.stdout.write(JSON.stringify(out) + "\n");
 process.exit(0);
+clearInterval(__keep);

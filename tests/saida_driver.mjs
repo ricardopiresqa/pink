@@ -11,7 +11,7 @@ const dir = process.argv[2];
 // o driver o troca por um stub; steps, compact e liveLines não chamam o transporte.
 const stubDir = fs.mkdtempSync(path.join(os.tmpdir(), "saida-stub-"));
 const stub = path.join(stubDir, "external.mjs");
-fs.writeFileSync(stub, "export const closeKept = () => {}, externalAgents = () => [], listModels = () => [], pinkExtras = () => ({}), runExternal = () => {}, subagentEnd = () => false, warmKept = () => {};\n");
+fs.writeFileSync(stub, "import { DatabaseSync } from \"node:sqlite\";\nexport const closeKept = () => {}, externalAgents = () => [], listModels = () => [], pinkExtras = () => ({}), runExternal = () => {}, subagentEnd = () => false, warmKept = () => {}, remoteDb = (file) => ({ prepare: (sql) => ({ all: async (...p) => { const d = new DatabaseSync(file, { readOnly: true }); try { return d.prepare(sql).all(...p); } finally { d.close(); } }, get: async (...p) => { const d = new DatabaseSync(file, { readOnly: true }); try { return d.prepare(sql).get(...p) ?? undefined; } finally { d.close(); } } }), close() {} });\n");
 process.env.SAIDA_STUB = stub;
 register(new URL("./saida_hooks.mjs", import.meta.url));
 async function load(name) {

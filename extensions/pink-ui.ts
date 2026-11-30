@@ -104,6 +104,11 @@ export function fit(text, width) {
 	return out;
 }
 
+// como fit, mas deixa claro que foi cortado: a última coluna vira "…"
+export function ellipsis(text, width) {
+	return width > 1 && visible(text) > width ? `${fit(text, width - 1)}…` : fit(text, width);
+}
+
 export function pad(text, width) {
 	return text + " ".repeat(Math.max(0, width - visible(text)));
 }
@@ -178,17 +183,18 @@ export function inputBox({ theme, content, width, label, inline = false, hints =
 	if (own) {
 		// rótulo e dicas não cabem juntos: o rótulo ganha a linha dele, em vez de cortar as dicas; as dicas embaixo,
 		// alinhadas à esquerda com o rótulo (à direita ficavam com um recuo solto na tela dividida, owner 2026-11-26)
-		out = [row(""), ...lines.map(row), row(""), row(theme.fg("muted", label)), row(tip), row("")];
+		// janela estreita: o que não cabe é cortado com "…" em vez de ser cortado seco (owner 2026-11-30); o modelo, no fim do rótulo, encurta primeiro
+		out = [row(""), ...lines.map(row), row(""), row(ellipsis(theme.fg("muted", label), text)), row(ellipsis(tip, text)), row("")];
 		return at(out.length - 2);
 	}
 	// linha vazia também embaixo do rótulo, como a caixa do OpenCode (owner 2026-11-24)
-	out = [row(""), ...lines.map(row), row(""), row(footerLine({ theme, width: text, left, right: tip })), row("")];
+	out = [row(""), ...lines.map(row), row(""), row(ellipsis(footerLine({ theme, width: text, left, right: tip }), text)), row("")];
 	return at(out.length - 2);
 }
 
 export function footerLine({ theme, width, left, right }) {
 	const gap = Math.max(1, width - visible(left) - visible(right));
-	return fit(`${left}${" ".repeat(gap)}${right}`, width);
+	return ellipsis(`${left}${" ".repeat(gap)}${right}`, width);
 }
 
 // "thoth  thoth  off" dizia modelo, provedor e nível sem explicar nada: agora o nome do modelo, o provedor só quando é
@@ -466,7 +472,16 @@ let toastTimer;
 export function toast(ui, text, tone = "warning", ms = 7000) {
 	if (!ui?.setWidget) return;
 	clearTimeout(toastTimer);
-	ui.setWidget("pink-toast", (_screen, theme) => ({ render: (width) => [fit(` ${theme.fg(tone, "●")} ${theme.fg("text", text)}`, width)], invalidate() {} }), { placement: "aboveEditor" });
+	// o tema não tem "info" (nem outras cores fora da lista): cor desconhecida derrubava a sessão ao compactar, a cada reabertura
+	const color = { info: "accent" }[tone] ?? tone;
+	const paint = (theme, name, value) => {
+		try {
+			return theme.fg(name, value);
+		} catch {
+			return theme.fg("accent", value);
+		}
+	};
+	ui.setWidget("pink-toast", (_screen, theme) => ({ render: (width) => [fit(` ${paint(theme, color, "●")} ${theme.fg("text", text)}`, width)], invalidate() {} }), { placement: "aboveEditor" });
 	toastTimer = setTimeout(() => {
 		try {
 			ui.setWidget("pink-toast", undefined);

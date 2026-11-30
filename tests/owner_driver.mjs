@@ -1,3 +1,4 @@
+const __keep = setInterval(() => {}, 1000); // remoteDb usa filho unref: sem timer ativo a consulta some
 // Dona das sessões de agente (1.0.42, card 1dfwh7kh4bu): lateral que mostra a agente só com a dona ativa (ou irmã),
 // lista salva com a dona por arquivo, e o banco do opencode (opencodeTurn) com node:sqlite em pasta temporária.
 // Uso: node owner_driver.mjs <pink root>
@@ -13,7 +14,7 @@ const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "owner-"));
 process.env.PINK_CODING_AGENT_DIR = path.join(scratch, "agent");
 // examples/extensions/subagent/external.ts não existe na árvore do Pink: o pink-agente recebe um stub (como no saida_driver)
 const stubFile = path.join(scratch, "external.mjs");
-fs.writeFileSync(stubFile, "export const closeKept = () => {}, externalAgents = () => [], listModels = () => [], pinkExtras = () => ({}), runExternal = () => {}, subagentEnd = () => false, warmKept = () => {};\n");
+fs.writeFileSync(stubFile, "import { DatabaseSync } from \"node:sqlite\";\nexport const closeKept = () => {}, externalAgents = () => [], listModels = () => [], pinkExtras = () => ({}), runExternal = () => {}, subagentEnd = () => false, warmKept = () => {}, remoteDb = (file) => ({ prepare: (sql) => ({ all: async (...p) => { const d = new DatabaseSync(file, { readOnly: true }); try { return d.prepare(sql).all(...p); } finally { d.close(); } }, get: async (...p) => { const d = new DatabaseSync(file, { readOnly: true }); try { return d.prepare(sql).get(...p) ?? undefined; } finally { d.close(); } } }), close() {} });\n");
 register(new URL("./saida_hooks.mjs", import.meta.url), { data: { stub: stubFile } });
 const mux = await import(pathToFileURL(path.join(root, "mux", "pink.mjs")).href);
 const agente = await import(pathToFileURL(path.join(root, "extensions", "pink-agente.ts")).href);
@@ -63,24 +64,25 @@ db.prepare("INSERT INTO session_v2 VALUES (?,?,?,?,?)").run("s1", null, null, 50
 db.prepare("INSERT INTO session_message VALUES (?,?,?,?,?,?)").run("m1", "s1", 1, "compaction", 600, 600);
 db.prepare("INSERT INTO session_message VALUES (?,?,?,?,?,?)").run("m2", "s1", 2, "assistant", 700, 700);
 db.prepare("INSERT INTO session_part VALUES (?,?,?)").run("p1", "m2", JSON.stringify({ state: { status: "completed" } }));
-const turn = (id = "s1", since = 0, now = NOW) => agente.opencodeTurn(dbFile, id, since, now);
-const base = turn();
+const turn = async (id = "s1", since = 0, now = NOW) => agente.opencodeTurn(dbFile, id, since, now);
+const base = await turn();
 out.turnBase = { compacting: base.compacting, compactions: base.compactions, inFlight: base.inFlight, quiet: base.quietMs };
-out.turnSinceCount = turn("s1", 650).compactions; // só a compactação depois de 650
+out.turnSinceCount = (await turn("s1", 650)).compactions; // só a compactação depois de 650
 db.prepare("UPDATE session_v2 SET time_compacting = 900 WHERE id = 's1'").run();
-out.turnCompacting = turn().compacting;
+out.turnCompacting = (await turn()).compacting;
 db.prepare("UPDATE session_v2 SET time_compacting = NULL WHERE id = 's1'").run();
 db.prepare("INSERT INTO session_part VALUES (?,?,?)").run("p2", "m2", JSON.stringify({ state: { status: "running" } }));
-out.turnRunning = turn().inFlight;
+out.turnRunning = (await turn()).inFlight;
 db.prepare("DELETE FROM session_part WHERE id = 'p2'").run();
 db.prepare("INSERT INTO session_v2 VALUES (?,?,?,?,?)").run("filha", "s1", null, 650, null); // subagente ocupado
-out.turnChildBusy = turn().inFlight;
+out.turnChildBusy = (await turn()).inFlight;
 db.prepare("DELETE FROM session_v2 WHERE id = 'filha'").run();
-out.turnUnknown = turn("nao-existe") ?? null;
-out.turnNoFile = agente.opencodeTurn(path.join(scratch, "nao.db"), "s1", 0, NOW) ?? null;
+out.turnUnknown = await turn("nao-existe") ?? null;
+out.turnNoFile = await agente.opencodeTurn(path.join(scratch, "nao.db"), "s1", 0, NOW) ?? null;
 db.close();
 
 out.stallMs = agente.STALL_MS;
 out.resumeMentionsText = agente.resumeText("faça X").includes("Pedido: faça X");
 
 process.stdout.write(JSON.stringify(out) + "\n");
+clearInterval(__keep);

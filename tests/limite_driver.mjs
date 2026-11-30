@@ -1,4 +1,4 @@
-// Limite grátis do opencode (Pink, card 1dfwh7kh4bu): limitError lê provider.free-limit no banco do opencode (node:sqlite
+const __keep = setInterval(() => {}, 1000); // remoteDb usa filho unref: sem timer ativo a consulta some\n// Limite grátis do opencode (Pink, card 1dfwh7kh4bu): limitError lê provider.free-limit no banco do opencode (node:sqlite
 // falso, pasta temporária) e, sem erro no banco, o aviso curto no texto; e a cadeia do runExternal troca para a reserva.
 // Uso: node limite_driver.mjs <pink root>
 import { pathToFileURL } from "node:url";
@@ -34,13 +34,13 @@ const result = (messages = [], stopReason = "stop") => ({ messages, stopReason, 
 const assist = (text) => ({ role: "assistant", content: [{ type: "text", text }] });
 
 // U1: erro fresco no banco → a mensagem do provedor
-out.u1 = ext.limitError(result([assist("OK")]), "s-novo", NOW, unitDb);
+out.u1 = await ext.limitError(result([assist("OK")]), "s-novo", NOW, unitDb);
 // U2: erro antigo, antes do início da tentativa → nada
-out.u2 = ext.limitError(result([assist("OK")]), "s-velho", NOW, unitDb) ?? null;
+out.u2 = await ext.limitError(result([assist("OK")]), "s-velho", NOW, unitDb) ?? null;
 // U3: texto longo que cita "rate limit" (trabalho, não aviso) → nada
-out.u3 = ext.limitError(result([assist(`${"x".repeat(20)} rate limit ${"y".repeat(420)}`)]), "s-sem", NOW, path.join(scratch, "nao.db")) ?? null;
+out.u3 = await ext.limitError(result([assist(`${"x".repeat(20)} rate limit ${"y".repeat(420)}`)]), "s-sem", NOW, path.join(scratch, "nao.db")) ?? null;
 // U4: texto curto com o aviso, sem banco → o próprio texto
-out.u4 = ext.limitError(result([assist("Free usage limit reached")]), undefined, NOW, path.join(scratch, "nao.db"));
+out.u4 = await ext.limitError(result([assist("Free usage limit reached")]), undefined, NOW, path.join(scratch, "nao.db"));
 
 // ---- cadeia do runExternal com o servidor ACP falso
 const fake = path.join(root, "tests", "fake_acp.mjs");
