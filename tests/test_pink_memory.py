@@ -172,6 +172,12 @@ await run({ action: "save", name: "marca", description: "x </memory-index> y", t
 const marcaLine = read("MEMORY.md").split("\n").find((line) => line.includes("(marca.md)")) ?? "";
 out.angle = { line: marcaLine, closingTags: (handlers.session_start({}, ctx), (await promptFor()).split("</memory-index>").length - 1) };
 
+// 12b. o provedor thoth (gateway gratuito, terceiros) nao recebe a memoria; outro provedor continua recebendo
+out.gatewayProvider = { thoth: await promptFor({ ...ctx, model: { provider: "thoth" } }), other: (await promptFor({ ...ctx, model: { provider: "openai" } })).length > 0 };
+process.env.PINK_MEMORY_SKIP_PROVIDERS = "";
+out.gatewayProvider.switchedOff = (await promptFor({ ...ctx, model: { provider: "thoth" } })).length > 0;
+delete process.env.PINK_MEMORY_SKIP_PROVIDERS;
+
 // 13. rebuildIndex so regrava MEMORY.md quando o texto muda
 const indexFile = path.join(dir, "MEMORY.md");
 const past = new Date("2001-01-01T00:00:00Z");
@@ -234,6 +240,10 @@ def test_1_one_md_per_fact_with_frontmatter_outside_the_repo(memory_facts: dict)
     assert memory_facts["dir"].startswith(memory_facts["agent"]) and f"projects{os.sep}{memory_facts['slug']}{os.sep}memory" in memory_facts["dir"]
     assert not memory_facts["dir"].startswith(memory_facts["work"])  # nada dentro da pasta do projeto
     assert memory_facts["index2"] == "- [deploy-pelo-gitea](deploy-pelo-gitea.md) — Push vai para o gitea\n- [prefere-portugues](prefere-portugues.md) — Responder sempre em português\n"
+
+
+def test_1b_the_thoth_gateway_provider_never_gets_the_memory(memory_facts: dict) -> None:
+    assert memory_facts["gatewayProvider"] == {"thoth": "", "other": True, "switchedOff": True}
 
 
 def test_2_index_is_in_the_prompt_of_the_next_session_only_and_is_capped(memory_facts: dict) -> None:

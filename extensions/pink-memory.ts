@@ -219,9 +219,16 @@ export default function (pink: any) {
 	});
 	pink.registerTool(memoryTool((ctx) => ctx?.cwd ?? cwd));
 	// seção do prompt, como as outras extensões do Pink: devolver systemPrompt apagaria as seções delas
-	pink.on("before_agent_start", async (event: any) => {
-		if (!section) return;
+	pink.on("before_agent_start", async (event: any, ctx: any) => {
 		const sections = event?.systemPromptOptions?.sections;
+		// o gateway thoth gratuito reparte o prompt por provedores de terceiros (e o PRO por vários ao mesmo tempo): a memória, que
+		// é sobre a pessoa e os projetos dela, não vai para lá. PINK_MEMORY_SKIP_PROVIDERS="" (vazio) volta a mandar.
+		const skip = (process.env.PINK_MEMORY_SKIP_PROVIDERS ?? "thoth").split(",").map((p) => p.trim()).filter(Boolean);
+		if (ctx?.model?.provider && skip.includes(ctx.model.provider)) {
+			if (sections && typeof sections === "object") delete sections.pink_memory;
+			return;
+		}
+		if (!section) return;
 		if (sections && typeof sections === "object") sections.pink_memory = section;
 		else return { systemPrompt: `${event?.systemPrompt ?? ""}\n\n${section}` };
 	});
