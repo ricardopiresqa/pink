@@ -4,7 +4,7 @@
   "package_json": {
     "set": {
       "name": "@thothdev/pink",
-      "version": "1.0.42",
+      "version": "1.0.43",
       "description": "Open-source AI coding agent for the terminal that also drives Claude Code, Codex, OpenCode and other agents, with parallel sessions, visible plan and changes, and real undo.",
       "keywords": ["ai", "ai-agent", "ai-coding", "coding-agent", "coding-assistant", "agentic-ai", "llm", "cli", "tui", "terminal", "developer-tools", "claude-code", "codex", "opencode", "gemini", "qwen", "mcp", "multi-agent"],
       "homepage": "https://pink.thothdev.ia.br",
@@ -100,6 +100,10 @@
     {
       "from": "extensions/pink-notify.ts",
       "to": "extensions/pink-notify.ts"
+    },
+    {
+      "from": "extensions/pink-gateway.ts",
+      "to": "extensions/pink-gateway.ts"
     },
     {
       "from": "extensions/pink-web.ts",
@@ -2100,14 +2104,14 @@
       "id": "remember-model-selector",
       "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
       "find": "await this.session.setModel(model,{persist}),",
-      "replace": "await this.session.setModel(model,{persist:persist||!!globalThis.__pinkRememberModel}),",
+      "replace": "await this.session.setModel(model,{persist:persist||!!globalThis.__pinkRememberModel}),globalThis.__pinkModelPicked?.(),",
       "count": 1
     },
     {
       "id": "remember-model-selector-module",
       "file": "dist/modes/interactive/interactive-mode.js",
       "find": "                    await this.session.setModel(model, { persist });",
-      "replace": "                    await this.session.setModel(model, { persist: persist || !!globalThis.__pinkRememberModel }); // Pink: o último modelo escolhido volta ao reabrir",
+      "replace": "                    await this.session.setModel(model, { persist: persist || !!globalThis.__pinkRememberModel }); // Pink: o último modelo escolhido volta ao reabrir\n                    globalThis.__pinkModelPicked?.(); // Pink: escolher o modelo que já era o atual também desliga o agente externo",
       "count": 1
     },
     {

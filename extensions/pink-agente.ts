@@ -1167,6 +1167,16 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		ctx?.ui?.notify?.(t(`Voltou ao Pink (${was} desligado).`, `Volviste a Pink (${was} apagado).`, `Back to Pink (${was} off).`), "info");
 	});
 
+	// o seletor /model avisa a escolha da pessoa mesmo quando é o modelo que já estava (aí o motor não emite model_select e o
+	// agente externo continuava ligado: o rótulo dizia "opencode · deepseek" com "Model: thoth" no topo)
+	(globalThis as any).__pinkModelPicked = () => {
+		if (!active) return;
+		const was = active.agent.name;
+		if (active.controller) active.handoff = [...(active.queue ?? [])];
+		stop(menuCtx);
+		menuCtx?.ui?.notify?.(t(`Voltou ao Pink (${was} desligado).`, `Volviste a Pink (${was} apagado).`, `Back to Pink (${was} off).`), "info");
+	};
+
 	// abrir o Pink com o agente do último uso: só ao abrir o Pink na tela (não no pink -p, no RPC, num /new ou /resume, nem
 	// com --model na linha de comando, que é uma escolha explícita)
 	pink.on("session_start", async (event: any, ctx: any) => {
