@@ -115,7 +115,7 @@ def test_the_pi_licence_and_the_notice_travel_with_the_fork() -> None:
 def test_the_fork_is_the_patch_and_the_pi_code_is_not_in_the_repository() -> None:
     tracked_or_present = [path for path in PINK.rglob("*") if path.is_file() and not {".cache", "out", "tests", ".git", "node_modules"} & set(path.relative_to(PINK).parts)]
     own_code = [path for path in tracked_or_present if path.suffix in {".js", ".mjs", ".ts"}]
-    assert sorted(path.relative_to(PINK).as_posix() for path in own_code) == ["extensions/pink-agente.ts", "extensions/pink-context.ts", "extensions/pink-external-agents.ts", "extensions/pink-hooks.ts", "extensions/pink-i18n.ts", "extensions/pink-loop.ts", "extensions/pink-lsp.ts", "extensions/pink-mcp-server.mjs", "extensions/pink-memory.ts", "extensions/pink-microfone.ts", "extensions/pink-natives.ts", "extensions/pink-notify.ts", "extensions/pink-permissions.ts", "extensions/pink-review.ts", "extensions/pink-rules.ts", "extensions/pink-sandbox.ts", "extensions/pink-sessions-bus.ts", "extensions/pink-shell-bg.ts", "extensions/pink-skill-propose.ts", "extensions/pink-skills.ts", "extensions/pink-subagent-bg.ts", "extensions/pink-tela.ts", "extensions/pink-ui.ts", "extensions/pink-web.ts", "mux/pink.mjs", "theme/make_themes.mjs"]  # Pink's own interface, the natives (card 1dfwh7kffk2), the multi-session sidebar (card 1dfwh7kffcu), the theme converter and the cards 1dfwh7kfzfa-g (extensoes embutidas); nothing of Pi's
+    assert sorted(path.relative_to(PINK).as_posix() for path in own_code) == ["extensions/pink-agente.ts", "extensions/pink-context.ts", "extensions/pink-external-agents.ts", "extensions/pink-hooks.ts", "extensions/pink-i18n.ts", "extensions/pink-loop.ts", "extensions/pink-lsp.ts", "extensions/pink-mcp-server.mjs", "extensions/pink-equipe.ts", "extensions/pink-memory.ts", "extensions/pink-microfone.ts", "extensions/pink-natives.ts", "extensions/pink-notify.ts", "extensions/pink-permissions.ts", "extensions/pink-review.ts", "extensions/pink-rules.ts", "extensions/pink-sandbox.ts", "extensions/pink-sessions-bus.ts", "extensions/pink-shell-bg.ts", "extensions/pink-skill-propose.ts", "extensions/pink-skills.ts", "extensions/pink-subagent-bg.ts", "extensions/pink-tela.ts", "extensions/pink-ui.ts", "extensions/pink-web.ts", "mux/pink.mjs", "theme/make_themes.mjs"]  # Pink's own interface, the natives (card 1dfwh7kffk2), the multi-session sidebar (card 1dfwh7kffcu), the theme converter and the cards 1dfwh7kfzfa-g (extensoes embutidas); nothing of Pi's
     assert "earendil" not in (PINK / "extensions" / "pink-ui.ts").read_text(encoding="utf-8").replace("@earendil-works/pi-coding-agent", "").replace("@earendil-works/pi-tui", "")  # it imports the engine, it does not copy it
     assert (PINK / "build_pink.py").is_file() and (PINK / "rebrand.json").is_file()
 
@@ -395,10 +395,12 @@ def test_the_side_columns_show_what_pink_really_knows(ui_facts: dict) -> None:
     assert left["rows"] == 20 and left["widths"] == [32] and right["rows"] == 30 and right["widths"] == [36]  # colunas de largura fixa, na altura toda
     assert "SESSÕES" in left["text"] and "▌ Revisar autenticação" in left["text"] and "+ Nova sessão /new" in left["text"] and "5 ativas" in left["last"]
     assert "FERRAMENTAS" not in left["short"]  # baixa demais: as ferramentas saem antes das sessões
-    for text in ("CONTEXTO", "46k tokens · 36% de 128k", "PLANO  1/3", "✓ Revisar middleware", "◐ Escrever teste", "○ Validar regressão",
+    # 1.0.42: o contexto saiu da lateral (o medidor já está na barra de cima, ver test_the_frame_picks...)
+    for text in ("PLANO  1/3", "✓ Revisar middleware", "◐ Escrever teste", "○ Validar regressão",
                  "ALTERAÇÕES  2", "● editado", "● novo", "SESSÃO", "734.8K entrada │ 36.7K saída", "projeto thoth"):
         assert text in right["text"], text
-    assert "$" not in right["text"] and "$0.12 gasto" in right["empty"] and "ainda sem medida" in right["empty"]  # custo só quando existe
+    assert "CONTEXTO" not in right["text"] and "CONTEXTO" not in right["empty"]
+    assert "$" not in right["text"] and "$0.12 gasto" in right["empty"]  # custo só quando existe (a seção CONTEXTO, com "ainda sem medida", saiu em 1.0.42)
     assert right["cut"] == 5  # altura pequena: corta embaixo, nunca passa da coluna
     assert ui_facts["changes"] == [{"path": "tests/auth.test.ts", "status": "novo"}, {"path": "src/a.ts", "status": "editado"}]
 
@@ -413,7 +415,7 @@ def test_the_frame_picks_the_columns_by_width_and_the_bars_by_height(ui_facts: d
     assert ui_facts["frame"]["barRows"] == [1, 1, 2, 2] and ui_facts["topBarLow"] == 1
     top = ui_facts["topBar"]
     assert all(top[w]["width"] == int(w) for w in top)
-    assert "pink 9.9" in top["180"]["text"] and "~/studio" in top["180"]["text"] and "feature/x" in top["180"]["text"] and "PLANO" in top["180"]["text"] and "THOTH" not in top["180"]["text"] and "36% · 46k / 128k" in top["180"]["text"]
+    assert "pink 9.9" in top["180"]["text"] and "~/studio" in top["180"]["text"] and "feature/x" in top["180"]["text"] and "PLANO" in top["180"]["text"] and "THOTH" not in top["180"]["text"] and "46k tokens · 36% de 128k" in top["180"]["text"]
     assert "%" not in top["110"]["text"] and "feature/x" in top["110"]["text"]  # estreito: some o medidor
     assert "feature/x" not in top["70"]["text"] and "PLANO" in top["70"]["text"]  # mais estreito: some a branch
     assert "%" not in ui_facts["topBarNoContext"]  # contexto ainda não medido: o medidor não aparece
@@ -544,7 +546,7 @@ def test_the_package_ships_the_interface_and_loads_it_by_default(package_dir: Pa
 # ================================================================================================ the OpenCode functions (owner 2026-10-28)
 def test_the_opencode_commands_are_registered_and_the_palette_lists_them_in_portuguese(ui_facts: dict) -> None:
     oc = ui_facts["opencode"]
-    assert oc["commands"] == ["build", "delete-session", "details", "help", "init", "lateral", "modo", "plan", "redo", "session-open", "sessions", "themes", "todos", "undo"]
+    assert oc["commands"] == ["build", "delete-session", "details", "efeitos", "help", "init", "lateral", "modo", "plan", "redo", "session-open", "sessions", "themes", "todos", "undo"]  # efeitos: /efeitos (movimento e cor)
     assert oc["events"][-1] == "session_start" and {"agent_start", "tool_call", "before_agent_start"} <= set(oc["events"])
     assert oc["palette"] == {"first": "/new  Nova sessão", "hasUndo": True, "extra": "/minha  Do usuário", "undoOnce": 1}
 
@@ -606,9 +608,9 @@ def test_in_a_real_terminal_the_frame_shows_three_two_or_one_column_by_width(cli
     (tmp_path / ".pink" / "agent" / "settings.json").write_text(json.dumps({"defaultProvider": "fake", "defaultModel": "ok"}), encoding="utf-8")
     steps = [(None, 6.0), ("\r", 6.0), ("oi pink", 1.0), ("\r", 10.0), ((170, 40), 3.0), ((130, 40), 3.0), ((100, 30), 3.0), ((170, 16), 3.0)]
     wide, middle, narrow, low = ("\n".join(screen) for screen in run_tui(cli, tmp_path, steps, columns=170, rows=40)[4:])
-    assert "SESSÕES" in wide and "CONTEXTO" in wide and "● pong" in wide and "> oi pink" in wide and "Pink · ok · " in wide and "BUILD" in wide and "THOTH · BUILD" not in wide and "▌" in wide
-    assert "SESSÕES" not in middle and "CONTEXTO" in middle and "pong" in middle
-    assert "SESSÕES" not in narrow and "CONTEXTO" not in narrow and "pong" in narrow and "ctrl+p comandos" in narrow
+    assert "SESSÕES" in wide and "PLANO" in wide and "● pong" in wide and "> oi pink" in wide and "Pink · ok · " in wide and "BUILD" in wide and "THOTH · BUILD" not in wide and "▌" in wide
+    assert "SESSÕES" not in middle and "PLANO" in middle and "pong" in middle
+    assert "SESSÕES" not in narrow and "PLANO" not in narrow and "pong" in narrow and "ctrl+p comandos" in narrow
     assert "SESSÕES" in low and "pong" in low and len(low.splitlines()) <= 16  # altura pequena: a moldura encolhe, não quebra
 
 
@@ -682,7 +684,7 @@ def test_notification_when_done_out_of_focus_and_undo_survives_reopening_the_ses
     assert n["mac"] == "osascript" and n["linux"] == "notify-send" and n["osc"] == "\x1b]777;notify;Pink;a b\x07" and n["injection"] and n["oscControls"] == "\x1b]777;notify;Pink;a b  c\x07"  # Argus N1
     assert ui_facts["saved"] == {"found": True, "storeFromHere": True, "otherId": True, "gone": True, "otherRepo": True, "badTree": True}  # Argus S1
     chunk = (package_dir / MAIN_CHUNK).read_text(encoding="utf-8")
-    assert '"pink-ui.ts"),path5.join(getPackageDir(),"extensions","pink-notify.ts"),path5.join(getPackageDir(),"extensions","pink-natives.ts"),path5.join(getPackageDir(),"extensions","pink-web.ts"),path5.join(getPackageDir(),"extensions","pink-shell-bg.ts"),path5.join(getPackageDir(),"extensions","pink-agente.ts"),path5.join(getPackageDir(),"extensions","pink-memory.ts"),path5.join(getPackageDir(),"extensions","pink-sessions-bus.ts"),path5.join(getPackageDir(),"extensions","pink-loop.ts"),path5.join(getPackageDir(),"extensions","pink-skills.ts"),path5.join(getPackageDir(),"extensions","pink-context.ts"),path5.join(getPackageDir(),"extensions","pink-lsp.ts"),path5.join(getPackageDir(),"extensions","pink-rules.ts"),path5.join(getPackageDir(),"extensions","pink-review.ts"),path5.join(getPackageDir(),"extensions","pink-skill-propose.ts"),path5.join(getPackageDir(),"extensions","pink-sandbox.ts"),path5.join(getPackageDir(),"extensions","pink-tela.ts"),path5.join(getPackageDir(),"extensions","pink-microfone.ts")]' in chunk  # card 1dfwh7kg5bv: /tela; cards 1dfwh7kfzfa-g, 1dfwh7kfzxt e 1dfwh7kfzxv: as extensões embutidas, na ordem do pacote
+    assert '"pink-ui.ts"),path5.join(getPackageDir(),"extensions","pink-notify.ts"),path5.join(getPackageDir(),"extensions","pink-natives.ts"),path5.join(getPackageDir(),"extensions","pink-web.ts"),path5.join(getPackageDir(),"extensions","pink-shell-bg.ts"),path5.join(getPackageDir(),"extensions","pink-agente.ts"),path5.join(getPackageDir(),"extensions","pink-memory.ts"),path5.join(getPackageDir(),"extensions","pink-sessions-bus.ts"),path5.join(getPackageDir(),"extensions","pink-loop.ts"),path5.join(getPackageDir(),"extensions","pink-skills.ts"),path5.join(getPackageDir(),"extensions","pink-context.ts"),path5.join(getPackageDir(),"extensions","pink-lsp.ts"),path5.join(getPackageDir(),"extensions","pink-rules.ts"),path5.join(getPackageDir(),"extensions","pink-review.ts"),path5.join(getPackageDir(),"extensions","pink-skill-propose.ts"),path5.join(getPackageDir(),"extensions","pink-sandbox.ts"),path5.join(getPackageDir(),"extensions","pink-tela.ts"),path5.join(getPackageDir(),"extensions","pink-microfone.ts"),path5.join(getPackageDir(),"extensions","pink-equipe.ts")]' in chunk  # card 1dfwh7kg5bv: /tela; cards 1dfwh7kfzfa-g, 1dfwh7kfzxt e 1dfwh7kfzxv: as extensões embutidas, na ordem do pacote
 
 
 def test_web_search_and_page_reading_are_native_hosted_on_openai_local_elsewhere(ui_facts: dict, package_dir: Path) -> None:
@@ -733,7 +735,8 @@ def test_the_sidebar_lists_running_subagents_and_only_the_latest_changes(ui_fact
     s = ui_facts["pink3"]["sideAgents"]
     assert s["tracked"] == 1 and s["cleared"] == 0 and s["none"] is False
     text = s["text"]
-    assert "SUBAGENTES  3" in text and "● cloud implementa" in text and "2m 5s" in text and "● tifa testa o login" in text and "1m 5s" in text
+    # o glifo do agente gira com o tempo (◜, ●…): a linha confere pelo texto, não pelo ícone
+    assert "SUBAGENTES  3" in text and "cloud implementa" in text and "2m 5s" in text and "tifa testa o login" in text and "1m 5s" in text
     assert ui_facts["pink3"]["sideAgents"]["short"] == [12, True]  # coluna cheia não esconde quem está trabalhando
     assert text.index("SESSÃO") < text.index("SUBAGENTES")  # owner 2026-11-25: abaixo da SESSÃO, no espaço livre
     assert "ALTERAÇÕES  8" in text and "+3 anteriores" in text and "f7.py" in text and "f2.py" not in text
@@ -896,11 +899,11 @@ def test_subagents_are_native_the_pi_example_loaded_always(package_dir: Path) ->
     assert loader + ',path5.join(getPackageDir(),"examples","extensions","questionnaire.ts"),' in chunk  # card 1dfwh7kfmqn: pergunta com opções
     questionnaire = (package_dir / "examples" / "extensions" / "questionnaire.ts").read_text(encoding="utf-8")
     assert 'if (ctx.mode !== "tui")' in questionnaire and 'label: (globalThis.__pinkT?.("Escrever outra resposta.", "Escribir otra respuesta.", "Type something.")' in questionnaire  # sem tela não trava; tela em português
-    assert chunk.count(loader) == 1 and '"pink-microfone.ts")],' + loader in chunk  # depois do ternário: fora do interruptor da interface; /review, /skill-nova e /sandbox (1dfwh7kfzxu) entram antes do subagente
+    assert chunk.count(loader) == 1 and '"pink-equipe.ts")],' + loader in chunk  # depois do ternário: fora do interruptor da interface; /review, /skill-nova e /sandbox (1dfwh7kfzxu) entram antes do subagente
     example = package_dir / "examples" / "extensions" / "subagent"
     index, agents = (example / "index.ts").read_text(encoding="utf-8"), (example / "agents.ts").read_text(encoding="utf-8")
     assert 'new Map<string, AgentConfig>([["general", { name: "general"' in agents  # o general existe sem nenhum .md
-    assert "if (process.env.PINK_SUBAGENT) return;" in index and 'env: { ...process.env, PINK_SUBAGENT: "1" },' in index  # sem aninhar
+    assert "if (process.env.PINK_SUBAGENT) return;" in index and 'env: { ...process.env, PINK_SUBAGENT: "1", PINK_SUBAGENT_AGENT: agent.name },' in index  # sem aninhar; o nome do agente vai ao filho (modelo reserva)
     assert 'params.agentScope ?? (trusted ? "both" : "user")' in index and 'args.agentScope ?? "auto"' in index
     gate = index[index.index('(agentScope === "project" || agentScope === "both") &&'):index.index("const requestedAgentNames")]
     assert not re.search(r"confirmProjectAgents\s*(&&|\|\|)", gate) and "!trusted" in gate  # Argus: fora de pasta confiável o modelo não pula a confirmação

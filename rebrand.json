@@ -4,7 +4,7 @@
   "package_json": {
     "set": {
       "name": "@thothdev/pink",
-      "version": "1.0.41",
+      "version": "1.0.42",
       "description": "Open-source AI coding agent for the terminal that also drives Claude Code, Codex, OpenCode and other agents, with parallel sessions, visible plan and changes, and real undo.",
       "keywords": ["ai", "ai-agent", "ai-coding", "coding-agent", "coding-assistant", "agentic-ai", "llm", "cli", "tui", "terminal", "developer-tools", "claude-code", "codex", "opencode", "gemini", "qwen", "mcp", "multi-agent"],
       "homepage": "https://pink.thothdev.ia.br",
@@ -161,6 +161,10 @@
     {
       "from": "extensions/pink-skill-propose.ts",
       "to": "extensions/pink-skill-propose.ts"
+    },
+    {
+      "from": "extensions/pink-equipe.ts",
+      "to": "extensions/pink-equipe.ts"
     },
     {
       "from": "extensions/pink-sandbox.ts",
@@ -2393,7 +2397,7 @@
       "id": "builtin-ui-extension",
       "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
       "find": "resolvedExtensionPaths=resolveCliPaths(cwd,parsed.extensions)",
-      "replace": "resolvedExtensionPaths=[path5.join(getPackageDir(),\"extensions\",\"pink-permissions.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-hooks.ts\"),...process.env.PINK_NO_BUILTIN_UI?[]:[path5.join(getPackageDir(),\"extensions\",\"pink-ui.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-notify.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-natives.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-web.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-shell-bg.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-agente.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-memory.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-sessions-bus.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-loop.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-skills.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-context.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-lsp.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-rules.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-review.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-skill-propose.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-sandbox.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-tela.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-microfone.ts\")],path5.join(getPackageDir(),\"examples\",\"extensions\",\"subagent\",\"index.ts\"),path5.join(getPackageDir(),\"examples\",\"extensions\",\"questionnaire.ts\"),...(resolveCliPaths(cwd,parsed.extensions)??[])]",
+      "replace": "resolvedExtensionPaths=[path5.join(getPackageDir(),\"extensions\",\"pink-permissions.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-hooks.ts\"),...process.env.PINK_NO_BUILTIN_UI?[]:[path5.join(getPackageDir(),\"extensions\",\"pink-ui.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-notify.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-natives.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-web.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-shell-bg.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-agente.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-memory.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-sessions-bus.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-loop.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-skills.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-context.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-lsp.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-rules.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-review.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-skill-propose.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-sandbox.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-tela.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-microfone.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-equipe.ts\")],path5.join(getPackageDir(),\"examples\",\"extensions\",\"subagent\",\"index.ts\"),path5.join(getPackageDir(),\"examples\",\"extensions\",\"questionnaire.ts\"),...(resolveCliPaths(cwd,parsed.extensions)??[])]",
       "count": 1
     },
     {
@@ -2429,7 +2433,7 @@
       "file": "examples/extensions/subagent/index.ts",
       "count": 1,
       "find": "\t\t\t\tshell: false,",
-      "replace": "\t\t\t\tenv: { ...process.env, PINK_SUBAGENT: \"1\" },\n\t\t\t\tshell: false,"
+      "replace": "\t\t\t\tenv: { ...process.env, PINK_SUBAGENT: \"1\", PINK_SUBAGENT_AGENT: agent.name },\n\t\t\t\tshell: false,"
     },
     {
       "id": "subagent-scope-by-trust",
@@ -2604,6 +2608,22 @@
       "file": "dist/core/settings-defaults.js",
       "find": "enableInstallTelemetry: true,",
       "replace": "enableInstallTelemetry: false,",
+      "count": 1
+    },
+    {
+      "id": "uncaught-exit-code",
+      "_why": "owner 2026-11-29: sessao do mux que cai por erro nao tratado sai com 70 (nao 1) para o mux reabrir sozinho, como ja faz com queda nativa",
+      "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
+      "find": "process.exit(1)}async checkShutdownRequested(){",
+      "replace": "process.exit(process.env.PINK_MUX_CHILD===\"1\"?70:1)}async checkShutdownRequested(){",
+      "count": 1
+    },
+    {
+      "id": "segmenter-safe",
+      "_why": "owner 2026-11-29: Intl.Segmenter do V8 devolveu numero no iterador ('Iterator result -117440512 is not an object') e derrubou o Pink no Node 24 e no 26; lista pronta, recria o segmentador e cai para codepoints. shortcut: no fallback por codepoint, emoji com modificador, familia e bandeira medem diferente (so se o nativo falhar duas vezes seguidas)",
+      "file": "dist/bundle/chunks/chunk-T726RZZU.js",
+      "find": "var graphemeSegmenter=new Intl.Segmenter(void 0,{granularity:\"grapheme\"}),wordSegmenter=new Intl.Segmenter(void 0,{granularity:\"word\"});",
+      "replace": "var __pinkSafeSegmenter=(kind)=>{let native=new Intl.Segmenter(void 0,{granularity:kind});const plain=(text)=>{let out=[],index=0;for(const ch of String(text)){out.push(kind===\"word\"?{segment:ch,index,input:text,isWordLike:/[\\p{L}\\p{N}_]/u.test(ch)}:{segment:ch,index,input:text});index+=ch.length}return out};return{segment(text){try{return Array.from(native.segment(text))}catch{try{native=new Intl.Segmenter(void 0,{granularity:kind});return Array.from(native.segment(text))}catch{return plain(text)}}},resolvedOptions(){return native.resolvedOptions()}}},graphemeSegmenter=__pinkSafeSegmenter(\"grapheme\"),wordSegmenter=__pinkSafeSegmenter(\"word\");",
       "count": 1
     },
     {
@@ -3185,14 +3205,14 @@
       "file": "examples/extensions/subagent/index.ts",
       "count": 1,
       "find": "import { createBackground } from \"./background.ts\"; // Pink: subagente em segundo plano",
-      "replace": "import { createBackground } from \"./background.ts\"; // Pink: subagente em segundo plano\nimport { runExternal } from \"./external.ts\"; // Pink: agentes instalados (claude, codex, ACP)"
+      "replace": "import { createBackground } from \"./background.ts\"; // Pink: subagente em segundo plano\nimport { asOpencode, runExternal } from \"./external.ts\"; // Pink: agentes instalados (claude, codex, ACP)"
     },
     {
       "id": "subagent-external-agents-run",
       "file": "examples/extensions/subagent/index.ts",
       "count": 1,
       "find": "\ttry {\n\t\tif (agent.systemPrompt.trim()) {",
-      "replace": "\t// Pink: agente instalado (claude, codex, ACP) roda o programa dele, com o login e a cota dele\n\tif ((agent as any).external) return runExternal(agent as any, task, cwd ?? defaultCwd, signal, currentResult, emitUpdate);\n\ttry {\n\t\tif (agent.systemPrompt.trim()) {"
+      "replace": "\t// Pink: agente instalado (claude, codex, ACP) roda o programa dele, com o login e a cota dele\n\tif ((agent as any).external) return runExternal(agent as any, task, cwd ?? defaultCwd, signal, currentResult, emitUpdate);\n\t// Pink: agente criado com modelo opencode/… roda pelo opencode (o Pink não tem o Zen), com a reserva dele\n\tconst viaOpencode = asOpencode(agent);\n\tif (viaOpencode) return runExternal(viaOpencode, task, cwd ?? defaultCwd, signal, currentResult, emitUpdate);\n\ttry {\n\t\tif (agent.systemPrompt.trim()) {"
     },
     {
       "id": "subagent-external-agents-ask",

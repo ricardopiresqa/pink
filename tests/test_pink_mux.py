@@ -94,7 +94,21 @@ const muxLog = [];
 m.logMux("aberto · node v26", { PINK_CODING_AGENT_DIR: process.env.TEMP || process.env.TMPDIR || "/tmp" }, (file, text) => muxLog.push([file.replace(/\\/g, "/"), text]));
 facts.muxLog = muxLog;
 // owner 2026-11-29: o node 26 quebra nativamente; PINK_NODE reabre o Pink em outro node (nunca no mesmo, nem num caminho que não existe)
-facts.otherNode = [m.otherNode({ PINK_NODE: process.execPath }), m.otherNode({ PINK_NODE: "C:/nao/existe/node.exe" }), m.otherNode({}), m.otherNode({ PINK_NODE: process.execPath }, "C:/Windows/System32/cmd.exe") === process.execPath];
+// o registro (HKCU\Environment) tem PINK_NODE nesta máquina: os casos de env passam um registro falso, para não depender dele
+const semRegistro = () => undefined;
+facts.otherNode = [m.otherNode({ PINK_NODE: process.execPath }, process.execPath, semRegistro), m.otherNode({ PINK_NODE: "C:/nao/existe/node.exe" }, process.execPath, semRegistro), m.otherNode({}, process.execPath, semRegistro), m.otherNode({ PINK_NODE: process.execPath }, "C:/Windows/System32/cmd.exe", semRegistro) === process.execPath];
+// registryEnv: lê REG_SZ do HKCU\Environment; só no Windows; expande %VAR%; falha de reg.exe ou valor ausente viram undefined
+const regOut = (line) => () => ({ stdout: `\r\nHKEY_CURRENT_USER\\Environment\r\n    PINK_NODE    ${line}\r\n` });
+facts.registry = {
+	sz: m.registryEnv("PINK_NODE", "win32", regOut("REG_SZ    C:\\x\\node.exe")),
+	linux: m.registryEnv("PINK_NODE", "linux", regOut("REG_SZ    C:\\x\\node.exe")),
+	expand: m.registryEnv("PINK_NODE", "win32", regOut("REG_EXPAND_SZ    %SystemRoot%\\node.exe")),
+	throws: m.registryEnv("PINK_NODE", "win32", () => { throw new Error("reg sumiu"); }),
+	ausente: m.registryEnv("PINK_NODE", "win32", () => ({ stdout: "\r\nHKEY_CURRENT_USER\\Environment\r\n" })),
+	// o registro é consultado quando o env não tem PINK_NODE: devolve o node atual? não, um outro (existe e é diferente)
+	consultado: m.otherNode({}, "C:/Windows/System32/cmd.exe", () => process.execPath) === process.execPath,
+	envGanha: m.otherNode({ PINK_NODE: "C:/nao/existe/node.exe" }, process.execPath, () => process.execPath),
+};
 // seletor da nova sessão: sessões salvas de várias pastas num diretório temporário
 const fs = await import("node:fs");
 const os = await import("node:os");
@@ -169,6 +183,33 @@ def test_the_sidebar_opens_only_in_an_interactive_terminal_and_can_be_turned_off
 def test_pink_node_relaunches_only_in_a_different_existing_node(facts: dict) -> None:
     # JSON perde undefined: vira None
     assert facts["otherNode"] == [None, None, None, True]
+
+
+def test_registry_reads_pink_node_only_on_windows(facts: dict) -> None:
+    reg = facts["registry"]
+    assert reg["sz"] == "C:\\x\\node.exe"
+    assert reg.get("linux") is None  # fora do Windows não há registro (undefined some do JSON: .get)
+
+
+def test_registry_expands_percent_variables(facts: dict) -> None:
+    reg = facts["registry"]
+    assert reg["expand"] == os.environ.get("SystemRoot", "%SystemRoot%") + "\\node.exe"
+
+
+def test_registry_failures_mean_no_other_node(facts: dict) -> None:
+    assert facts["registry"].get("throws") is None and facts["registry"].get("ausente") is None
+
+
+def test_registry_is_used_only_without_env_and_env_wins(facts: dict) -> None:
+    reg = facts["registry"]
+    assert reg["consultado"] is True  # sem PINK_NODE no env, o registro decide
+    assert reg.get("envGanha") is None  # PINK_NODE do env vence e, inexistente, não reabre nada
+
+
+def test_relaunch_passes_pink_node_to_the_child() -> None:
+    # o relançamento roda o módulo de topo (sem import); a linha que repassa PINK_NODE ao filho é checada no fonte
+    source = (ROOT / "mux" / "pink.mjs").read_text(encoding="utf-8")
+    assert "...(relaunch ? { PINK_NODE: relaunch } : {})" in source  # o filho recebe PINK_NODE no env (junto com a supervisão)
 
 
 def test_subcommands_work_after_the_launcher_options(facts: dict) -> None:

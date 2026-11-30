@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PINK = process.env.PINK_MCP_BIN || path.join(here, "..", "dist", "mux", "pink.mjs");
-const LIMIT = Number(process.env.PINK_MCP_TIMEOUT_MS || 15 * 60 * 1000);
+// 5 min (eram 15): com o modelo padrão sem cota, o Pink filho fica tentando de novo e a conversa parecia travada (owner 2026-11-29)
+const LIMIT = Number(process.env.PINK_MCP_TIMEOUT_MS || 5 * 60 * 1000);
 const depth = Number(process.env.PINK_MCP_DEPTH || 0);
 
 const TOOL = {
@@ -59,13 +60,18 @@ export function runPink(task, cwd, start = spawn) {
 		let out = "";
 		let err = "";
 		const child = start(process.execPath, [PINK, "-p", task], { cwd, windowsHide: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PINK_MCP_DEPTH: String(depth + 1) } });
-		const timer = setTimeout(() => child.kill(), LIMIT);
+		let late = false;
+		const timer = setTimeout(() => {
+			late = true;
+			child.kill();
+		}, LIMIT);
 		child.stdout.on("data", (data) => (out += data));
 		child.stderr.on("data", (data) => err.length < 4000 && (err += data));
 		child.on("error", (error) => (err += String(error?.message ?? error)));
 		child.on("close", (code) => {
 			clearTimeout(timer);
-			const text = out.trim() || err.trim().slice(-2000) || `pink saiu com código ${code}`;
+			const why = late ? `O Pink não respondeu em ${Math.round(LIMIT / 60000)} min e foi parado. O modelo padrão dele pode estar sem cota ou sem rede: siga sem o pink_tarefa. ` : "";
+			const text = why + (out.trim() || err.trim().slice(-2000) || `pink saiu com código ${code}`);
 			resolve({ text: text.slice(-60000), error: code !== 0 });
 		});
 	});

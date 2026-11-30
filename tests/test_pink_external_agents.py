@@ -199,8 +199,12 @@ r = await ext.runExternal({ ...agent("codex", "codex", []), model: "gpt-mini" },
 out.codexModel = r.model;
 r = await ext.runExternal({ ...agent("opencode", "acp", ["acp"]), model: "b/2" }, "editar b", root, undefined, fresh(), () => {}, fake(acpJs), say(true));
 out.acpModel = [r.stopReason, r.model];
-r = await ext.runExternal({ ...agent("opencode", "acp", ["acp"]), model: "ruim" }, "editar b", root, undefined, fresh(), () => {}, fake(acpJs), say(true));
+// sem aprovação da pessoa: o modelo ruim não passa, fica o erro (pergunta uma vez e recusa)
+r = await ext.runExternal({ ...agent("opencode", "acp", ["acp"]), model: "ruim" }, "editar b", root, undefined, fresh(), () => {}, fake(acpJs), say(false));
 out.acpBadModel = [r.stopReason, r.errorMessage];
+// aprovada a sugestão (primeiro modelo da lista que não foi tentado): roda de novo nele e responde
+r = await ext.runExternal({ ...agent("opencode", "acp", ["acp"]), model: "ruim" }, "editar b", root, undefined, fresh(), () => {}, fake(acpJs), say(true));
+out.acpSuggest = [r.stopReason, r.model];
 out.listCodex = await ext.listModels(agent("codex", "codex", []), root, fake(codexJs));
 out.listAcp = await ext.listModels(agent("opencode", "acp", ["acp"]), root, fake(acpJs));
 out.listClaude = (await ext.listModels(agent("claude", "claude", []), root)).map((m) => m.id);
@@ -512,8 +516,10 @@ def test_acp_agents_run_a_prompt_and_permissions_become_questions(ext: dict) -> 
 
 def test_questions_name_the_agent_and_the_action(ext: dict) -> None:
     titles = [q["title"] for q in ext["asked"]]
-    assert titles == ["O Codex quer rodar um comando", "O Codex quer rodar um comando", "O opencode pede permissão", "O opencode pede permissão"]
-    assert ext["asked"][0]["body"] == "rm -rf build\nem C:\\proj\nlimpar" and ext["asked"][2]["body"] == "Editar src/b.ts\nSim vale só para esta vez."
+    # owner 2026-11-29: o codex falhou depois das permissões; com reserva esgotada, a sugestão de modelo é perguntada (1 vez)
+    assert titles == ["O Codex quer rodar um comando", "O Codex quer rodar um comando", "Os modelos de codex falharam", "O opencode pede permissão", "O opencode pede permissão"]
+    assert ext["asked"][0]["body"] == "rm -rf build\nem C:\\proj\nlimpar" and ext["asked"][3]["body"] == "Editar src/b.ts\nSim vale só para esta vez."
+    assert "Tentados:" in ext["asked"][2]["body"]
 
 
 def test_permission_says_what_the_agent_wants_to_do(package_dir: Path) -> None:
@@ -948,6 +954,7 @@ def test_the_chosen_model_reaches_each_agent(ext: dict) -> None:
     assert ext["codexModel"] == "gpt-mini"
     assert ext["acpModel"] == ["stop", "b/2"]
     assert ext["acpBadModel"][0] == "error" and "recusou o modelo ruim" in ext["acpBadModel"][1]
+    assert ext["acpSuggest"] == ["stop", "a/1"]  # aprovada: o primeiro modelo da lista que não foi tentado (a/1)
 
 
 def test_model_lists_come_from_each_agent(ext: dict) -> None:
@@ -1068,5 +1075,7 @@ def test_the_subagent_patches_are_in_the_package(package_dir: Path) -> None:
     agents, index = (sub / "agents.ts").read_text(encoding="utf-8"), (sub / "index.ts").read_text(encoding="utf-8")
     assert 'import { externalAgents } from "./external.ts"' in agents and "for (const agent of externalAgents())" in agents
     assert agents.index("externalAgents())") < agents.index('agentMap.set("revisor"')  # o revisor segue sendo o último
-    assert 'import { runExternal } from "./external.ts"' in index and "return runExternal(agent as any, task, cwd ?? defaultCwd, signal, currentResult, emitUpdate)" in index
+    assert 'import { asOpencode, runExternal } from "./external.ts"' in index and "return runExternal(agent as any, task, cwd ?? defaultCwd, signal, currentResult, emitUpdate)" in index
+    # agente com modelo opencode/… (e opencode no PATH) passa pelo asOpencode antes do caminho externo
+    assert "const viaOpencode = asOpencode(agent);" in index and "if (viaOpencode) return runExternal(viaOpencode, task, cwd ?? defaultCwd, signal, currentResult, emitUpdate)" in index
     assert "__pinkExternalAsk = ctx?.hasUI ?" in index

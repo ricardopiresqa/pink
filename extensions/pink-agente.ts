@@ -201,6 +201,115 @@ export function readChildren(file: string, rootId: string, now = Date.now(), ope
 	}
 }
 
+// subagentes em segundo plano do opencode (owner 2026-11-29: "o Cloud parou e o agente não continuou"): no terminal do
+// opencode o pai retoma quando um filho termina; pelo ACP o turno já acabou e ninguém avisa. Filhos diretos das últimas
+// 3 h, com a hora da última mensagem de cada um
+export function opencodeBackground(file: string, rootId: string, now = Date.now(), open = (f: string) => new (process.getBuiltinModule?.("node:sqlite") as any).DatabaseSync(f, { readOnly: true })) {
+	if (!rootId || !fs.existsSync(file)) return [];
+	let db: any;
+	try {
+		db = open(file);
+		return db.prepare("SELECT s.id, s.title, s.agent, s.time_busy AS busy, s.time_idle AS idle, s.idle_outcome AS outcome, (SELECT max(m.time_created) FROM session_message m WHERE m.session_id = s.id) AS last FROM session_v2 s WHERE s.parent_id = ? AND s.time_created > ?").all(rootId, now - 3 * 3600000) as any[];
+	} catch {
+		return [];
+	} finally {
+		try {
+			db?.close?.();
+		} catch {}
+	}
+}
+export const CHILD_DEAD_MS = 10 * 60000;
+// o que mudou desde a última olhada: `seen` guarda o estado de cada filho (running, done, failed, dead); devolve os que
+// terminaram e os que morreram (ocupados sem mensagem nova há 10 min). Na primeira olhada (seen vazio) só o morto conta:
+// o que terminou antes de o Pink abrir já foi entregue
+export function backgroundChanges(rows: any[], seen: Map<string, string>, now = Date.now()) {
+	const first = seen.size === 0;
+	const finished: any[] = [];
+	const dead: any[] = [];
+	for (const row of rows) {
+		const busy = Number(row.busy) || 0;
+		const idle = Number(row.idle) || 0;
+		const state = idle && idle >= busy ? (row.outcome === "failed" ? "failed" : "done") : busy && now - Number(row.last || busy) > CHILD_DEAD_MS ? "dead" : "running";
+		const before = seen.get(row.id);
+		seen.set(row.id, state);
+		if (state === before) continue;
+		if (state === "dead") dead.push(row);
+		else if (state !== "running" && !first && before) finished.push({ ...row, state });
+	}
+	return { finished, dead };
+}
+const childName = (row: any) => `${row.agent ? `${row.agent}: ` : ""}${String(row.title ?? "").trim() || "subagente"}`;
+export const backgroundText = (finished: any[], dead: any[]) =>
+	[
+		finished.length ? t(`Subagentes em segundo plano terminaram: ${finished.map((row) => `${childName(row)} (${row.state === "failed" ? "falhou" : "pronto"})`).join("; ")}. Leia o resultado deles e continue de onde parou.`, `Subagentes en segundo plano terminaron: ${finished.map((row) => `${childName(row)} (${row.state === "failed" ? "falló" : "listo"})`).join("; ")}. Lee su resultado y continúa desde donde quedaste.`, `Background subagents finished: ${finished.map((row) => `${childName(row)} (${row.state === "failed" ? "failed" : "done"})`).join("; ")}. Read their result and continue where you stopped.`) : "",
+		dead.length ? t(`Estes subagentes estão parados há mais de 10 min sem nenhuma mensagem (o processo deles morreu): ${dead.map(childName).join("; ")}. Não espere por eles: confira o que já ficou feito (arquivos, testes) e relance só o que falta, ou faça você mesmo.`, `Estos subagentes están detenidos hace más de 10 min sin ningún mensaje (su proceso murió): ${dead.map(childName).join("; ")}. No los esperes: revisa lo que ya quedó hecho (archivos, pruebas) y relanza solo lo que falta, o hazlo tú.`, `These subagents have been stuck for over 10 min with no message (their process died): ${dead.map(childName).join("; ")}. Don't wait for them: check what is already done (files, tests) and relaunch only what is missing, or do it yourself.`) : "",
+	].filter(Boolean).join("\n\n");
+
+// o turno do opencode visto pelo banco dele (owner 2026-11-29: compactou e "não voltou"; na verdade um subagente falhou na hora
+// e o opencode ficou esperando para sempre): compactando agora, compactações desde `since`, tempo sem novidade com a sessão
+// ocupada, e se há ferramenta ou subagente ainda rodando (aí o silêncio é trabalho, não trava)
+export function opencodeTurn(file: string, id: string, since: number, now = Date.now(), open = (f: string) => new (process.getBuiltinModule?.("node:sqlite") as any).DatabaseSync(f, { readOnly: true })) {
+	if (!id || !fs.existsSync(file)) return undefined;
+	let db: any;
+	try {
+		db = open(file);
+		const session = db.prepare("SELECT time_compacting AS compacting, time_busy AS busy, time_idle AS idle FROM session_v2 WHERE id = ?").get(id);
+		if (!session) return undefined;
+		const compactions = Number(db.prepare("SELECT count(*) AS n FROM session_message WHERE session_id = ? AND type = 'compaction' AND time_created > ?").get(id, since)?.n ?? 0);
+		const last = db.prepare("SELECT id, time_updated AS updated FROM session_message WHERE session_id = ? ORDER BY seq DESC LIMIT 1").get(id);
+		const running = (db.prepare("SELECT data FROM session_part WHERE message_id = ?").all(last?.id ?? "") as any[]).some((row) => {
+			try {
+				return ["running", "pending"].includes(JSON.parse(row.data)?.state?.status);
+			} catch {
+				return false;
+			}
+		});
+		const child = Number(db.prepare("SELECT count(*) AS n FROM session_v2 WHERE parent_id = ? AND time_busy IS NOT NULL AND (time_idle IS NULL OR time_idle < time_busy)").get(id)?.n ?? 0) > 0;
+		const busy = Boolean(session.busy) && (!session.idle || session.idle < session.busy);
+		return { compacting: Boolean(session.compacting), compactions, inFlight: running || child, quietMs: busy && last?.updated ? now - Number(last.updated) : undefined };
+	} catch {
+		return undefined; // banco trancado ou versão sem as tabelas: só não vigia
+	} finally {
+		try {
+			db?.close?.();
+		} catch {}
+	}
+}
+export const STALL_MS = 3 * 60000;
+// o último pedido ao agente que ficou sem a resposta gravada (a queda do processo cortou o turno no meio)
+export function interruptedAsk(entries: any[] | undefined, name: string): string | undefined {
+	for (const e of [...(entries ?? [])].reverse()) {
+		if (e?.type !== "custom_message" || e.details?.agent !== name) continue;
+		if (e.customType === "pink-agente") return undefined;
+		if (e.customType === "pink-agente-pedido") return String(e.details?.text ?? "");
+	}
+	return undefined;
+}
+// o modelo do Pink parou no meio: a última mensagem é do usuário, resultado de ferramenta ou pedido de ferramenta
+export function interruptedNative(entries: any[] | undefined): string | undefined {
+	const messages = (entries ?? []).filter((e) => e?.type === "message" && e.message);
+	const last = messages.at(-1)?.message;
+	if (!last || !(last.role === "user" || last.role === "toolResult" || (last.role === "assistant" && last.stopReason === "toolUse"))) return undefined;
+	const ask = [...messages].reverse().find((e) => e.message.role === "user")?.message;
+	return ask ? textOfContent(ask.content) : undefined;
+}
+// o pedido de verdade dentro de uma retomada anterior (owner 2026-11-29: cada queda embrulhava a retomada de novo,
+// "Pedido: O Pink caiu… Pedido: O Pink caiu… Pedido: sim"); o último "Pedido:"/"Request:" é o original
+const RESUMED = /^(O Pink caiu|Pink se cayó|Pink crashed|Você parou sem terminar|Te detuviste sin terminar|You stopped without finishing)/;
+export const originalAsk = (text: string) => (RESUMED.test(text.trim()) ? (text.split(/\n\n(?:Pedido|Request): /).at(-1) ?? text) : text);
+export const resumeText = (raw: string, crashed = false, text = originalAsk(raw)) =>
+	crashed
+		? t(
+				`O Pink caiu enquanto você trabalhava e reabriu esta sessão. Continue o pedido abaixo de onde parou. Antes de refazer qualquer coisa, confira o que já foi feito (arquivos, cards, comandos), para não duplicar.\n\nPedido: ${text}`,
+				`Pink se cayó mientras trabajabas y reabrió esta sesión. Continúa el pedido de abajo desde donde quedó. Antes de rehacer algo, revisa lo que ya se hizo (archivos, tarjetas, comandos), para no duplicar.\n\nPedido: ${text}`,
+				`Pink crashed while you were working and reopened this session. Continue the request below from where you stopped. Before redoing anything, check what is already done (files, cards, commands) so nothing is duplicated.\n\nRequest: ${text}`,
+			)
+		: t(
+		`Você parou sem terminar: a resposta anterior ficou presa (um subagente ou ferramenta falhou e nada voltou), e eu a cancelei. Continue o pedido abaixo de onde parou. Antes de refazer qualquer coisa, confira o que já foi feito (arquivos, cards, comandos), para não duplicar.\n\nPedido: ${text}`,
+		`Te detuviste sin terminar: la respuesta anterior quedó trabada (un subagente o herramienta falló y nada volvió), y la cancelé. Continúa el pedido de abajo desde donde quedó. Antes de rehacer algo, revisa lo que ya se hizo (archivos, tarjetas, comandos), para no duplicar.\n\nPedido: ${text}`,
+		`You stopped before finishing: the previous answer got stuck (a subagent or tool failed and nothing came back), and I cancelled it. Continue the request below from where you stopped. Before redoing anything, check what is already done (files, cards, commands) so nothing is duplicated.\n\nRequest: ${text}`,
+	);
+
 // os subagentes que o próprio fluxo do agente contou (Claude, Codex e ACP: pink-external-agents marca início e fim)
 export function liveAgents(result: any, now: number) {
 	return Object.values(result?.subagents ?? {})
@@ -500,6 +609,32 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 	// subagentes do opencode acima da caixa, a cada 2 s, enquanto a mensagem roda ou algum subagente segue vivo (os de
 	// segundo plano continuam depois da resposta, como no Claude Code)
 	let childTimer: ReturnType<typeof setInterval> | undefined;
+	// o que os filhos em segundo plano fizeram vira um pedido ao pai, com o agente parado (no meio de uma resposta, espera o
+	// fim: o próximo tique entrega); conversa trocada recomeça a contagem. A cada 10 s, para não pesar o banco
+	let bgSeen = new Map<string, string>();
+	let bgFor: string | undefined;
+	let bgPending: { finished: any[]; dead: any[] } = { finished: [], dead: [] };
+	let bgLast = 0;
+	const relayBackground = (dbFile: string) => {
+		const id = active?.resume?.id;
+		if (!id || Date.now() - bgLast < 10000) return;
+		bgLast = Date.now();
+		if (bgFor !== id) {
+			bgFor = id;
+			bgSeen = new Map();
+			bgPending = { finished: [], dead: [] };
+		}
+		const changes = backgroundChanges(opencodeBackground(dbFile, id), bgSeen);
+		bgPending.finished.push(...changes.finished);
+		bgPending.dead.push(...changes.dead);
+		if (active?.controller || !screenCtx || (!bgPending.finished.length && !bgPending.dead.length)) return;
+		// ainda há filho rodando e só chegaram prontos: espera o último, como o opencode (um pedido só para o lote)
+		if (!bgPending.dead.length && [...bgSeen.values()].includes("running")) return;
+		const text = backgroundText(bgPending.finished, bgPending.dead);
+		bgPending = { finished: [], dead: [] };
+		screenCtx.ui?.notify?.(t("Subagentes do agente mudaram de estado: pedindo para ele continuar.", "Los subagentes del agente cambiaron de estado: pidiéndole que continúe.", "The agent's subagents changed state: asking it to continue."), "info");
+		void send(text, screenCtx, true);
+	};
 	const stopChildren = (ui?: any) => {
 		if (childTimer) clearInterval(childTimer);
 		childTimer = undefined;
@@ -513,6 +648,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 			// opencode: o banco dele mostra também os de segundo plano; os outros (e o opencode sem node:sqlite): o fluxo
 			const opencode = isOpencode(active?.agent);
 			const fromDb = opencode && active?.resume?.id ? read(dbFile, active.resume.id) : [];
+			if (opencode && active?.resume?.id) relayBackground(dbFile);
 			const items = fromDb.length ? fromDb : liveAgents(active?.live, Date.now());
 			(globalThis as any).__pinkAgentChildren = items; // a lateral mostra em SUBAGENTES, abaixo da SESSÃO
 			// segue olhando enquanto o /agente estiver ligado: o agente lança subagente sozinho, depois da resposta
@@ -671,7 +807,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		},
 	});
 
-	const send = async (text: string, ctx: any) => {
+	const send = async (text: string, ctx: any, auto = false) => {
 		const current = active!;
 		screenCtx = ctx;
 		const controller = new AbortController();
@@ -695,12 +831,59 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		if (ctx.hasUI) clearDone(ctx.ui), busy(ctx.ui, () => outputOf(result), (width, theme, status) => [...stageLines(theme ?? { fg: (_name: string, text: string) => text }, trailOf(result), { width, status }), ...liveLines(result, width, ctx.cwd)]);
 		if (ctx.hasUI) watchChildren(ctx.ui);
 		// "permitir tudo" (/permissoes): o que o agente pede é aceito sem perguntar
-		(globalThis as any).__pinkExternalAsk = ctx.hasUI ? (title: string, body: string) => ((globalThis as any).__pinkPermissionMode === "all" ? Promise.resolve(true) : ctx.ui.confirm(title, ctx.mode === "tui" ? framedAsk(title, body) : body)) : undefined;
+		// pergunta de permissão aberta: o agente fica calado esperando a pessoa, e o vigia não pode tomar isso por trava
+		let asking = false;
+		let seen = Date.now();
+		(globalThis as any).__pinkExternalAsk = ctx.hasUI
+			? async (title: string, body: string) => {
+					if ((globalThis as any).__pinkPermissionMode === "all") return true;
+					asking = true;
+					try {
+						return await ctx.ui.confirm(title, ctx.mode === "tui" ? framedAsk(title, body) : body);
+					} finally {
+						asking = false;
+						seen = Date.now();
+					}
+				}
+			: undefined;
+		const touch = () => {
+			seen = Date.now();
+			status();
+		};
+		// opencode: avisa a compactação e, com a sessão ocupada, nada rodando e 3 min sem novidade, cancela a resposta presa
+		// e pede uma vez para continuar (owner 2026-11-29); na retomada (auto) só avisa, a pessoa decide
+		let compactions = 0;
+		let resumeAfter = false;
+		let warned = false;
+		const watch = isOpencode(current.agent)
+			? setInterval(() => {
+					const state = current.resume?.id && !controller.signal.aborted ? opencodeTurn(opencodeDb(), current.resume.id, started) : undefined;
+					if (!state) return;
+					if (state.compacting) ctx.ui?.setStatus?.(STATUS, `${name} ${t("compactando a conversa…", "compactando la conversación…", "compacting the conversation…")}`);
+					if (state.compactions > compactions) {
+						compactions = state.compactions;
+						ctx.ui?.notify?.(t(`${name} compactou a conversa e segue trabalhando.`, `${name} compactó la conversación y sigue trabajando.`, `${name} compacted the conversation and keeps working.`), "info");
+					}
+					const stuck = !asking && !state.inFlight && !state.compacting && (state.quietMs ?? 0) > STALL_MS && Date.now() - seen > STALL_MS;
+					if (!stuck) return;
+					if (!auto) {
+						resumeAfter = true;
+						ctx.ui?.notify?.(t(`${name} parou há mais de 3 min sem nada rodando. Cancelei e vou pedir para ele continuar, conferindo o que já fez.`, `${name} se detuvo hace más de 3 min sin nada en marcha. Cancelé y le pediré que continúe, revisando lo que ya hizo.`, `${name} stopped over 3 min ago with nothing running. I cancelled it and will ask it to continue, checking what it already did.`), "warning");
+						controller.abort();
+					} else if (!warned) {
+						warned = true;
+						ctx.ui?.notify?.(t(`${name} parou de novo. Diga como seguir, ou Esc para cancelar.`, `${name} se detuvo de nuevo. Di cómo seguir, o Esc para cancelar.`, `${name} stopped again. Say how to go on, or Esc to cancel.`), "warning");
+					}
+				}, 15000)
+			: undefined;
+		watch?.unref?.();
 		try {
-			await run(current.agent, before ? `${before}\n${text}` : text, ctx.cwd, controller.signal, result, status, undefined, undefined, current.resume);
+			await run(current.agent, before ? `${before}\n${text}` : text, ctx.cwd, controller.signal, result, touch, undefined, undefined, current.resume);
 		} catch (error: any) {
 			result.stopReason = "error";
-			result.errorMessage = controller.signal.aborted ? t("cancelado", "cancelado", "cancelled") : String(error?.message ?? error);
+			result.errorMessage = resumeAfter ? t("parado sem resposta; retomando", "detenido sin respuesta; retomando", "stuck with no answer; resuming") : controller.signal.aborted ? t("cancelado", "cancelado", "cancelled") : String(error?.message ?? error);
+		} finally {
+			if (watch) clearInterval(watch);
 		}
 		if (result.stopReason !== "error" && !controller.signal.aborted) {
 			const limit = limitNotice(compact(steps(result, ctx.cwd)).filter((step: any) => step.kind === "text").at(-1)?.text ?? "");
@@ -727,6 +910,8 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		if (!controller.signal.aborted) (globalThis as any).__pinkReportLink?.(ctx.ui, error !== undefined ? { error } : { status: 200 });
 		pink.sendMessage({ customType: "pink-agente", display: true, content: render(result, ctx.cwd), details: { agent: name, session: current.resume?.id, model: result.model, usage: result.usage, error, steps: steps(result, ctx.cwd), changes: fileChanges(result, ctx.cwd), ms: Date.now() - started, output: outputOf(result) } });
 		pink.events?.emit?.("pink:agent_settled", { ctx, aborted: controller.signal.aborted });
+		// o vigia cancelou uma resposta presa: a mesma conversa (pelo id) recebe um pedido para continuar, uma vez só
+		if (resumeAfter && active === current) return void send(resumeText(text), ctx, true);
 		// trocaram o modelo do Pink no meio: o que o agente fez já está na sessão; o novo modelo continua o pedido
 		if (current.handoff) return void pink.sendUserMessage?.(handoffText(name, [text, ...current.handoff]));
 		// a fila sai agora, numa mensagem só (como o Claude Code junta o que você digitou enquanto ele trabalhava)
@@ -818,16 +1003,30 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		stop(ctx);
 		// mesma sessão do Pink + mesmo agente: continua a conversa dele (owner 2026-11-24); sessão nova do Pink começa do zero
 		const saved = lastAgentSession(ctx.sessionManager?.getBranch?.(), agent.name);
-		active = { agent: { ...agent, ...(model ? { model } : {}), ...(effort ? { effort } : {}), extras: extras((screen ??= bridge(() => screenCtx))) }, resume: { keep: true, ...(saved ? { id: saved } : {}) } }; // keep: o processo do agente ACP fica aberto entre as mensagens; id: retoma a conversa
+		const pinkSide = extras((screen ??= bridge(() => screenCtx)));
+		// agente criado no Pink (persona): as instruções dele vão junto com as do Pink na primeira mensagem da sessão
+		const side = agent.persona ? { ...pinkSide, instructions: `${pinkSide.instructions}\n\n# ${agent.persona.name}\n${agent.persona.body}` } : pinkSide;
+		active = { agent: { ...agent, ...(model ? { model } : {}), ...(effort ? { effort } : {}), extras: side }, resume: { keep: true, ...(saved ? { id: saved } : {}) } }; // keep: o processo do agente ACP fica aberto entre as mensagens; id: retoma a conversa
 		active.resume.late = lateTurn(active.agent.name, active.resume, ctx);
 		warm(active.agent, ctx.cwd, active.resume); // já liga o agente: a primeira mensagem não espera a partida a frio
-		writeLast({ agent: agent.name, ...(model ? { model } : {}), ...(effort ? { effort } : {}) });
+		if (!agent.persona) writeLast({ agent: agent.name, ...(model ? { model } : {}), ...(effort ? { effort } : {}) }); // a persona volta pela sessão dela, não vira o "último usado"
 		(globalThis as any).__pinkExternalAgent = { name: active.agent.name, model: active.agent.model, effort: active.agent.effort }; // rótulo da caixa (pink-ui)
+		(globalThis as any).__pinkLink = undefined; // o "sem cota" era do agente anterior (owner 2026-11-29: ficava depois de trocar)
 		ctx.ui?.setStatus?.(STATUS, `${t("agente", "agente", "agent")}: ${label(active.agent)}`);
 		const again = saved ? t(" Continuando a conversa anterior dele.", " Continuando su conversación anterior.", " Continuing its previous conversation.") : "";
 		const lead = restored ? t("Voltou ao último usado: ", "Volviste al último usado: ", "Back to the last one used: ") : "";
 		ctx.ui?.notify?.(lead + t(`Agora suas mensagens vão para o ${label(active.agent)}, com o login e a cota dele.${again} /agente off volta ao Pink.`, `Ahora tus mensajes van a ${label(active.agent)}, con su login y su cuota.${again} /agente off vuelve a Pink.`, `Your messages now go to ${label(active.agent)}, with its own login and quota.${again} /agente off returns to Pink.`), "info");
 		if (busyAsk) void send(handoffText(t("modelo do Pink", "modelo de Pink", "Pink model"), [textOfContent(busyAsk.message.content)]), ctx);
+	};
+
+	// agente criado no Pink com modelo opencode/… (owner 2026-11-29: "os agentes tem que usar os modelos que foram
+	// configurados"; o Pink não tem o Zen): a sessão dele conversa pelo opencode, com o modelo, a reserva e as instruções dele.
+	// pink-equipe chama ao abrir ou reabrir a sessão do agente; false = opencode não instalado, o Pink segue com o dele
+	(globalThis as any).__pinkAgentPersona = async (ctx: any, persona: { name: string; model: string; fallback?: string[]; body: string }) => {
+		const opencode = list().find((item: any) => item.name === "opencode");
+		if (!opencode) return false;
+		await activate({ ...opencode, persona, fallback: persona.fallback ?? [] }, persona.model, "", ctx);
+		return true;
 	};
 
 	// /model e ctrl+l com o agente ligado: os modelos DO AGENTE (owner 2026-11-28); o primeiro item abre os modelos logados.
@@ -944,6 +1143,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 	pink.on("model_select", (event: any, ctx: any) => {
 		if (event?.source === "restore") return; // o motor de hoje não emite; se passar a emitir, restaurar não é escolha da pessoa
 		writeLast(undefined); // um modelo logado foi o último usado: o motor já o grava como padrão (rebrand.json, remember-model-*)
+		(globalThis as any).__pinkLink = undefined; // estado da conexão era do modelo anterior
 		if (!active) return;
 		const current = active;
 		const was = current.agent.name;
@@ -956,10 +1156,22 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 	// com --model na linha de comando, que é uma escolha explícita)
 	pink.on("session_start", async (event: any, ctx: any) => {
 		menuCtx = ctx;
-		if (active || !ctx?.hasUI || ctx?.mode !== "tui" || !["startup", "reload"].includes(event?.reason) || process.argv.includes("--model")) return;
-		const last = readLast();
-		const agent = last && list().find((item) => item.name === last.agent);
-		if (agent) await activate(agent, last!.model ?? "", last!.effort ?? "", ctx, true);
+		const crashed = process.env.PINK_CRASH_REOPEN === "1";
+		delete process.env.PINK_CRASH_REOPEN; // só esta abertura; filhos e /new não herdam
+		if (!active && ctx?.hasUI && ctx?.mode === "tui" && ["startup", "reload"].includes(event?.reason) && !process.argv.includes("--model")) {
+			const last = readLast();
+			const agent = last && list().find((item) => item.name === last.agent);
+			if (agent) await activate(agent, last!.model ?? "", last!.effort ?? "", ctx, true);
+		}
+		if (!crashed) return;
+		// o mux reabriu depois de uma queda (owner 2026-11-29: "a sessão tem que voltar ao que estava fazendo"): o pedido
+		// cortado volta uma vez, com a ordem de conferir o feito; auto = o vigia não insiste se travar de novo
+		const branch = ctx?.sessionManager?.getBranch?.();
+		const ask = active ? interruptedAsk(branch, active.agent.name) : interruptedNative(branch);
+		if (!ask?.trim()) return; // pedido vazio: nada a retomar
+		ctx?.ui?.notify?.(t("O Pink caiu no meio do pedido e reabriu: retomando de onde parou.", "Pink se cayó en medio del pedido y reabrió: retomando desde donde quedó.", "Pink crashed mid-request and reopened: resuming where it stopped."), "warning");
+		if (active) void send(resumeText(ask, true), ctx, true);
+		else pink.sendUserMessage?.(resumeText(ask, true));
 	});
 
 	pink.on("session_shutdown", () => {

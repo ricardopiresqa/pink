@@ -403,6 +403,13 @@ export function readable(rgbValue, light = lightTheme) {
 const paint = (r, g, b, text) => (process.env.NO_COLOR ? text : `\x1b[${sgr(readable([r, g, b]))}m${text}\x1b[39m`);
 const rgb = (r, g, b) => Object.assign((text) => paint(r, g, b, text), { rgb: [r, g, b] });
 export const PINK_RGB = [255, 110, 180];
+// cor de cada agente próprio (pink-equipe); readable() escurece no tema claro
+// paleta do Renoir (2026-11-29): sem verde, vermelho e âmbar puros, que na lateral já são estado; [escuro, claro]
+export const AGENT_COLORS = { rosa: [[255, 110, 180], [194, 58, 126]], lavanda: [[180, 160, 255], [109, 79, 216]], ceu: [[124, 196, 255], [31, 111, 181]], agua: [[95, 212, 192], [15, 127, 112]], pessego: [[255, 170, 140], [181, 83, 47]], areia: [[227, 192, 122], [138, 106, 28]] };
+export const agentDot = (color, mark = "●") => {
+	const pair = AGENT_COLORS[color] ?? AGENT_COLORS.rosa;
+	return process.env.NO_COLOR ? mark : `\x1b[${sgr(pair[lightTheme ? 1 : 0])}m${mark}\x1b[39m`;
+};
 const GREEN = rgb(74, 222, 128);
 export const STAGES = {
 	interpret: { frames: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], color: rgb(216, 180, 255), label: t("Interpretando solicitação", "Interpretando la solicitud", "Reading the request") },
@@ -614,7 +621,8 @@ export function topBar({ theme, width, rows, data }) {
 	let right = theme.fg("accent", (AGENTS[data.agent]?.label ?? "Build").toUpperCase());
 	const ctx = data.context;
 	if (width >= TWO_COLUMNS && ctx?.tokens != null && ctx.window) {
-		right += `${sep}${meter({ theme, percent: ctx.percent, cells: 14 })} ${theme.fg("text", `${Math.round(ctx.percent ?? 0)}% · ${kTokens(ctx.tokens)} / ${kTokens(ctx.window)}`)}`;
+		// o que havia de bom nos dois (owner 2026-11-29): o medidor do topo e, da antiga seção CONTEXTO, "tokens" em destaque e "de"
+		right += `${sep}${meter({ theme, percent: ctx.percent, cells: 14 })} ${theme.fg("accent", `${kTokens(ctx.tokens)} tokens`)}${theme.fg("muted", ` · ${Math.round(ctx.percent ?? 0)}% ${t("de", "de", "of")} ${kTokens(ctx.window)}`)}`;
 	}
 	const line = footerLine({ theme, width, left: ` ${left}`, right: `${right} ` });
 	return barRows(rows) > 1 ? [line, theme.fg("borderMuted", "─".repeat(width))] : [line];
@@ -668,15 +676,24 @@ export function leftColumn({ theme, width, height, data }) {
 export function rightColumn({ theme, width, height, data }) {
 	// CONTEXTO, PLANO (o todowrite), ALTERAÇÕES (edit/write desta sessão) e SESSÃO (tokens; custo só quando há)
 	const inner = Math.max(6, width - 3);
-	const out = [heading(theme, t("CONTEXTO", "CONTEXTO", "CONTEXT"))];
-	const ctx = data.context;
-	if (ctx?.tokens != null && ctx.window) {
-		out.push(meter({ theme, percent: ctx.percent, cells: inner }), `${theme.fg("accent", `${kTokens(ctx.tokens)} tokens`)}${theme.fg("muted", ` · ${Math.round(ctx.percent ?? 0)}% ${t("de", "de", "of")} ${kTokens(ctx.window)}`)}`);
-	} else {
-		out.push(theme.fg("dim", t("ainda sem medida", "todavía sin medir", "not measured yet")));
-	}
+	// sem CONTEXTO aqui (owner 2026-11-29): a barra de cima já mostra o mesmo medidor; cada seção abaixo abre com "" e a régua
+	const out = [];
 	if (data.thoth) out.push("", rule(theme, inner), heading(theme, "THOTH"), ...thothLines({ theme, thoth: data.thoth, width: inner }));
 	if (data.plan) out.push("", rule(theme, inner), heading(theme, t("COTA", "CUOTA", "QUOTA")), ...planLines({ theme, plan: data.plan, width: inner }));
+	if (data.own) {
+		// MEUS AGENTES (pink-equipe), acima do MCP (Renoir): recolhidos por padrão; o clique abre a lista, um agente ou a janela de criar
+		out.push("", rule(theme, inner));
+		if (data.hits) data.hits.own = out.length;
+		const first = out.length + 1;
+		// quem está trabalhando agora (subagente rodando, sem marca de fim) gira na lista, como em SUBAGENTES
+		const busy = new Set((data.agents ?? []).filter((item) => !item.mark || item.mark === "●").map((item) => String(item.agent ?? "").toLowerCase()));
+		const lines = ownAgentLines({ theme, agents: data.own, open: data.ownOpen, width: inner, busy, now: data.now });
+		if (data.hits && data.ownOpen) {
+			data.own.forEach((item, index) => { data.hits[`own:${index}`] = first + index; });
+			data.hits.ownAdd = out.length + lines.length - 1;
+		}
+		out.push(...lines);
+	}
 	if (data.mcp) {
 		out.push("", rule(theme, inner));
 		if (data.hits) data.hits.mcp = out.length; // a linha do título: o clique abre e fecha a lista
@@ -711,8 +728,16 @@ export function rightColumn({ theme, width, height, data }) {
 	const agents = data.agents ?? [];
 	const tail = agents.length ? ["", rule(theme, inner), heading(theme, t("SUBAGENTES", "SUBAGENTES", "SUBAGENTS"), theme.fg("muted", `  ${agents.length}`)), ...agents.map((item) => agentLine(theme, item, inner, data.now))] : [];
 	// coluna cheia corta o que vem antes, nunca os subagentes: com a lateral ligada eles não aparecem em outro lugar
+	// a primeira seção não precisa de "" e régua no topo da coluna; os cliques sobem junto
+	if (out[0] === "") {
+		out.splice(0, 2);
+		for (const key of Object.keys(data.hits ?? {})) data.hits[key] -= 2;
+	}
 	const room = Math.max(0, height - tail.length);
-	if (data.hits?.mcp >= room) delete data.hits.mcp;
+	for (const key of Object.keys(data.hits ?? {})) if (data.hits[key] >= room) delete data.hits[key]; // linha cortada não recebe clique
+	// clique num subagente do Pink abre /acompanhar (os do /agente e do DAG não têm passos ao vivo aqui)
+	const tailStart = Math.min(out.length, room);
+	if (data.hits) agents.forEach((item, index) => { if (item.live && tailStart + 3 + index < height) data.hits[`sub:${index}`] = tailStart + 3 + index; });
 	const lines = [...out.slice(0, room), ...tail].slice(0, height).map((line) => pad(fit(line, inner), inner));
 	return [...lines, ...Array(Math.max(0, height - lines.length)).fill(" ".repeat(inner))].map((line) => `${theme.fg("borderMuted", "│")} ${line} `);
 }
@@ -745,7 +770,13 @@ export function trackSubagent(map, event) {
 	const input = event.input ?? {};
 	if (input.background) return; // esses o pink-subagent-bg acompanha até o resultado chegar
 	const items = Array.isArray(input.tasks) ? input.tasks : Array.isArray(input.chain) ? input.chain : [{ agent: input.agent, task: input.task }];
-	map.set(event.toolCallId, items.map((item) => ({ agent: item?.agent, task: item?.task, started: Date.now() })));
+	map.set(event.toolCallId, items.map((item, index) => ({ agent: item?.agent, task: item?.task, started: Date.now(), live: { id: event.toolCallId, index } })));
+}
+// passos ao vivo de cada subagente (tool_execution_update): a janela /acompanhar lê daqui (owner 2026-11-29)
+export function trackLive(map, event) {
+	if (event?.toolName !== "subagent" || !event.toolCallId) return;
+	if (event.type === "tool_execution_update") map.set(event.toolCallId, event.partialResult?.details?.results ?? []);
+	else if (event.type === "tool_result" || event.type === "tool_execution_end") map.delete(event.toolCallId);
 }
 // DAG do Thoth (thoth-client dag run) grava .thoth/dag/live.json enquanto roda: cada persona aparece em SUBAGENTES, como os
 // subagentes do Pink (owner 2026-11-25). Some 15 s depois do fim, ou quando o processo do DAG morre sem terminar.
@@ -996,6 +1027,20 @@ export function mcpLines({ theme, mcp, open, width }) {
 		const left = `${theme.fg(tone, "●")} ${theme.fg("text", safeText(item.name, 30))}`;
 		out.push(footerLine({ theme, width, left, right: theme.fg("muted", state.replace(/^connected · /, "")) }));
 	}
+	return out;
+}
+
+// -- AGENTES (pink-equipe): título com a contagem; aberto, um agente por linha (cor, nome, modelo) e "+ Adicionar agente"
+export function ownAgentLines({ theme, agents, open, width, busy = new Set(), now = Date.now() }) {
+	const out = [heading(theme, `${open ? "▾" : "▸"} ${t("MEUS AGENTES", "MIS AGENTES", "MY AGENTS")}`, theme.fg("dim", `  ${agents.length}`))];
+	if (!open) return out;
+	if (!agents.length) out.push(theme.fg("dim", t("nenhum agente ainda", "ningún agente todavía", "no agents yet")));
+	for (const item of agents) {
+		const model = item.model ? theme.fg("muted", shortModel(String(item.model).split("/").pop())) : "";
+		const working = !item.team && busy.has(String(item.name).toLowerCase());
+		out.push(footerLine({ theme, width, left: fit(`${agentDot(item.color, item.team ? "◆" : working ? agentMark(undefined, now) : "●")} ${theme.fg("text", safeText(item.name, 40))}`, Math.max(1, width - visible(model) - 1)), right: model }));
+	}
+	out.push(theme.fg("accent", t("+ Adicionar agente", "+ Añadir agente", "+ Add agent")));
 	return out;
 }
 
@@ -1429,8 +1474,22 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 		mouse: live((slot, event) => {
 			if (event?.type !== "click" || event.button !== "left") return undefined;
 			if (slot === "right") {
-				if (event.y !== PINK.rightHits.mcp) return undefined;
-				PINK.mcpOpen = !PINK.mcpOpen;
+				const hits = PINK.rightHits;
+				const own = Object.keys(hits).find((key) => key.startsWith("own:") && hits[key] === event.y);
+				const sub = Object.keys(hits).find((key) => key.startsWith("sub:") && hits[key] === event.y);
+				// agente meu trabalhando agora como subagente: o clique mostra o trabalho dele, não uma conversa vazia (owner 2026-11-29)
+				const mine = own ? String(PINK.own?.[Number(own.slice(4))]?.name ?? "").toLowerCase() : "";
+				const working = mine ? PINK.rightAgents?.find((item) => item.live && (!item.mark || item.mark === "●") && String(item.agent ?? "").toLowerCase() === mine) : undefined;
+				const live = working?.live ?? (sub ? PINK.rightAgents?.[Number(sub.slice(4))]?.live : undefined);
+				if (live) {
+					runCommand(`/acompanhar ${live.id} ${live.index}`);
+					return { handled: true };
+				}
+				if (event.y === hits.mcp) PINK.mcpOpen = !PINK.mcpOpen;
+				else if (event.y === hits.own) PINK.ownOpen = !PINK.ownOpen;
+				else if (own) runCommand(`/meus-agentes abrir ${PINK.own?.[Number(own.slice(4))]?.slug ?? ""}`);
+				else if (event.y === hits.ownAdd) runCommand("/meus-agentes novo");
+				else return undefined;
 				PINK.thoth.redraw?.();
 				return { handled: true };
 			}
@@ -1461,6 +1520,7 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 				return leftColumn({ theme, width: LEFT_WIDTH, height, data: { sessions, tools: (pink.getActiveTools?.() ?? []).length } });
 			}
 			const mcp = globalThis.__pinkMcp?.();
+			PINK.own = globalThis.__pinkOwnAgents?.(); // pink-equipe; sem ele a seção não aparece
 			PINK.thothOn = thothConfigured(mcp);
 			startQuota();
 			if (PINK.thothOn) startThoth();
@@ -1469,7 +1529,7 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 			const branch = ctx.sessionManager?.getBranch?.() ?? [];
 			const external = globalThis.__pinkAgentPanel?.(branch);  // com /agente, SESSÃO é a dele, não a do modelo do Pink
 			const used = external ?? { ...total, cost: stats.cost, models: stats.models.map((item) => item.model).filter((model) => model && model !== "?") };
-			return rightColumn({ theme, width: RIGHT_WIDTH, height, data: { input: used.input, output: used.output, cost: used.cost, models: used.models, agent: external?.name, unreported: Boolean(external?.answered && !external.input && !external.output), project: PINK.thothOn ? project : "", context: bars().context, todos: PINK.todos, thoth: PINK.thothOn ? PINK.thoth.data : { ad: true }, plan: PINK.plan.data, mcp, mcpOpen: PINK.mcpOpen, hits: (PINK.rightHits = {}), changes: changesFromBranch([...branch, ...(external?.pending ?? [])], PINK.created), agents: [...runningSubagents(PINK.subagents, globalThis.__pinkSubagentJobs), ...(PINK.thothOn ? dagAgentsCached(ctx.cwd) : []), ...(globalThis.__pinkAgentChildren ?? [])] } });
+			return rightColumn({ theme, width: RIGHT_WIDTH, height, data: { input: used.input, output: used.output, cost: used.cost, models: used.models, agent: external?.name, unreported: Boolean(external?.answered && !external.input && !external.output), project: PINK.thothOn ? project : "", context: bars().context, todos: PINK.todos, thoth: PINK.thothOn ? PINK.thoth.data : { ad: true }, plan: PINK.plan.data, mcp, mcpOpen: PINK.mcpOpen, own: PINK.own, ownOpen: PINK.ownOpen, hits: (PINK.rightHits = {}), changes: changesFromBranch([...branch, ...(external?.pending ?? [])], PINK.created), agents: (PINK.rightAgents = [...runningSubagents(PINK.subagents, globalThis.__pinkSubagentJobs), ...(PINK.thothOn ? dagAgentsCached(ctx.cwd) : []), ...(globalThis.__pinkAgentChildren ?? [])]) } });
 		}, []),
 	};
 	// tarefas sobre a caixa de digitar quando a coluna da direita não cabe (com ela, as tarefas aparecem no PLANO)
@@ -1869,6 +1929,10 @@ export function assistantFooter({ theme, model, agent, ms, output, run }) {
 // agentOf: o agente de cada resposta (pelo timestamp da mensagem); created: caminhos que o write criou (não existiam antes)
 export const PINK = { agent: "build", permission: ["ask", "all"].includes(globalThis.__pinkPermissionSaved) ? globalThis.__pinkPermissionSaved : "edits", todos: [], snapshots: new Map(), redo: [], agentOf: new Map(), timing: new Map(), runOf: new Map(), run: undefined, runTimer: undefined, lastRun: undefined, lastRunEnd: 0, thinking: new Map(), created: new Set(), thoth: { data: { ok: false, loading: true }, timer: undefined, busy: false, redraw: undefined }, plan: { data: { ok: false, loading: true }, timer: undefined, busy: false }, mcpOpen: false, rightHits: {} };
 PINK.subagents = new Map();
+PINK.live = new Map();
+// /acompanhar (pink-equipe): os que estão rodando agora e os passos de cada um
+globalThis.__pinkSubagentRunning = () => runningSubagents(PINK.subagents).filter((item) => item.live);
+globalThis.__pinkSubagentLive = (id, index) => PINK.live.get(id)?.[index];
 
 // mensagem do usuário como no Claude Code (patch user-bar): ">" na primeira linha, sem caixa nem fundo; o recuo de 1 do
 // Markdown vira o espaço depois do ">"
@@ -2115,9 +2179,18 @@ function registerOpenCodeFunctions(pink) {
 	pink.on("after_provider_response", async (event) => {
 		globalThis.__pinkLink = classifyLink({ status: event?.status });
 	});
-	pink.on("session_compact", async (event, ctx) => toast(ctx?.ui, event?.reason === "overflow" ? t("Contexto estourou: conversa compactada, tento de novo.", "El contexto se desbordó: conversación compactada, reintento.", "Context overflowed: conversation compacted, retrying.") : t("Conversa compactada para caber no contexto.", "Conversación compactada para caber en el contexto.", "Conversation compacted to fit the context."), "info"));
+	// enquanto compacta (pode levar um tempo e parecia travado; owner 2026-11-29): aviso fixo até terminar ou falhar
+	pink.on("session_before_compact", async (event, ctx) => {
+		ctx?.ui?.setStatus?.("pink-compactando", t("⟳ compactando a conversa…", "⟳ compactando la conversación…", "⟳ compacting the conversation…"));
+		toast(ctx?.ui, t("Compactando a conversa para caber no contexto…", "Compactando la conversación para caber en el contexto…", "Compacting the conversation to fit the context…"), "info");
+	});
+	pink.on("session_compact", async (event, ctx) => {
+		ctx?.ui?.setStatus?.("pink-compactando", undefined);
+		toast(ctx?.ui, event?.willRetry || event?.reason === "overflow" ? t("Conversa compactada: retomando o pedido.", "Conversación compactada: retomando el pedido.", "Conversation compacted: resuming the request.") : t("Conversa compactada; seguindo de onde parou.", "Conversación compactada; siguiendo desde donde quedó.", "Conversation compacted; carrying on."), "info");
+	});
 	pink.on("session_compact_failed", async (event, ctx) => {
-		if (!event?.aborted) toast(ctx?.ui, t(`Não deu para compactar: ${String(event?.errorMessage ?? "erro").slice(0, 80)}`, `No se pudo compactar: ${String(event?.errorMessage ?? "error").slice(0, 80)}`, `Could not compact: ${String(event?.errorMessage ?? "error").slice(0, 80)}`), "error");
+		ctx?.ui?.setStatus?.("pink-compactando", undefined);
+		if (!event?.aborted) toast(ctx?.ui, t(`Não deu para compactar: ${String(event?.errorMessage ?? "erro").slice(0, 80)}. Use /compact para tentar de novo.`, `No se pudo compactar: ${String(event?.errorMessage ?? "error").slice(0, 80)}. Usa /compact para reintentar.`, `Could not compact: ${String(event?.errorMessage ?? "error").slice(0, 80)}. Use /compact to try again.`), "error");
 	});
 	pink.on("turn_start", async () => {
 		PINK.turnStart = Date.now();
@@ -2134,8 +2207,10 @@ function registerOpenCodeFunctions(pink) {
 		const timing =event?.message?.role === "assistant" ? PINK.timing.get(event.message.timestamp) : undefined;
 		if (timing?.start) timing.ms = Date.now() - timing.start;
 	});
+	pink.on("tool_execution_update", (event) => trackLive(PINK.live, event));
 	pink.on("tool_result", async (event) => {
 		trackSubagent(PINK.subagents, event);
+		trackLive(PINK.live, { ...event, type: "tool_result" });
 		const shellFailed = ["bash", "powershell"].includes(event?.toolName) && exitFailed((event?.content ?? []).filter((part) => part?.type === "text").map((part) => part.text).join("\n"));
 		if ((event?.isError || shellFailed) && PINK.stages?.length && PINK.stages.at(-1).key !== "answer") PINK.stages = [...PINK.stages.slice(0, -1), { ...PINK.stages.at(-1), failed: true }];  // ferramenta com erro: ✗ vermelho
 		// Git Bash, docker e cia. mexem no modo do console do Windows: o teclado parava de chegar ao Pink ("trava")

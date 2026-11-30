@@ -146,9 +146,11 @@ export function exitCodeText(code) {
 // queda do processo (não é saída pedida nem erro tratado): código NTSTATUS de erro no Windows, ou sinal de falha fora dele.
 // A sessão é reaberta sozinha, no máximo 3 vezes em 10 minutos, para uma falha que se repete não virar um laço
 const CRASH_SIGNALS = new Set([4, 6, 7, 8, 11]); // ILL, ABRT, BUS, FPE, SEGV
+// 70: o filho do mux saiu por erro não tratado do JavaScript (troca "uncaught-exit-code" do rebrand); 1 segue sendo saída comum
+export const UNCAUGHT_EXIT = 70;
 export function crashRestarts(code, signal, previous = [], now = Date.now()) {
 	const status = Number(code) >>> 0;
-	if (!(CRASH_SIGNALS.has(signal) || (status >= 0xc0000000 && status !== 0xc000013a))) return undefined; // 0xC000013A = Ctrl+C
+	if (!(CRASH_SIGNALS.has(signal) || status === UNCAUGHT_EXIT || (status >= 0xc0000000 && status !== 0xc000013a))) return undefined; // 0xC000013A = Ctrl+C
 	const recent = previous.filter((at) => now - at < 600_000);
 	return recent.length < 3 ? [...recent, now] : undefined;
 }
@@ -282,6 +284,11 @@ export function sessionLabel(title, index, folder = "") {
 }
 
 // o que roda em segundo plano na sessão: subagentes (OSC 9;pink-subagents=N) e comandos (OSC 9;pink-jobs=N)
+// a sessão pede uma sessão nova ligada a um agente dela (clique em MEUS AGENTES): abre ao lado, sem trocar a atual
+export function openAgentSignal(data) {
+	const match = /^pink-open-agent=((?:equipe:)?[a-z0-9][a-z0-9-]{0,63})$/.exec(String(data));
+	return match ? match[1] : undefined;
+}
 export function backgroundSignal(data) {
 	const match = /^pink-(subagents|jobs)=(\d{1,3})$/.exec(String(data));
 	return match ? { kind: match[1], count: Number(match[2]) } : undefined;
@@ -320,8 +327,17 @@ export function sidebar({ sessions, active, width, rows, frame = 0, confirm, fol
 	const bottomRows = compact ? 0 : asking.length ? asking.length + 1 : 1;
 	// cada sessão num card de 2 linhas com fundo (nome, horário e × em cima; estado embaixo) e um espaço
 	// (owner 2026-11-23, card 1dfwh7kgeyf); sem altura para todas, 1 linha cada
-	const tall = !compact && sessions.length * 3 <= rows - lines.length - 2 - bottomRows;
-	sessions.forEach((session, index) => {
+	// conversas com agentes (MEUS AGENTES) num grupo próprio abaixo das sessões; o índice segue o da lista (clique e atalhos)
+	// cada sessão de agente pertence à principal que a abriu: só aparece com ela (ou com uma irmã) ativa; sem dona na lista, sempre
+	const main = sessions[active]?.agent ? sessions[active].owner : sessions[active];
+	const visible = (session) => !session.agent || !session.owner || !sessions.includes(session.owner) || session.owner === main;
+	const order = [...sessions.keys()].filter((index) => visible(sessions[index])).sort((a, b) => Number(Boolean(sessions[a].agent)) - Number(Boolean(sessions[b].agent)));
+	const firstAgent = order.find((index) => sessions[index].agent);
+	const groupRows = firstAgent === undefined ? 0 : 2;
+	const tall = !compact && order.length * 3 + groupRows <= rows - lines.length - 2 - bottomRows;
+	order.forEach((index) => {
+		const session = sessions[index];
+		if (index === firstAgent) lines.push(paint(`1;${PINK}`, compact ? " Ag" : t(" SESSÕES DE AGENTES", " SESIONES DE AGENTES", " AGENT SESSIONS")), plain(""));
 		const on = index === active;
 		const bar = on ? `\x1b[${ACTIVE_BG};${PINK}m▌\x1b[0m` : " ";
 		const mark = icon(session, frame);
@@ -706,7 +722,7 @@ async function main() {
 	const plainStart = laterArgs(argv).length === argv.length;
 	const saveOpen = () => {
 		if (quittingAll || restore.busy || !plainStart) return; // outro Pink aberto é o dono da lista
-		const list = sessions.filter((session) => session.file).map(({ file, cwd }) => ({ file, cwd }));
+		const list = sessions.filter((session) => session.file).map(({ file, cwd, agent, owner }) => (agent ? { file, cwd, agent, ...(owner?.file ? { owner: owner.file } : {}) } : { file, cwd }));
 		const target = openListFile();
 		try {
 			writeFileSync(`${target}.tmp`, JSON.stringify({ pid: process.pid, sessions: list }));
@@ -774,14 +790,14 @@ async function main() {
 		schedule();
 	};
 
-	const open = (args, cwd = process.cwd(), file = undefined) => {
+	const open = (args, cwd = process.cwd(), file = undefined, extraEnv = {}) => {
 		const { rows, inner } = size();
 		const term = new Terminal({ cols: inner, rows, allowProposedApi: true, scrollback: 0 });
 		const banner = path.join(tmpdir(), `pink-exit-${process.pid}-${++opened}.txt`); // o fechamento (logo e resumo) que a sessão escreve ao sair
-		const child = pty.spawn(process.execPath, [CLI, ...args], { name: "xterm-256color", cols: inner, rows, cwd, env: { ...process.env, PINK_MUX_CHILD: "1", PINK_MUX_BANNER: banner, PINK_PROGRAM_STATUS: "1", PI_PROGRAM_STATUS: "1" } }); // PINK_ no pacote do Pink (rebrand), PI_ no pi-tui original: o filho informa o estado sem perguntar se o terminal suporta
+		const child = pty.spawn(process.execPath, [CLI, ...args], { name: "xterm-256color", cols: inner, rows, cwd, env: { ...process.env, ...extraEnv, PINK_MUX_CHILD: "1", PINK_MUX_BANNER: banner, PINK_PROGRAM_STATUS: "1", PI_PROGRAM_STATUS: "1" } }); // PINK_ no pacote do Pink (rebrand), PI_ no pi-tui original: o filho informa o estado sem perguntar se o terminal suporta
 		// com o arquivo conhecido, a identidade é o arquivo, não a pasta inteira
 		const resumed = !file && args.some((arg) => FIRST_ONLY.has(arg) || FIRST_ONLY_VALUE.has(arg.split("=")[0]));
-		const session = { term, child, cwd, file, resumed, banner, started: Date.now(), title: "", working: false, attention: false, exited: false, scratch: undefined };
+		const session = { term, child, cwd, file, resumed, banner, started: Date.now(), title: "", working: false, attention: false, exited: false, scratch: undefined, agent: extraEnv.PINK_OPEN_AGENT };
 		session.scratch = term.buffer.active.getNullCell?.();
 		const isActive = () => sessions[active] === session;
 		term.onTitleChange((title) => { session.title = title; schedule(); });
@@ -800,6 +816,20 @@ async function main() {
 			if (file) {
 				session.file = file;
 				saveOpen();
+				return true;
+			}
+			const agent = openAgentSignal(data);
+			if (agent) {
+				// a principal é a dona (pedido de dentro de uma sessão de agente vale para a dona dela); o mesmo agente já aberto
+				// para essa dona é reaproveitado; fechado no ×, a próxima chamada abre outro
+				const owner = session.agent && session.owner ? session.owner : session;
+				const existing = sessions.findIndex((item) => item.agent === agent && item.owner === owner && !item.exited);
+				if (existing >= 0) return select(existing), true;
+				try {
+					open(laterArgs(argv), session.cwd, undefined, { PINK_OPEN_AGENT: agent });
+					sessions[sessions.length - 1].owner = owner;
+					saveOpen();
+				} catch { /* não abriu: a sessão atual segue */ }
 				return true;
 			}
 			const background = backgroundSignal(data);
@@ -821,9 +851,10 @@ async function main() {
 			if (crashes) {
 				const was = active;
 				try {
-					open([...laterArgs(argv), "--session", session.file], session.cwd, session.file);
+					open([...laterArgs(argv), "--session", session.file], session.cwd, session.file, { PINK_CRASH_REOPEN: "1" }); // o filho retoma o pedido que a queda cortou
 					const fresh = sessions.pop();
-					Object.assign(fresh, { crashes, title: session.title, attention: true });
+					Object.assign(fresh, { crashes, title: session.title, attention: true, agent: session.agent, owner: session.owner });
+					for (const other of sessions) if (other.owner === session) other.owner = fresh; // as sessões de agente desta seguem com ela
 					sessions.splice(index, 1, fresh); // no lugar da que caiu
 					term.dispose();
 					cache = [];
@@ -1008,10 +1039,17 @@ async function main() {
 	// suporte), a pessoa recebe o Pink de sempre em vez de uma tela que fecha muda
 	// "pink" sem sessão nem mensagem: reabre as sessões que ficaram abertas da última vez, cada uma na pasta dela
 	for (const item of plainStart ? restore.sessions : []) {
-		try { open([...argv, "--session", item.file], item.cwd, item.file); } catch { /* esta não abriu: segue com as outras */ }
+		try {
+			// mux reaberto depois de cair (owner 2026-11-29: "parou de novo"): cada sessão retoma o pedido que a queda cortou
+			open([...argv, "--session", item.file], item.cwd, item.file, process.env.PINK_MUX_CRASHED === "1" ? { PINK_CRASH_REOPEN: "1" } : undefined);
+			const agent = openAgentSignal(`pink-open-agent=${item.agent ?? ""}`); // a marca volta ao grupo de agentes (a sessão já está ligada)
+			if (agent) Object.assign(sessions[sessions.length - 1], { agent, ownerFile: typeof item.owner === "string" ? item.owner : undefined });
+		} catch { /* esta não abriu: segue com as outras */ }
 	}
-	// a pasta atual sempre tem uma sessão (pink numa pasta nova começa ali); se uma reaberta já é dela, fica nessa
-	const here = sessions.findIndex((session) => samePath(session.cwd, process.cwd()));
+	// a dona volta pelo arquivo, depois que todas reabriram
+	for (const session of sessions) if (session.ownerFile) session.owner = sessions.find((other) => other.file && samePath(other.file, session.ownerFile));
+	// a pasta atual sempre tem uma sessão (pink numa pasta nova começa ali); se uma reaberta já é dela, fica nessa (não a de um agente)
+	const here = sessions.findIndex((session) => !session.agent && samePath(session.cwd, process.cwd()));
 	if (here >= 0) select(here);
 	else {
 		try {
@@ -1104,8 +1142,19 @@ const invoked = (() => {
 	}
 })();
 // PINK_NODE aponta outro node.exe (ex.: o 24 LTS, porque o 26 quebra nativamente no Windows): o Pink reabre nele
-export function otherNode(env = process.env, current = process.execPath) {
-	const wanted = env.PINK_NODE;
+// o Windows Terminal aberto antes da variável não a repassa às abas novas: lê do registro (HKCU\Environment) quando falta
+export function registryEnv(name, platform = process.platform, run = spawnSync) {
+	if (platform !== "win32") return undefined;
+	try {
+		const out = run("reg", ["query", "HKCU\\Environment", "/v", name], { encoding: "utf8", windowsHide: true, timeout: 3000 }).stdout ?? "";
+		const match = new RegExp(`^\\s*${name}\\s+REG_(?:EXPAND_)?SZ\\s+(.+?)\\s*$`, "mi").exec(out);
+		return match ? match[1].replace(/%([^%]+)%/g, (all, key) => process.env[key] ?? all) : undefined;
+	} catch {
+		return undefined;
+	}
+}
+export function otherNode(env = process.env, current = process.execPath, fromRegistry = registryEnv) {
+	const wanted = env.PINK_NODE || fromRegistry("PINK_NODE");
 	if (!wanted || !existsSync(wanted)) return undefined;
 	try {
 		return realpathSync(wanted).toLowerCase() === realpathSync(current).toLowerCase() ? undefined : wanted;
@@ -1113,6 +1162,28 @@ export function otherNode(env = process.env, current = process.execPath) {
 		return undefined;
 	}
 }
+// o mux que cai (queda nativa) é reaberto por um processo leve acima dele, com a lista de sessões salva, até 3 vezes em 10 min
+// (owner 2026-11-29: "consigo usar o resto normalmente"; seja node-pty, V8 ou hardware, o trabalho não fecha)
+export function supervise(argv, run, log = () => {}, now = Date.now) {
+	let crashes = [];
+	let args = argv;
+	let crashed = false;
+	for (;;) {
+		const status = run(args, crashed);
+		const next = crashRestarts(status, undefined, crashes, now());
+		if (!next) return status;
+		crashes = next;
+		log(`mux caiu (código ${exitCodeText(status)}) e foi reaberto · ${next.length}/3 em 10 min`);
+		crashed = true;
+		args = laterArgs(argv); // reabre as sessões salvas sem repetir a mensagem inicial nem o --session
+	}
+}
 const relaunch = invoked && otherNode();
-if (relaunch) process.exit(spawnSync(relaunch, process.argv.slice(1), { stdio: "inherit" }).status ?? 1);
-else if (invoked) await main();
+const supervised = invoked && process.env.PINK_MUX_SUPERVISED !== "1" && wantsMux(process.argv.slice(2), process.env, Boolean(process.stdin.isTTY && process.stdout.isTTY));
+if (relaunch || supervised) {
+	// PINK_NODE vai junto: o filho já está no node certo e não consulta o registro de novo
+	const env = { ...process.env, ...(relaunch ? { PINK_NODE: relaunch } : {}), ...(supervised ? { PINK_MUX_SUPERVISED: "1" } : {}) };
+	const run = (args, crashed = false) => spawnSync(relaunch || process.execPath, [process.argv[1], ...args], { stdio: "inherit", env: crashed ? { ...env, PINK_MUX_CRASHED: "1" } : env }).status ?? 1;
+	process.on("SIGINT", () => {}); // o Ctrl+C é do mux, não deste processo
+	process.exit(supervised ? supervise(process.argv.slice(2), run, (text) => logMux(text, process.env)) : run(process.argv.slice(2)));
+} else if (invoked) await main();

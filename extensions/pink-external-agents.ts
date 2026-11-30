@@ -25,6 +25,83 @@ export interface ExternalAgent {
 	model?: string; // escolhido no /agente (card 1dfwh7kgfjf); sem ele vale o padrão do agente
 	effort?: string; // esforço escolhido no /agente: claude --effort, codex turn/start.effort; sem ele vale o padrão
 	extras?: Extras; // o Pink junto (card 1dfwh7kgfjx): MCPs, regras e skills do Pink
+	fallback?: string[]; // modelos reserva, na ordem: o modelo falhou ou foi recusado, a mesma tarefa vai no próximo
+}
+
+// o modelo e toda a reserva falharam (owner 2026-11-29: "deve aparecer sugestão de outro modelo para o usuário aprovar a
+// troca"): o agente lista os modelos dele, o Pink sugere um que não foi tentado (grátis primeiro) e só troca com o sim. O sim
+// vale para o agente daqui em diante (__pinkAgentModelSwap grava no arquivo dele). Sem tela para perguntar: fica o erro
+export function pickSuggestion(choices: ModelChoice[], tried: string[]): string | undefined {
+	const left = choices.map((choice) => choice.id).filter((id) => id && !tried.includes(id));
+	return left.find((id) => /big-pickle/i.test(id)) ?? left.find((id) => /-free$/i.test(id)) ?? left[0];
+}
+async function suggestModel(agent: ExternalAgent, tried: string[], task: string, cwd: string, signal: AbortSignal | undefined, result: any, emit: () => void, start: typeof spawn, ask: () => Ask | undefined, resume?: Resume, list = listModels): Promise<any> {
+	const confirm = ask();
+	if (!confirm || signal?.aborted) return result;
+	const failure = String(result.errorMessage ?? "erro").slice(0, 200);
+	let suggestion: string | undefined;
+	try {
+		suggestion = pickSuggestion(await list({ ...agent, model: undefined }, cwd, start), tried);
+	} catch {
+		/* sem lista: fica o erro */
+	}
+	if (!suggestion) return result;
+	const ok = await confirm(`Os modelos de ${agent.name} falharam`, `Tentados: ${tried.join(" → ")}\nÚltimo erro: ${failure}\n\nTrocar ${agent.name} para ${suggestion}? A tarefa roda de novo nele, e ele passa a ser o modelo de ${agent.name}.`);
+	if (!ok) return result;
+	(globalThis as any).__pinkAgentModelSwap?.(agent.name, suggestion);
+	if (resume?.keep) closeKept(resume);
+	push(result, [{ type: "text", text: `Trocado para ${suggestion} (aprovado).` }]);
+	emit();
+	// a sugestão entra como modelo com uma tentativa só: se falhar também, fica o erro (não pergunta em laço)
+	agent.model = suggestion; // o aprovado vale também nas próximas mensagens desta conversa
+	agent.fallback = [];
+	return runExternal(agent, task, cwd, signal, result, emit, start, () => undefined, resume);
+}
+
+// o erro que o opencode gravou no turno (limite grátis, cota, modelo fora do ar) ou o mesmo aviso no texto da resposta
+const LIMIT_TEXT = /free usage limit|freeusagelimit|usage limit reached|rate.?limit|quota exceeded|insufficient.?quota|model (is )?unavailable|no-route|free-limit|\b429\b/i;
+export function opencodeDbFile(env: NodeJS.ProcessEnv = process.env, home = os.homedir()) {
+	return path.join(env.XDG_DATA_HOME || path.join(home, ".local", "share"), "opencode", "opencode.db");
+}
+export function limitError(result: any, sessionId: string | undefined, since: number, file = opencodeDbFile(), open = (f: string) => new (process.getBuiltinModule?.("node:sqlite") as any).DatabaseSync(f, { readOnly: true })): string | undefined {
+	if (sessionId && fs.existsSync(file)) {
+		let db: any;
+		try {
+			db = open(file);
+			for (const row of db.prepare("SELECT data FROM session_message WHERE session_id = ? AND time_created >= ? ORDER BY seq DESC LIMIT 5").all(sessionId, since - 1000) as any[]) {
+				const data = JSON.parse(row.data ?? "{}");
+				const error = data.error ?? data.info?.error;
+				if (error) return String(error.message ?? error.type ?? "erro do provedor");
+			}
+		} catch {
+			/* banco trancado ou outra versão: fica o texto */
+		} finally {
+			try {
+				db?.close?.();
+			} catch {}
+		}
+	}
+	const last = [...(result.messages ?? [])].reverse().find((message: any) => message.role === "assistant");
+	const text = (last?.content ?? []).filter((part: any) => part.type === "text").map((part: any) => part.text).join("\n");
+	// só resposta curta: um texto longo que cita "rate limit" é trabalho, não o aviso do provedor
+	return text.length < 400 && LIMIT_TEXT.test(text) ? text.trim() : undefined;
+}
+
+// agente criado no Pink com modelo opencode/… (owner 2026-11-29: "os agentes tem que usar os modelos que foram
+// configurados"): o Pink não tem o Zen, o opencode tem. Roda pelo opencode (ACP), com o modelo, a reserva e as instruções dele
+export function asOpencode(agent: any, env: NodeJS.ProcessEnv = process.env, read = (file: string) => fs.readFileSync(file, "utf8")): ExternalAgent | undefined {
+	if (!agent || agent.external || !/^opencode\//.test(String(agent.model ?? ""))) return undefined;
+	const command = findOnPath("opencode", env);
+	if (!command) return undefined;
+	let fallback: string[] = [];
+	try {
+		const line = read(agent.filePath).match(/^fallback:\s*"?([^"\r\n]*)"?/m)?.[1] ?? "";
+		fallback = line.split(",").map((ref) => ref.trim()).filter((ref) => ref.includes("/") && ref !== agent.model);
+	} catch {
+		/* sem arquivo: sem reserva */
+	}
+	const body = String(agent.systemPrompt ?? "").trim();
+	return { name: String(agent.name), description: String(agent.description ?? ""), systemPrompt: body, source: "builtin", filePath: command, external: "acp", command, args: ["acp"], model: agent.model, fallback, extras: { mcp: {}, instructions: body } };
 }
 
 // MCP no formato do mcp.json do Pink (o mesmo do Claude): stdio {command, args, env} ou http {type, url, headers}
@@ -572,6 +649,35 @@ async function runAcpKept(agent: ExternalAgent, task: string, cwd: string, signa
 }
 
 export async function runExternal(agent: ExternalAgent, task: string, cwd: string, signal: AbortSignal | undefined, result: any, emit: () => void, start: typeof spawn = spawn, ask: () => Ask | undefined = asker, resume?: Resume): Promise<any> {
+	// com reserva: o modelo que falhar (ou que o agente recusar) passa a tarefa ao próximo; o que respondeu fica para as
+	// próximas mensagens. shortcut: a falha conta pelo erro do turno; limite grátis que vem como texto normal não troca
+	const chain = [agent.model, ...(agent.fallback ?? [])].filter((ref, index, all): ref is string => Boolean(ref) && all.indexOf(ref) === index);
+	// vale para todo agente (owner 2026-11-29: "não só opencode, qualquer um, claude, codex"); sem modelo escolhido, a
+	// primeira tentativa é o padrão do próprio agente (undefined)
+	const opencode = /opencode/i.test(agent.command ?? "");
+	if (!(agent as any).single) {
+		const tries: (string | undefined)[] = chain.length ? chain : [undefined];
+		for (const [index, model] of tries.entries()) {
+			result.stopReason = undefined;
+			result.errorMessage = undefined;
+			result.model = model ?? agent.name;
+			const since = Date.now();
+			const probe: Resume = resume ?? {}; // sem conversa mantida (membro do líder): só para saber o id da sessão no opencode
+			await runExternal({ ...agent, model, fallback: undefined, single: true } as ExternalAgent, task, cwd, signal, result, emit, start, ask, probe);
+			// limite grátis, cota ou modelo fora do ar: o opencode encerra o turno sem erro no ACP; o erro fica no banco dele
+			// (provider.free-limit, no-route) ou no texto (owner 2026-11-29: "limite grátis tem que entrar na mudança")
+			const limit = result.stopReason !== "error" ? limitError(result, opencode ? probe.id : undefined, since) : undefined; // o banco é só do opencode; o texto vale para todos
+			if (limit) (result.stopReason = "error"), (result.errorMessage = limit);
+			if (result.stopReason !== "error") {
+				if (model) (agent.model = model), (agent.fallback = chain.slice(index + 1));
+				return result;
+			}
+			if (index === tries.length - 1) return suggestModel(agent, chain, task, cwd, signal, result, emit, start, ask, resume);
+			if (resume?.keep) closeKept(resume); // o processo volta com o modelo seguinte e retoma a conversa pelo id
+			push(result, [{ type: "text", text: `${model ?? agent.name} falhou (${String(result.errorMessage ?? "erro").slice(0, 160)}) → seguindo na reserva ${tries[index + 1]}.` }]);
+			emit();
+		}
+	}
 	result.model = result.model ?? agent.model ?? agent.name;
 	if (resume?.keep && agent.external !== "claude" && agent.external !== "codex") {
 		return runAcpKept(agent, task, cwd, signal, result, emit, start, ask, resume);
