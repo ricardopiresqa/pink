@@ -34,7 +34,7 @@ def run(models, body, env=None):
         return json.loads(out.stdout.strip().splitlines()[-1])
 
 
-CFG = {"providers": {"thoth": {"baseUrl": "https://gw.example/v1/", "apiKey": "${THOTH_API_KEY}", "api": "openai-completions",
+CFG = {"providers": {"thoth": {"baseUrl": "https://gw.example/v1/", "apiKey": "${THOTH_API_KEY}", "headers": {"x-h": "1"}, "api": "openai-completions",
                                "models": [{"id": "thoth", "name": "thoth", "input": ["text", "image"]}]}}}
 
 
@@ -44,6 +44,7 @@ def test_new_gateway_model_is_registered_with_the_known_capabilities_and_the_key
     (name, cfg), = r["calls"]
     assert name == "thoth" and [m["id"] for m in cfg["models"]] == ["thoth", "thoth-pro"]
     assert cfg["models"][1]["input"] == ["text", "image"] and cfg["apiKey"] == "${THOTH_API_KEY}"
+    assert cfg["models"][1]["reasoning"] is True and cfg["headers"] == {"x-h": "1"}  # esforço ligado; cabeçalhos do provedor não se perdem
     assert r["seen"] == [{"url": "https://gw.example/v1/models", "auth": "Bearer segredo"}]
 
 

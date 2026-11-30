@@ -3,6 +3,10 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.44] - 2026-11-30
+
+- Modelos que o gateway Thoth acrescenta (como o `thoth-pro`) já vêm com o seletor de esforço ligado (baixo, médio, alto); o gateway usa o esforço para escolher quantos modelos participam. Os cabeçalhos do provedor no `models.json` não se perdem ao registrar.
+
 ## [1.0.43] - 2026-11-30
 
 - Os modelos do gateway Thoth aparecem sozinhos: ao abrir, o Pink pergunta ao provedor `thoth` do `models.json` quais modelos ele serve (`GET /v1/models`) e registra os novos, como o `thoth-pro`. Sem rede, nada muda. `PINK_GATEWAY_MODELS=0` desliga.

@@ -16,7 +16,7 @@ export function mergeModels(known, ids) {
 	const out = [...known];
 	for (const id of ids) {
 		if (typeof id !== "string" || !/^[A-Za-z0-9._:/-]{1,80}$/.test(id) || out.some((m) => m.id === id)) continue;
-		out.push({ ...base, id, name: id });
+		out.push({ ...base, id, name: id, reasoning: true }); // reasoning: liga o seletor de esforço, que o gateway lê como perfil
 	}
 	return out;
 }
@@ -41,7 +41,7 @@ export default async function (pink, { env = process.env, fetchImpl = globalThis
 		if (!res.ok) return;
 		const models = mergeModels(cfg.models, parseModelIds(await res.json()));
 		if (models.length === cfg.models.length) return;
-		pink.registerProvider(PROVIDER, { baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, api: cfg.api ?? "openai-completions", models });
+		pink.registerProvider(PROVIDER, { baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, ...(cfg.headers ? { headers: cfg.headers } : {}), api: cfg.api ?? "openai-completions", models });
 	} catch {
 		// gateway fora do ar: segue com o models.json
 	}
