@@ -3,6 +3,11 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.46] - 2026-12-01
+
+- O `thoth-pro` e os outros modelos do gateway Thoth voltam a aparecer sozinhos: a extensão `pink-gateway.ts` estava no pacote, mas não era carregada.
+- Menos quedas do Pink: erro de `EBUSY`/`EPERM` na limpeza do barramento entre sessões (Windows) e `EPIPE` ao escrever num agente externo ou num terminal que já fechou não derrubam mais o programa.
+
 ## [1.0.45] - 2026-11-30
 
 - Com o provedor `thoth` o Pink não manda mais a memória do projeto (nome, dados pessoais) ao modelo: o gateway é compartilhado e o modelo tomava o nome do usuário por nome próprio. `PINK_MEMORY_SKIP_PROVIDERS` muda a lista.

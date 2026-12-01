@@ -841,7 +841,8 @@ async function main() {
 			schedule();
 			return true;
 		});
-		term.onData((data) => child.write(data)); // respostas às perguntas do Pink ao terminal (posição do cursor, cores)
+		child._agent?.inSocket?.on("error", () => {}); /* shortcut: API interna do node-pty; EPIPE ao escrever em pty fechado derrubava o mux, trocar se o node-pty expuser o evento */
+			term.onData((data) => { try { child.write(data); } catch { /* pty já fechado */ } }); // respostas às perguntas do Pink ao terminal (posição do cursor, cores)
 		child.onData((data) => term.write(data, () => { if (isActive()) schedule(); }));
 		child.onExit(({ exitCode, signal }) => {
 			session.exited = true;

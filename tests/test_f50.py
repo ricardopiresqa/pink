@@ -899,7 +899,7 @@ def test_subagents_are_native_the_pi_example_loaded_always(package_dir: Path) ->
     assert loader + ',path5.join(getPackageDir(),"examples","extensions","questionnaire.ts"),' in chunk  # card 1dfwh7kfmqn: pergunta com opções
     questionnaire = (package_dir / "examples" / "extensions" / "questionnaire.ts").read_text(encoding="utf-8")
     assert 'if (ctx.mode !== "tui")' in questionnaire and 'label: (globalThis.__pinkT?.("Escrever outra resposta.", "Escribir otra respuesta.", "Type something.")' in questionnaire  # sem tela não trava; tela em português
-    assert chunk.count(loader) == 1 and '"pink-equipe.ts")],' + loader in chunk  # depois do ternário: fora do interruptor da interface; /review, /skill-nova e /sandbox (1dfwh7kfzxu) entram antes do subagente
+    assert chunk.count(loader) == 1 and '"pink-gateway.ts")],' + loader in chunk  # depois do ternário: fora do interruptor da interface; /review, /skill-nova e /sandbox (1dfwh7kfzxu) entram antes do subagente
     example = package_dir / "examples" / "extensions" / "subagent"
     index, agents = (example / "index.ts").read_text(encoding="utf-8"), (example / "agents.ts").read_text(encoding="utf-8")
     assert 'new Map<string, AgentConfig>([["general", { name: "general"' in agents  # o general existe sem nenhum .md

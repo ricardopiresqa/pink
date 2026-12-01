@@ -73,8 +73,12 @@ export function listSessions(env = process.env, alive = pidAlive, now = Date.now
 		const pid = Number(raw.pid);
 		if (!alive(pid) || now() - Number(raw.seen ?? 0) > STALE_MS) {
 			// sessão que morreu sem fechar: registro e caixa saem
-			fs.rmSync(path.join(dir, file), { force: true });
-			fs.rmSync(path.join(busDir(env), "inbox", id), { recursive: true, force: true });
+			try {
+				fs.rmSync(path.join(dir, file), { force: true });
+				fs.rmSync(path.join(busDir(env), "inbox", id), { recursive: true, force: true });
+			} catch {
+				/* EBUSY/EPERM no Windows: sai na próxima leitura */
+			}
 			return [];
 		}
 		return [{ id, short: shortId(id), name: clean(raw.name, 60) || "pink", cwd: clean(raw.cwd, 200), pid, started: Number(raw.started) || 0, seen: Number(raw.seen) || 0, trusted: raw.trusted === true }];
@@ -221,7 +225,13 @@ export function createBus(pink: any, { env = process.env, now = Date.now, alive 
 		} catch {
 			/* limpeza é melhor esforço */
 		}
-		timer = setInterval(drain, poll);
+		timer = setInterval(() => {
+			try {
+				drain();
+			} catch {
+				/* rmSync com EBUSY/EPERM não pode derrubar a sessão; tenta no próximo ciclo */
+			}
+		}, poll);
 		timer.unref?.();
 	};
 	const reply = (text: string, isError = false) => ({ content: [{ type: "text", text }], details: undefined, isError });

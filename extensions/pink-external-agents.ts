@@ -550,7 +550,8 @@ function rpc(child: any, agentName: string, onNotify: (method: string, params: a
 			else if (msg.id != null) waiting.get(msg.id)?.(msg), waiting.delete(msg.id);
 		}
 	});
-	const gone = (code?: unknown) => {
+	child.stdin?.on?.("error", () => {}); // EPIPE assíncrono (agente saiu): o try/catch do write não pega, e sem listener derrubava o Pink
+		const gone = (code?: unknown) => {
 		const why = typeof code === "number" ? ` (código ${code})` : "";
 		for (const finish of waiting.values()) finish({ error: { message: `o ${agentName} saiu${why} antes de terminar.` } });
 		waiting.clear();
