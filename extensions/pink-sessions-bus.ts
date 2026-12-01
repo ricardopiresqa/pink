@@ -113,6 +113,7 @@ export function createBus(pink: any, { env = process.env, now = Date.now, alive 
 	let lastBeat = 0;
 	const counts = new Map<string, { at: number; turns: number; held: number; dropped: number }>();
 
+	const delivered = new Set<string>(); // entregues cujo arquivo não saiu (EBUSY/EPERM): sem isso a mensagem voltaria a cada ciclo
 	const inboxDir = () => (me ? path.join(busDir(env), "inbox", me.id) : "");
 	const save = () => {
 		if (!me) return;
@@ -146,6 +147,15 @@ export function createBus(pink: any, { env = process.env, now = Date.now, alive 
 		const known = new Map(listSessions(env, alive, now).map((entry) => [entry.id, entry]));
 		for (const file of files) {
 			const full = path.join(inboxDir(), file);
+			if (delivered.has(full)) {
+				try {
+					fs.rmSync(full, { force: true });
+					delivered.delete(full);
+				} catch {
+					/* ainda travado: tenta no próximo ciclo, sem reentregar */
+				}
+				continue;
+			}
 			let item: any;
 			try {
 				item = JSON.parse(fs.readFileSync(full, "utf8"));
@@ -187,7 +197,11 @@ export function createBus(pink: any, { env = process.env, now = Date.now, alive 
 				continue; // fica na caixa para a próxima leitura
 			}
 			count.dropped = 0;
-			fs.rmSync(full, { force: true });
+			try {
+				fs.rmSync(full, { force: true });
+			} catch {
+				delivered.add(full);
+			}
 		}
 	};
 
