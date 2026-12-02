@@ -116,6 +116,7 @@ out.trash = (() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 	return result;
 })();
+out.userBarLines = ui.userBarLines(["\x1b[48;2;1;2;3m oi\x1b[49m", "tudo"]);  // barra em toda linha, fundo mantido
 out.userLines = ui.userLines(["\x1b[48;2;1;2;3m   \x1b[49m", "\x1b[48;5;236moi\x1b[49m", "tudo"]);
 out.bullet = ui.bulleted({ render: (width) => ["", ` pong ${width}`, " fim"] }).render(40);
 out.skipThinking = [

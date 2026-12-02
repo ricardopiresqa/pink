@@ -315,7 +315,7 @@ def test_7_untrusted_folder_reads_but_never_writes_and_never_enters_the_prompt(m
     facts = memory_facts["untrusted"]
     assert "Pasta não confiável" in facts["save"] and facts["saveIsError"] is True
     assert "Pasta não confiável" in facts["delete"]
-    assert facts["list"] == "Nenhuma memória neste projeto."  # list funciona (vazio)
+    assert facts["list"] == "Nenhuma memória ainda."  # list funciona (vazio)
     assert facts["promptEmpty"] is True
     assert facts["dirCreated"] is False
 

@@ -115,7 +115,7 @@ def test_the_pi_licence_and_the_notice_travel_with_the_fork() -> None:
 def test_the_fork_is_the_patch_and_the_pi_code_is_not_in_the_repository() -> None:
     tracked_or_present = [path for path in PINK.rglob("*") if path.is_file() and not {".cache", "out", "tests", ".git", "node_modules"} & set(path.relative_to(PINK).parts)]
     own_code = [path for path in tracked_or_present if path.suffix in {".js", ".mjs", ".ts"}]
-    assert sorted(path.relative_to(PINK).as_posix() for path in own_code) == ["extensions/pink-agente.ts", "extensions/pink-context.ts", "extensions/pink-external-agents.ts", "extensions/pink-hooks.ts", "extensions/pink-i18n.ts", "extensions/pink-loop.ts", "extensions/pink-lsp.ts", "extensions/pink-mcp-server.mjs", "extensions/pink-equipe.ts", "extensions/pink-memory.ts", "extensions/pink-microfone.ts", "extensions/pink-natives.ts", "extensions/pink-notify.ts", "extensions/pink-permissions.ts", "extensions/pink-review.ts", "extensions/pink-rules.ts", "extensions/pink-sandbox.ts", "extensions/pink-sessions-bus.ts", "extensions/pink-shell-bg.ts", "extensions/pink-skill-propose.ts", "extensions/pink-skills.ts", "extensions/pink-subagent-bg.ts", "extensions/pink-tela.ts", "extensions/pink-ui.ts", "extensions/pink-web.ts", "mux/pink.mjs", "theme/make_themes.mjs"]  # Pink's own interface, the natives (card 1dfwh7kffk2), the multi-session sidebar (card 1dfwh7kffcu), the theme converter and the cards 1dfwh7kfzfa-g (extensoes embutidas); nothing of Pi's
+    assert sorted(path.relative_to(PINK).as_posix() for path in own_code) == ["extensions/pink-agente.ts", "extensions/pink-context.ts", "extensions/pink-equipe.ts", "extensions/pink-external-agents.ts", "extensions/pink-gateway.ts", "extensions/pink-hooks.ts", "extensions/pink-i18n.ts", "extensions/pink-loop.ts", "extensions/pink-lsp.ts", "extensions/pink-mcp-server.mjs", "extensions/pink-memory.ts", "extensions/pink-microfone.ts", "extensions/pink-natives.ts", "extensions/pink-notify.ts", "extensions/pink-permissions.ts", "extensions/pink-review.ts", "extensions/pink-rules.ts", "extensions/pink-sandbox.ts", "extensions/pink-sessions-bus.ts", "extensions/pink-shell-bg.ts", "extensions/pink-skill-propose.ts", "extensions/pink-skills.ts", "extensions/pink-subagent-bg.ts", "extensions/pink-tela.ts", "extensions/pink-ui.ts", "extensions/pink-web.ts", "mux/pink.mjs", "theme/make_themes.mjs"]  # Pink's own interface, the natives (card 1dfwh7kffk2), the multi-session sidebar (card 1dfwh7kffcu), the theme converter and the cards 1dfwh7kfzfa-g (extensoes embutidas); nothing of Pi's
     assert "earendil" not in (PINK / "extensions" / "pink-ui.ts").read_text(encoding="utf-8").replace("@earendil-works/pi-coding-agent", "").replace("@earendil-works/pi-tui", "")  # it imports the engine, it does not copy it
     assert (PINK / "build_pink.py").is_file() and (PINK / "rebrand.json").is_file()
 
@@ -426,7 +426,8 @@ def test_the_frame_picks_the_columns_by_width_and_the_bars_by_height(ui_facts: d
 
 def test_messages_are_labelled_and_the_empty_box_shows_the_placeholder(ui_facts: dict) -> None:
     # mensagem do usuário como no Claude Code (card 1dfwh7kg7r1): "> " na primeira linha com texto, sem fundo nem caixa
-    assert ui_facts["userLines"] == ["    ", ">oi", " tudo"]  # o Markdown real traz 1 de recuo: "> oi"
+    assert ui_facts["userBarLines"] == ["▌\x1b[48;2;1;2;3m oi\x1b[49m", "▌tudo"]
+    assert ui_facts["userLines"] ==["    ", ">oi", " tudo"]  # o Markdown real traz 1 de recuo: "> oi"
     assert ui_facts["skipThinking"] == [True, False, False]
     assert ui_facts["pink3"]["thothConfigured"] == [False, False, True, True]  # só com um MCP do Thoth no Pink
     assert ui_facts["pink3"]["stripped"] == "antes\r\ndepois\n<!-- thoth:begin sem fim"
@@ -460,7 +461,7 @@ def test_the_thinking_click_and_the_clean_exit_are_in_the_spec() -> None:
     # Pi 1.x toggles each thinking block on click by itself: Pink only adds the "▾ Pensamento" title over an open block
     assert {"thinking-collapsed-by-default", "thinking-header-when-shown",
             "clean-exit-by-default", "clean-exit-by-default-module", "scrollbar-hidden-by-default",
-            "scrollbar-hidden-by-default-module", "frame-layout", "assistant-footer", "user-bar", "thinking-label", "home-does-not-scroll", "exit-banner",
+            "scrollbar-hidden-by-default-module", "frame-layout", "assistant-footer", "user-bar", "markdown-strong-color", "thinking-label", "home-does-not-scroll", "exit-banner",
             "select-option-mouse-click", "thinking-collapsed-every-session", "thinking-collapsed-every-session-module"} <= ids
 
 
@@ -608,7 +609,7 @@ def test_in_a_real_terminal_the_frame_shows_three_two_or_one_column_by_width(cli
     (tmp_path / ".pink" / "agent" / "settings.json").write_text(json.dumps({"defaultProvider": "fake", "defaultModel": "ok"}), encoding="utf-8")
     steps = [(None, 6.0), ("\r", 6.0), ("oi pink", 1.0), ("\r", 10.0), ((170, 40), 3.0), ((130, 40), 3.0), ((100, 30), 3.0), ((170, 16), 3.0)]
     wide, middle, narrow, low = ("\n".join(screen) for screen in run_tui(cli, tmp_path, steps, columns=170, rows=40)[4:])
-    assert "SESSÕES" in wide and "PLANO" in wide and "● pong" in wide and "> oi pink" in wide and "Pink · ok · " in wide and "BUILD" in wide and "THOTH · BUILD" not in wide and "▌" in wide
+    assert "SESSÕES" in wide and "PLANO" in wide and "● pong" in wide and "▌ oi pink" in wide and "Pink · ok · " in wide and "BUILD" in wide and "THOTH · BUILD" not in wide and "▌" in wide
     assert "SESSÕES" not in middle and "PLANO" in middle and "pong" in middle
     assert "SESSÕES" not in narrow and "PLANO" not in narrow and "pong" in narrow and "ctrl+p comandos" in narrow
     assert "SESSÕES" in low and "pong" in low and len(low.splitlines()) <= 16  # altura pequena: a moldura encolhe, não quebra
@@ -684,7 +685,7 @@ def test_notification_when_done_out_of_focus_and_undo_survives_reopening_the_ses
     assert n["mac"] == "osascript" and n["linux"] == "notify-send" and n["osc"] == "\x1b]777;notify;Pink;a b\x07" and n["injection"] and n["oscControls"] == "\x1b]777;notify;Pink;a b  c\x07"  # Argus N1
     assert ui_facts["saved"] == {"found": True, "storeFromHere": True, "otherId": True, "gone": True, "otherRepo": True, "badTree": True}  # Argus S1
     chunk = (package_dir / MAIN_CHUNK).read_text(encoding="utf-8")
-    assert '"pink-ui.ts"),path5.join(getPackageDir(),"extensions","pink-notify.ts"),path5.join(getPackageDir(),"extensions","pink-natives.ts"),path5.join(getPackageDir(),"extensions","pink-web.ts"),path5.join(getPackageDir(),"extensions","pink-shell-bg.ts"),path5.join(getPackageDir(),"extensions","pink-agente.ts"),path5.join(getPackageDir(),"extensions","pink-memory.ts"),path5.join(getPackageDir(),"extensions","pink-sessions-bus.ts"),path5.join(getPackageDir(),"extensions","pink-loop.ts"),path5.join(getPackageDir(),"extensions","pink-skills.ts"),path5.join(getPackageDir(),"extensions","pink-context.ts"),path5.join(getPackageDir(),"extensions","pink-lsp.ts"),path5.join(getPackageDir(),"extensions","pink-rules.ts"),path5.join(getPackageDir(),"extensions","pink-review.ts"),path5.join(getPackageDir(),"extensions","pink-skill-propose.ts"),path5.join(getPackageDir(),"extensions","pink-sandbox.ts"),path5.join(getPackageDir(),"extensions","pink-tela.ts"),path5.join(getPackageDir(),"extensions","pink-microfone.ts"),path5.join(getPackageDir(),"extensions","pink-equipe.ts")]' in chunk  # card 1dfwh7kg5bv: /tela; cards 1dfwh7kfzfa-g, 1dfwh7kfzxt e 1dfwh7kfzxv: as extensões embutidas, na ordem do pacote
+    assert '"pink-ui.ts"),path5.join(getPackageDir(),"extensions","pink-notify.ts"),path5.join(getPackageDir(),"extensions","pink-natives.ts"),path5.join(getPackageDir(),"extensions","pink-web.ts"),path5.join(getPackageDir(),"extensions","pink-shell-bg.ts"),path5.join(getPackageDir(),"extensions","pink-agente.ts"),path5.join(getPackageDir(),"extensions","pink-memory.ts"),path5.join(getPackageDir(),"extensions","pink-sessions-bus.ts"),path5.join(getPackageDir(),"extensions","pink-loop.ts"),path5.join(getPackageDir(),"extensions","pink-skills.ts"),path5.join(getPackageDir(),"extensions","pink-context.ts"),path5.join(getPackageDir(),"extensions","pink-lsp.ts"),path5.join(getPackageDir(),"extensions","pink-rules.ts"),path5.join(getPackageDir(),"extensions","pink-review.ts"),path5.join(getPackageDir(),"extensions","pink-skill-propose.ts"),path5.join(getPackageDir(),"extensions","pink-sandbox.ts"),path5.join(getPackageDir(),"extensions","pink-tela.ts"),path5.join(getPackageDir(),"extensions","pink-microfone.ts"),path5.join(getPackageDir(),"extensions","pink-equipe.ts"),path5.join(getPackageDir(),"extensions","pink-gateway.ts")]' in chunk  # card 1dfwh7kg5bv: /tela; cards 1dfwh7kfzfa-g, 1dfwh7kfzxt e 1dfwh7kfzxv: as extensões embutidas, na ordem do pacote
 
 
 def test_web_search_and_page_reading_are_native_hosted_on_openai_local_elsewhere(ui_facts: dict, package_dir: Path) -> None:

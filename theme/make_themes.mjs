@@ -32,8 +32,8 @@ function pinkTheme(name, appearance, c) {
 			userMessageBg: c.panel, userMessageText: c.text, customMessageBg: c.panel, customMessageText: muted, customMessageLabel: accent,
 			toolPendingBg: c.panel, toolSuccessBg: c.addedBg ?? mix(c.success, bg, 0.85), toolErrorBg: c.removedBg ?? mix(c.error, bg, 0.85),
 			toolTitle: c.text, toolOutput: muted,
-			mdHeading: c.heading ?? accent, mdLink: c.link ?? c.info ?? accent, mdLinkUrl: dim, mdCode: c.code ?? accent, mdCodeBlock: c.text,
-			mdCodeBlockBorder: c.border, mdQuote: muted, mdQuoteBorder: c.border, mdHr: c.border, mdListBullet: accent,
+			mdHeading: c.heading ?? c.info ?? accent, mdLink: c.link ?? c.info ?? accent, mdLinkUrl: dim, mdCode: c.code ?? c.warning, mdCodeBlock: c.text,
+			mdCodeBlockBorder: c.border, mdQuote: muted, mdQuoteBorder: c.border, mdHr: c.border, mdListBullet: c.listItem ?? c.info ?? accent,
 			toolDiffAdded: c.diffAdded ?? c.success, toolDiffRemoved: c.diffRemoved ?? c.error, toolDiffContext: muted,
 			syntaxComment: c.syntax?.comment ?? dim, syntaxKeyword: c.syntax?.keyword ?? accent, syntaxFunction: c.syntax?.function ?? c.info ?? accent,
 			syntaxVariable: c.syntax?.variable ?? c.text, syntaxString: c.syntax?.string ?? c.success, syntaxNumber: c.syntax?.number ?? c.warning,
@@ -60,7 +60,7 @@ function fromOpenCode(name, theme) {
 		background: pick("background") ?? "#000000", panel: pick("backgroundPanel") ?? pick("background") ?? "#111111", selectedBg: pick("backgroundElement") ?? pick("backgroundPanel"),
 		accent: pick("primary"), info: pick("info"), text: pick("text"), muted: pick("textMuted"), border: pick("border"), borderMuted: pick("borderSubtle"),
 		success: pick("success"), error: pick("error"), warning: pick("warning"), addedBg: pick("diffAddedBg"), removedBg: pick("diffRemovedBg"),
-		diffAdded: pick("diffAdded"), diffRemoved: pick("diffRemoved"), heading: pick("markdownHeading"), link: pick("markdownLink"), code: pick("markdownCode"),
+		diffAdded: pick("diffAdded"), diffRemoved: pick("diffRemoved"), heading: pick("markdownHeading"), link: pick("markdownLink"), code: pick("markdownCode"), listItem: pick("markdownListItem"),
 		syntax: { comment: pick("syntaxComment"), keyword: pick("syntaxKeyword"), function: pick("syntaxFunction"), variable: pick("syntaxVariable"), string: pick("syntaxString"), number: pick("syntaxNumber"), type: pick("syntaxType"), operator: pick("syntaxOperator"), punctuation: pick("syntaxPunctuation") },
 	};
 	if (!c.accent || !c.text || !c.muted || !c.border || !c.success || !c.error || !c.warning) return undefined; // tema que depende do terminal
@@ -73,7 +73,7 @@ function fromClaude(name, t, appearance) {
 		background: appearance === "dark" ? "#000000" : "#ffffff", panel: hex(t.userMessageBackground), selectedBg: hex(t.selectionBg) ?? hex(t.userMessageBackgroundHover),
 		accent: hex(t.claude), info: hex(t.permission), text: hex(t.text), muted: hex(t.inactive), dim: hex(t.subtle), border: hex(t.promptBorder),
 		success: hex(t.success), error: hex(t.error), warning: hex(t.warning), diffAdded: hex(t.diffAddedWord), diffRemoved: hex(t.diffRemovedWord),
-		addedBg: hex(t.diffAddedDimmed), removedBg: hex(t.diffRemovedDimmed), link: hex(t.permission), code: hex(t.claude),
+		addedBg: hex(t.diffAddedDimmed), removedBg: hex(t.diffRemovedDimmed), link: hex(t.permission),
 	};
 	return pinkTheme(name, appearance, c);
 }
@@ -91,11 +91,25 @@ const CODEX = {
 function fromCodex(name, p) {
 	return pinkTheme(name, p.appearance, {
 		background: p.bg, panel: p.panel, selectedBg: p.sel, accent: p.magenta, info: p.blue, text: p.fg, muted: p.muted, dim: p.dim, border: p.sel, borderMuted: p.panel,
-		success: p.green, error: p.red, warning: p.yellow, link: p.blue, code: p.cyan, heading: p.blue,
+		success: p.green, error: p.red, warning: p.yellow, link: p.blue, code: p.orange, heading: p.blue,
 		syntax: { comment: p.dim, keyword: p.magenta, function: p.blue, variable: p.fg, string: p.green, number: p.orange, type: p.yellow, operator: p.cyan, punctuation: p.muted },
 	});
 }
 
+// --markdown: sem as pastas extraídas, reaplica só as cores do markdown (título, código inline, marcador de lista) nos temas
+// que já estão em extra-themes.json, derivando das cores do próprio tema (info = cor de função do realce; code = warning)
+if (process.argv[2] === "--markdown") {
+	const file = path.join(HERE, "extra-themes.json");
+	const all = JSON.parse(readFileSync(file, "utf8"));
+	for (const [name, t] of Object.entries(all)) {
+		const k = t.colors, info = k.syntaxFunction ?? k.mdLink;
+		k.mdListBullet = info;
+		if (!name.startsWith("opencode-")) { k.mdHeading = info; k.mdCode = k.warning; } // os do OpenCode já vieram do markdownHeading/markdownCode dele
+	}
+	writeFileSync(file, `${JSON.stringify(all, null, 1)}\n`);
+	console.log(Object.keys(all).length, "temas com as cores do markdown");
+	process.exit(0);
+}
 const [openCodeDir, claudeDir] = process.argv.slice(2);
 const out = {};
 for (const file of readdirSync(openCodeDir).filter((f) => f.endsWith(".json")).sort()) {

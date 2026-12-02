@@ -597,7 +597,7 @@ export const TWO_COLUMNS = 115; // 115-149: some a coluna de sessões; < 115: s�
 export const PLACEHOLDER = t("Peça a próxima etapa...", "Pide el siguiente paso...", "Ask for the next step...");
 // enquanto o agente trabalha, como o "esc interrupt" do OpenCode (owner 2026-11-25)
 // mensagem na fila (owner 2026-11-29, como o Claude Code): logo abaixo dela, como mandar já. No modelo logado o Enter já
-// entra no próximo passo do agente; o texto do Pi vem por patch (rebrand.json, queued-*-module) e lê isto
+// entra no próximo passo do agente; o texto do motor vem por patch (rebrand.json, queued-*-module) e lê isto
 globalThis.__pinkQueue = {
 	followUp: t(" (no fim)", " (al final)", " (at the end)"),
 	hint: (key) => t(`  └ Na fila · entra no próximo passo · ${key} edita`, `  └ En cola · entra en el próximo paso · ${key} edita`, `  └ Queued · goes in at the next step · ${key} edits`),
@@ -1213,7 +1213,7 @@ export function live(fn, fallback) {
 	};
 }
 
-export const PINK_GLOBALS = ["__pinkFrame", "__pinkAssistantFooter", "__pinkUserBar", "__pinkThinkingLabel", "__pinkSkipThinking", "__pinkBullet"];
+export const PINK_GLOBALS = ["__pinkFrame", "__pinkAssistantFooter", "__pinkUserBar", "__pinkStrong", "__pinkThinkingLabel", "__pinkSkipThinking", "__pinkBullet"];
 
 export function install(pink, ctx, { CustomEditor, SessionManager, version = "", matchesKey, onPalette, onAgent }) {
 	const state = { home: !hasMessages(ctx), tui: undefined, branch: "", sessions: [] };
@@ -1417,7 +1417,10 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 		const line = assistantFooter({ theme: ctx.ui.theme, model: message?.model, agent: PINK.agentOf.get(message?.timestamp), ms: timing.ms, output: message?.usage?.output, run: PINK.runOf.get(message?.timestamp) });
 		return [fit(" ".repeat(outputPad) + line, width)];
 	}, []);
-	globalThis.__pinkUserBar = live((lines) => userLines(lines, ctx.ui.theme.fg("muted", ">")), (lines) => lines);
+	// owner 2026-12-02: a barra ▌ (cor accent do tema) em todas as linhas da mensagem dele, com o fundo userMessageBg mantido,
+	// para separar o que ele escreveu do que o Pink respondeu (o ">" do Claude Code não destacava)
+	globalThis.__pinkUserBar = live((lines) => userBarLines(lines, ctx.ui.theme.fg("accent", BAR)), (lines) => lines);
+	globalThis.__pinkStrong = live((text) => ctx.ui.theme.fg("warning", text), (text) => text);
 	globalThis.__pinkSkipThinking = skipThinking;
 	globalThis.__pinkBullet = bulleted;
 	ctx.ui.setEditorComponent((tui, theme, keybindings) => new PinkEditor(tui, theme, keybindings));
@@ -1955,6 +1958,11 @@ const BG = /\x1b\[(?:48;(?:2;\d+;\d+;\d+|5;\d+)|49)m/g;
 export function userLines(lines, mark = ">") {
 	const first = lines.findIndex((row) => String(row).replace(/\x1b\[[0-9;]*m/g, "").trim());
 	return lines.map((row, index) => `${index === first ? mark : " "}${String(row).replace(BG, "")}`);
+}
+
+// mensagem do usuário: a barra em cada linha, fundo preservado (o patch user-bar já estreitou o texto em 1 coluna)
+export function userBarLines(lines, bar = BAR) {
+	return lines.map((row) => `${bar}${row}`);
 }
 
 // "●" na primeira linha de cada texto da resposta, como no Claude Code (patch assistant-bullet); o resto recua junto

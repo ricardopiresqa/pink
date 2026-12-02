@@ -4,7 +4,7 @@
   "package_json": {
     "set": {
       "name": "@thothdev/pink",
-      "version": "1.0.46",
+      "version": "1.0.47",
       "description": "Open-source AI coding agent for the terminal that also drives Claude Code, Codex, OpenCode and other agents, with parallel sessions, visible plan and changes, and real undo.",
       "keywords": ["ai", "ai-agent", "ai-coding", "coding-agent", "coding-assistant", "agentic-ai", "llm", "cli", "tui", "terminal", "developer-tools", "claude-code", "codex", "opencode", "gemini", "qwen", "mcp", "multi-agent"],
       "homepage": "https://pink.thothdev.ia.br",
@@ -2789,6 +2789,14 @@
       "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
       "find": ",this.outputPad,0))}}}};var PREVIEW_LINES=20",
       "replace": ",this.outputPad,0))}}globalThis.__pinkAssistantFooter&&!hasToolCalls&&message.content.some(c=>c.type===\"text\"&&c.text.trim())&&(this.contentContainer.addChild(new Spacer(1)),this.contentContainer.addChild({render:w=>globalThis.__pinkAssistantFooter?.(message,this.isStreaming,w,this.outputPad)??[],invalidate(){}}))}};var PREVIEW_LINES=20",
+      "count": 1
+    },
+    {
+      "id": "markdown-strong-color",
+      "_why": "owner 2026-12-02: o **negrito** do markdown vira cor de destaque do tema (warning) alem do bold, como no OpenCode; o tema do Pi nao tem chave propria para isso, entao a cor vem de globalThis.__pinkStrong (pink-ui)",
+      "file": "dist/bundle/chunks/chunk-T726RZZU.js",
+      "find": "bold:text=>theme.bold(text),italic:text=>theme.italic(text),underline:text=>theme.underline(text),strikethrough:text=>theme.strikethrough(text),highlightCode",
+      "replace": "bold:text=>theme.bold(globalThis.__pinkStrong?globalThis.__pinkStrong(text):text),italic:text=>theme.italic(text),underline:text=>theme.underline(text),strikethrough:text=>theme.strikethrough(text),highlightCode",
       "count": 1
     },
     {

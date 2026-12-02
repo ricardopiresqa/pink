@@ -3,6 +3,11 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.47] - 2026-12-02
+
+- Sua mensagem no histórico volta a ter a barra rosa `▌` na lateral (em vez do `>`), com o fundo do tema, para separar o que você escreveu do que o Pink respondeu.
+- Mais destaque nas respostas, como no OpenCode: o **negrito** ganha a cor de aviso do tema, títulos e marcadores de lista ficam azuis e o código inline âmbar, nos 40 temas.
+
 ## [1.0.46] - 2026-12-01
 
 - O `thoth-pro` e os outros modelos do gateway Thoth voltam a aparecer sozinhos: a extensão `pink-gateway.ts` estava no pacote, mas não era carregada.
