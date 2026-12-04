@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { closeKept, externalAgents, listModels, pinkExtras, remoteDb, runExternal, subagentEnd, warmKept } from "../examples/extensions/subagent/external.ts";
-import { deleteExternal, freshModified, inUse, listExternal, parseExternal, sessionInfo, type External } from "./pink-sessoes-externas.ts";
+import { deleteExternal, freshModified, historyOf, inUse, LABELS, listExternal, parseExternal, sessionInfo, type External } from "./pink-sessoes-externas.ts";
 import { bulleted, elapsedLabel, fit, runLabel, shortModel, stallNote, streamedTokens, thinkingLabel, cleanLine as clean, tailLine, thinkingNow, stripThothRules, thothConfigured, toolSummary, userBarLines, BAR, workingLabel, clearDone, showDone, stageLines, trailOf, framedAsk, outputTail, tailRows, exitFailed, QUEUE_HINT, agentMark } from "./pink-ui.ts";
 
 // reabrir o Pink volta ao último usado, modelo logado ou agente (owner 2026-11-28). O agente fica neste arquivo; o modelo
@@ -1240,6 +1240,16 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 			if (!agent) ctx.ui?.notify?.(t(`${chosen.agent} não está instalado: não dá para retomar essa sessão.`, `${chosen.agent} no está instalado: no se puede retomar esa sesión.`, `${chosen.agent} is not installed: that session cannot be resumed.`), "warning");
 			else {
 				const last = readLast(); // o modelo e o esforço lembrados desse agente continuam valendo
+				const item = ((hooks.__pinkExternalKnown ?? []) as External[]).find((entry) => entry.agent === chosen.agent && entry.id === chosen.id);
+				const turns = item ? historyOf(item) : [];
+				// as últimas conversas na tela, no formato do /agente (owner 2026-12-04: "não carregou nada"); a resposta guarda o
+				// id da sessão: reabrir esta sessão do Pink depois continua a mesma conversa do agente
+				const who = LABELS[chosen.agent] ?? chosen.agent;
+				ctx.ui?.notify?.(turns.length ? t(`Sessão do ${who}: as últimas ${turns.length} conversas abaixo; a conversa inteira continua com o ${who}.`, `Sesión de ${who}: las últimas ${turns.length} conversaciones abajo; la conversación entera sigue con ${who}.`, `${who} session: the last ${turns.length} exchanges below; the whole conversation stays with ${who}.`) : t(`Sessão do ${who} retomada; o histórico fica com o ${who} e volta na próxima mensagem.`, `Sesión de ${who} retomada; el historial queda con ${who} y vuelve en el próximo mensaje.`, `${who} session resumed; the history stays with ${who} and comes back with your next message.`), "info");
+				for (const turn of turns) {
+					pink.sendMessage({ customType: "pink-agente-pedido", display: true, content: `› ${chosen.agent}: ${turn.ask}`, details: { agent: chosen.agent, text: turn.ask, historico: true } });
+					if (turn.answer) pink.sendMessage({ customType: "pink-agente", display: true, content: turn.answer, details: { agent: chosen.agent, session: chosen.id, steps: [{ kind: "text", text: turn.answer }], historico: true } });
+				}
 				await activate(agent, last?.agent === agent.name ? (last.model ?? "") : "", last?.agent === agent.name ? (last.effort ?? "") : "", ctx, false, { id: chosen.id, fork: chosen.fork });
 			}
 			return;

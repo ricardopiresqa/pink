@@ -194,14 +194,61 @@ def test_criterio_6_opencode_legado_e_junta_as_duas_tabelas_sem_repetir(fontes: 
     assert fontes["bothDb"] == ["oc-1", "oc-2", "oc-3"]  # 2.x: oc-1 nas duas tabelas sai uma vez
 
 
-# ---- criterio 7: build 1.0.51 e os 8 patches no pacote -------------------------------------------------------------------
+# ---- historico na tela (1.0.52): últimas conversas, só texto, do fim do arquivo --------------------------------------------
+def test_historico_claude_pula_tool_result_sidechain_meta_e_comando(fontes: dict) -> None:
+    assert fontes["hClaude"] == [{"ask": "pedido 1", "answer": "resposta 1a\n\nresposta 1b"}, {"ask": "pedido 2", "answer": "resposta 2"}]
+    dump = json.dumps(fontes["hClaude"], ensure_ascii=False)
+    for proibido in ["SAIDA-LONGA", "SIDE", "META", "/clear"]:
+        assert proibido not in dump, proibido
+
+
+def test_historico_arquivo_maior_que_a_janela_le_so_o_fim(fontes: dict) -> None:
+    turns = fontes["hBig"]  # arquivo de 33 MB: a janela é de 32 MB
+    assert len(turns) == 15  # limite padrão
+    assert turns[0]["ask"] == "fim 6" and turns[-1]["ask"] == "fim 20"
+    assert turns[-1]["answer"] == "resposta 20"
+    assert "PRIMEIRA-CORTADA" not in json.dumps(turns, ensure_ascii=False)  # começa antes da janela
+
+
+def test_historico_resposta_longa_guarda_o_fim_do_texto(fontes: dict) -> None:
+    # comportamento medido: a resposta fica com os últimos 4000 caracteres (o começo some); o pedido fica com os 4000 primeiros
+    turn = fontes["hLong"][0]
+    assert len(turn["answer"]) == 4000 and turn["answer"].endswith("FIM")
+    assert len(turn["ask"]) == 4000
+
+
+def test_historico_dos_outros_agentes(fontes: dict) -> None:
+    assert fontes["hCodex"] == [{"ask": "ajuste o build", "answer": "feito"}]
+    assert fontes["hGemini"] == [{"ask": "explica", "answer": "explicação"}, {"ask": "segunda", "answer": "resposta modelo"}]
+    assert fontes["hCline"] == [{"ask": "listar tarefas", "answer": "ok"}]
+
+
+def test_historico_opencode_fica_vazio_e_ilegivel_vira_lista_vazia(fontes: dict) -> None:
+    assert fontes["hOpencode"] == []
+    assert fontes["hMissing"] == {"claude": [], "cline": []}
+    assert fontes["hBroken"] == []
+
+
+def test_pink_agente_mostra_pedido_e_resposta_na_ordem_e_liga_com_o_id(embutido: dict) -> None:
+    # ordem: pedido, resposta (com details.session do id escolhido), ... e só depois o agente liga
+    assert embutido["histOrder"] == [
+        ["pink-agente-pedido", True, None, "› claude: primeira pergunta"],
+        ["pink-agente", True, "s-hist", "primeira resposta"],
+        ["pink-agente-pedido", True, None, "› claude: segunda pergunta"],
+        ["pink-agente", True, "s-hist", "segunda resposta"],
+    ]
+    assert any("últimas 2 conversas" in note for note in embutido["histNotes"])
+    assert embutido["histNext"] == [["s-hist", None]]  # a próxima mensagem retoma pelo id
+
+
+# ---- criterio 7: build 1.0.52 e os 8 patches no pacote -------------------------------------------------------------------
 def test_criterio_7_build_gera_o_pacote(built: dict) -> None:
     assert built["package_dir"] and Path(built["package_dir"]).is_dir()
 
 
 def test_criterio_7_oito_patches_sessoes_externas_estao_no_pacote_gerado() -> None:
     spec = json.loads((ROOT / "rebrand.json").read_text(encoding="utf-8"))
-    assert spec["package_json"]["set"]["version"] == "1.0.51"
+    assert spec["package_json"]["set"]["version"] == "1.0.52"
     package = ROOT / "out" / "work" / "package"
     assert package.is_dir(), "rode python -X utf8 build_pink.py antes"
     ext = [item for item in spec["replacements"] if item["id"].startswith("sessoes-externas-")]

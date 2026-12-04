@@ -38,11 +38,13 @@ const models = async () => [{ id: "opus", label: "opus" }];
 // um Pink (uma instância da extensão): pi falso, ui falsa, ctx com a pasta do cwd
 function boot() {
 	const runs = [];
+	const notes = [];
 	const handlers = {};
-	const pi = { registerCommand() {}, on: (event, fn) => (handlers[event] = fn), sendMessage() {}, registerMessageRenderer() {} };
-	const ui = { notify() {}, setStatus() {}, setWidget() {}, select: async () => undefined, confirm: async () => true };
+	const pi = { registerCommand() {}, on: (event, fn) => (handlers[event] = fn), sendMessage: (m) => log.push({ kind: "msg", customType: m.customType, historico: m.details?.historico ?? false, session: m.details?.session ?? null, content: m.content }), registerMessageRenderer() {} };
+	const ui = { notify: (text) => notes.push(text), setStatus() {}, setWidget() {}, select: async () => undefined, confirm: async () => true };
 	const run = async (agent, text, dir, signal, result, emit, start, ask, resume) => {
 		runs.push({ agent: agent.name, text, resumeId: resume?.id ?? null, fork: resume?.fork ?? null });
+		log.push({ kind: "run", text, resumeId: resume?.id ?? null });
 		resume.id = resume.id ?? "sess-nova";
 		result.messages.push({ content: [{ type: "text", text: `ok ${text}` }] });
 		result.stopReason = "stop";
@@ -50,8 +52,9 @@ function boot() {
 	};
 	pink.default(pi, () => agents, run, models, () => ({ mcp: {}, instructions: "regras do pink" }), () => Promise.reject(new Error("sem tui")), () => ({ pipe: "x", key: "k", close() {} }), undefined);
 	const ctx = { hasUI: true, mode: "tui", cwd, ui, sessionManager: { getBranch: () => [] } };
-	return { runs, handlers, ctx };
+	return { runs, notes, handlers, ctx };
 }
+const log = [];
 const pick = (runs, text) => runs.filter((run) => run.text === text).map((run) => [run.resumeId, run.fork]);
 const out = {};
 
@@ -145,6 +148,26 @@ process.stdin.on("end", () => {
 	out.forkFirst = { args: spawned.at(-1), id: resume.id, fork: resume.fork };
 	await ext.runExternal(claude, "segunda", runDir, undefined, fresh(), () => {}, fake, undefined, resume);
 	out.forkSecond = { args: spawned.at(-1), id: resume.id, fork: resume.fork };
+}
+
+// histórico na tela: pedido -> resposta por turno, na ordem, com details.session do id escolhido; depois o agente liga
+{
+	put(path.join(cdir, "s-hist.jsonl"), jsonl(
+		user("primeira pergunta"),
+		{ type: "assistant", cwd, message: { role: "assistant", content: [{ type: "text", text: "primeira resposta" }] } },
+		user("segunda pergunta"),
+		{ type: "assistant", cwd, message: { role: "assistant", content: [{ type: "text", text: "segunda resposta" }] } },
+	), old);
+	log.length = 0;
+	const b = boot();
+	await globalThis.__pinkExternalSessions(cwd);
+	globalThis.__pinkOpenExternal("pink-externa:claude:s-hist");
+	await b.handlers.session_start({ reason: "new" }, b.ctx);
+	out.histOrder = log.map((entry) => (entry.kind === "msg" ? [entry.customType, entry.historico, entry.session, entry.content] : ["run", entry.text, entry.resumeId]));
+	out.histNotes = b.notes.filter((text) => text.includes("conversas")).map((text) => text.slice(0, 60));
+	await b.handlers.input({ text: "proxima", source: "interactive" }, b.ctx);
+	await tick();
+	out.histNext = pick(b.runs, "proxima");
 }
 
 console.log(JSON.stringify(out));

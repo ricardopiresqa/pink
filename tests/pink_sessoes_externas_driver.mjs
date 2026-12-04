@@ -202,5 +202,59 @@ out.unknown = { ok: unknown.ok, error: unknown.error ?? null };
 const notExternal = await mod.deleteExternal(path.join(cdir, "a3.jsonl"), items, { trash });
 out.notExternal = { ok: notExternal.ok, untouched: fs.existsSync(path.join(cdir, "a3.jsonl")) };
 
+// ---- histórico para a tela (1.0.52): últimas conversas da sessão escolhida, só texto --------------------------------
+const hist = path.join(scratch, "hist");
+const hitem = (agent, file, id = "h") => ({ agent, id, title: "t", created: 0, modified: 0, file, messages: 1 });
+const text = (t) => ({ type: "text", text: t });
+const claudeTurns = write(path.join(hist, "claude-turnos.jsonl"), jsonl(
+	{ type: "user", message: { role: "user", content: "pedido 1" } },
+	{ type: "assistant", message: { role: "assistant", content: [text("resposta 1a"), { type: "tool_use", id: "t1", name: "Read", input: {} }] } },
+	{ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "SAIDA-LONGA" }] } },
+	{ type: "assistant", message: { role: "assistant", content: [text("resposta 1b")] } },
+	{ type: "assistant", isSidechain: true, message: { role: "assistant", content: [text("SIDE")] } },
+	{ type: "user", isMeta: true, message: { role: "user", content: "META" } },
+	{ type: "user", message: { role: "user", content: "<command-name>/clear</command-name>" } },
+	{ type: "user", message: { role: "user", content: "# Pink\n\nregras do Pink\n\nPedido atual: pedido 2" } },
+	{ type: "assistant", message: { role: "assistant", content: [text("resposta 2")] } },
+));
+out.hClaude = mod.historyOf(hitem("claude", claudeTurns));
+
+// arquivo maior que a janela (32 MB): só o fim é lido; a 1ª linha (que começa antes da janela) fica de fora
+const big = write(path.join(hist, "claude-grande.jsonl"), "");
+const enchimento = jsonl({ type: "assistant", message: { role: "assistant", content: [text("x".repeat(60_000))] } });
+const turnsEnd = Array.from({ length: 20 }, (_, i) => jsonl({ type: "user", message: { role: "user", content: `fim ${i + 1}` } }, { type: "assistant", message: { role: "assistant", content: [text(`resposta ${i + 1}`)] } })).join("");
+fs.writeFileSync(big, jsonl({ type: "user", message: { role: "user", content: "PRIMEIRA-CORTADA" } }) + enchimento.repeat(Math.ceil((33 * 1024 * 1024) / enchimento.length)) + turnsEnd);
+out.hBig = mod.historyOf(hitem("claude", big));
+
+// resposta longa: o texto guardado é o FIM (até 4000 caracteres), o pedido é o começo
+const long = write(path.join(hist, "claude-longa.jsonl"), jsonl({ type: "user", message: { role: "user", content: "P".repeat(5000) } }, { type: "assistant", message: { role: "assistant", content: [text("A".repeat(5000) + "FIM")] } }));
+out.hLong = mod.historyOf(hitem("claude", long));
+
+write(path.join(hist, "codex.jsonl"), jsonl(
+	{ type: "session_meta", payload: { id: "x", cwd: proj } },
+	{ type: "response_item", payload: { type: "reasoning", summary: [] } },
+	{ type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "ajuste o build" }] } },
+	{ type: "response_item", payload: { type: "message", role: "assistant", content: [{ type: "output_text", text: "feito" }] } },
+));
+out.hCodex = mod.historyOf(hitem("codex", path.join(hist, "codex.jsonl")));
+
+write(path.join(hist, "gemini.jsonl"), jsonl(
+	{ sessionId: "g", kind: "main" },
+	{ type: "user", content: "explica" },
+	{ type: "gemini", content: "explicação" },
+	{ type: "user", content: "segunda" },
+	{ type: "model", content: "resposta modelo" },
+));
+out.hGemini = mod.historyOf(hitem("gemini", path.join(hist, "gemini.jsonl")));
+
+const clDir = path.join(hist, "cl-1");
+write(path.join(clDir, "cl-1.messages.json"), JSON.stringify({ messages: [{ role: "user", content: "<user_input>listar tarefas</user_input>" }, { role: "assistant", content: [text("ok")] }] }));
+out.hCline = mod.historyOf(hitem("cline", clDir, "cl-1"));
+
+out.hOpencode = mod.historyOf(hitem("opencode", undefined, "oc-1"));
+out.hMissing = { claude: mod.historyOf(hitem("claude", path.join(hist, "nao-existe.jsonl"))), cline: mod.historyOf(hitem("cline", path.join(hist, "cl-nao"), "cl-nao")) };
+write(path.join(hist, "ruim.jsonl"), "{ruim\n{tambem");
+out.hBroken = mod.historyOf(hitem("claude", path.join(hist, "ruim.jsonl")));
+
 console.log(JSON.stringify(out));
 process.exit(0);

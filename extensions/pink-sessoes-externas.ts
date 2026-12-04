@@ -280,3 +280,64 @@ export async function deleteExternal(value: string, items: External[], options: 
 		return { ok: false, method: "unlink" as const, error: String(error?.message ?? error).slice(0, 200) };
 	}
 }
+
+// Histórico para a tela (owner 2026-12-04: "selecionei a sessão e não carregou nada"): as últimas conversas da sessão
+// escolhida aparecem no Pink ao abrir. Só texto (pedido e resposta); a conversa inteira continua com o agente, que a
+// recebe na próxima mensagem. Do fim do arquivo: a do Claude pode ter mais de 1 GB.
+export type Turn = { ask: string; answer: string };
+const HISTORY_BYTES = 32 * 1024 * 1024; // ~150 ms no arquivo de 1,3 GB: só o fim
+const TURN_TEXT = 4000;
+const said = (content: unknown) => textOf(content).replace(/<user_input[^>]*>|<\/user_input>/g, "").trim();
+function turnsFrom(steps: { role: "user" | "assistant"; text: string }[], max: number): Turn[] {
+	const out: Turn[] = [];
+	for (const step of steps) {
+		if (!step.text) continue;
+		if (step.role === "user") out.push({ ask: step.text.slice(0, TURN_TEXT), answer: "" });
+		else if (out.length) out[out.length - 1].answer = `${out[out.length - 1].answer}\n\n${step.text}`.trim().slice(-TURN_TEXT);
+	}
+	return out.slice(-max);
+}
+const userAsk = (content: unknown) => {
+	const text = said(content);
+	if (!text || text.startsWith("<")) return "";
+	return /^\s*# Pink\b/.test(text) ? asked(text) : text;
+};
+export function historyOf(item: External, max = 15): Turn[] {
+	try {
+		if (item.agent === "claude" && item.file) {
+			const steps = headLines(item.file, HISTORY_BYTES, true).flatMap((line) => {
+				if (line?.isSidechain || line?.isMeta) return [];
+				if (line?.type === "user") return [{ role: "user" as const, text: userAsk(line.message?.content) }];
+				if (line?.type === "assistant") return [{ role: "assistant" as const, text: said((line.message?.content ?? []).filter((part: any) => part?.type === "text")) }];
+				return [];
+			});
+			return turnsFrom(steps, max);
+		}
+		if (item.agent === "codex" && item.file) {
+			const steps = headLines(item.file, HISTORY_BYTES, true).flatMap((line) => {
+				const payload = line?.type === "response_item" && line.payload?.type === "message" ? line.payload : undefined;
+				if (!payload) return [];
+				if (payload.role === "user") return [{ role: "user" as const, text: userAsk(payload.content) }];
+				return payload.role === "assistant" ? [{ role: "assistant" as const, text: said(payload.content) }] : [];
+			});
+			return turnsFrom(steps, max);
+		}
+		if (item.agent === "gemini" && item.file) {
+			const steps = headLines(item.file, HISTORY_BYTES, true).flatMap((line) =>
+				line?.type === "user" ? [{ role: "user" as const, text: userAsk(line.content) }] : line?.type === "gemini" || line?.type === "model" ? [{ role: "assistant" as const, text: said(line.content) }] : [],
+			);
+			return turnsFrom(steps, max);
+		}
+		if (item.agent === "cline" && item.file) {
+			const id = path.basename(item.file);
+			const data = JSON.parse(fs.readFileSync(path.join(item.file, `${id}.messages.json`), "utf8"));
+			const steps = (Array.isArray(data?.messages) ? data.messages : []).flatMap((message: any) =>
+				message?.role === "user" ? [{ role: "user" as const, text: userAsk(message.content) }] : message?.role === "assistant" ? [{ role: "assistant" as const, text: said((Array.isArray(message.content) ? message.content : []).filter((part: any) => part?.type === "text")) }] : [],
+			);
+			return turnsFrom(steps, max);
+		}
+	} catch {
+		/* sem histórico legível: a sessão abre assim mesmo, e o agente tem a conversa */
+	}
+	return [];
+}

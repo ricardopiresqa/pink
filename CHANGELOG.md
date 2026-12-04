@@ -3,6 +3,10 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.52] - 2026-12-04
+
+- Abrir pelo /resume uma sessão do Claude Code, Codex, Cline ou Gemini mostra na tela as últimas conversas dela (pedido e resposta); antes a sessão abria em branco, com o histórico só no agente.
+
 ## [1.0.51] - 2026-12-04
 
 - O /resume mostra também as sessões do Claude Code, Codex, OpenCode, Cline e Gemini feitas na mesma pasta, com o nome do agente na frente.
