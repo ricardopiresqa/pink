@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { closeKept, externalAgents, listModels, pinkExtras, remoteDb, runExternal, subagentEnd, warmKept } from "../examples/extensions/subagent/external.ts";
+import { deleteExternal, freshModified, inUse, listExternal, parseExternal, sessionInfo, type External } from "./pink-sessoes-externas.ts";
 import { bulleted, elapsedLabel, fit, runLabel, shortModel, stallNote, streamedTokens, thinkingLabel, cleanLine as clean, tailLine, thinkingNow, stripThothRules, thothConfigured, toolSummary, userBarLines, BAR, workingLabel, clearDone, showDone, stageLines, trailOf, framedAsk, outputTail, tailRows, exitFailed, QUEUE_HINT, agentMark } from "./pink-ui.ts";
 
 // reabrir o Pink volta ao último usado, modelo logado ou agente (owner 2026-11-28). O agente fica neste arquivo; o modelo
@@ -1036,7 +1037,8 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 	};
 
 	// liga o agente (o /agente, o /model com agente e a volta ao último usado ao abrir o Pink)
-	const activate = async (agent: any, model: string, effort: string, ctx: any, restored = false) => {
+	// from: sessão de outro agente escolhida no /resume (pink-sessoes-externas); fork: ela está aberta em outro lugar agora
+	const activate = async (agent: any, model: string, effort: string, ctx: any, restored = false, from?: { id: string; fork?: boolean }) => {
 		// o modelo do Pink estava respondendo: para agora e o agente continua o pedido (só um trabalha; owner 2026-11-26)
 		const busyAsk = ctx.isIdle?.() === false ? [...(ctx.sessionManager?.getBranch?.() ?? [])].reverse().find((entry: any) => entry?.type === "message" && entry.message?.role === "user") : undefined;
 		if (busyAsk) {
@@ -1045,11 +1047,11 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		}
 		stop(ctx);
 		// mesma sessão do Pink + mesmo agente: continua a conversa dele (owner 2026-11-24); sessão nova do Pink começa do zero
-		const saved = lastAgentSession(ctx.sessionManager?.getBranch?.(), agent.name);
+		const saved = from?.id ?? lastAgentSession(ctx.sessionManager?.getBranch?.(), agent.name);
 		const pinkSide = extras((screen ??= bridge(() => screenCtx)));
 		// agente criado no Pink (persona): as instruções dele vão junto com as do Pink na primeira mensagem da sessão
 		const side = agent.persona ? { ...pinkSide, instructions: `${pinkSide.instructions}\n\n# ${agent.persona.name}\n${agent.persona.body}` } : pinkSide;
-		active = { agent: { ...agent, ...(model ? { model } : {}), ...(effort ? { effort } : {}), extras: side }, resume: { keep: true, ...(saved ? { id: saved } : {}) } }; // keep: o processo do agente ACP fica aberto entre as mensagens; id: retoma a conversa
+		active = { agent: { ...agent, ...(model ? { model } : {}), ...(effort ? { effort } : {}), extras: side }, resume: { keep: true, ...(saved ? { id: saved } : {}), ...(from?.fork ? { fork: true } : {}) } }; // keep: o processo do agente ACP fica aberto entre as mensagens; id: retoma a conversa
 		active.resume.late = lateTurn(active.agent.name, active.resume, ctx);
 		warm(active.agent, ctx.cwd, active.resume); // já liga o agente: a primeira mensagem não espera a partida a frio
 		if (!agent.persona) writeLast({ agent: agent.name, ...(model ? { model } : {}), ...(effort ? { effort } : {}) }); // a persona volta pela sessão dela, não vira o "último usado"
@@ -1207,8 +1209,41 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 
 	// abrir o Pink com o agente do último uso: só ao abrir o Pink na tela (não no pink -p, no RPC, num /new ou /resume, nem
 	// com --model na linha de comando, que é uma escolha explícita)
+	// /resume com as sessões dos outros agentes da pasta (owner 2026-12-04, card 1dfwh7kj6m5). O motor chama estes ganchos
+	// (rebrand.json, sessoes-externas-*): listar, abrir (sessão nova do Pink já no agente) e excluir (lixeira do Pink)
+	// o /new recria esta extensão: a lista e a escolha ficam no globalThis; a escolha vale 30 s (um /new cancelado não a
+	// deixa armada para o próximo /new da pessoa)
+	const hooks = globalThis as any;
+	const PENDING_MS = 30_000;
+	hooks.__pinkExternalSessions = async (cwd: string) => {
+		const found: External[] = await listExternal(cwd, { agents: list().map((item: any) => item.name), db: remoteDb, opencodeFile: opencodeDb() });
+		hooks.__pinkExternalKnown = found;
+		return found.map((item) => sessionInfo(item, cwd));
+	};
+	hooks.__pinkIsExternal = (value: string) => Boolean(parseExternal(value));
+	hooks.__pinkDeleteExternal = (value: string) => (parseExternal(value) ? deleteExternal(value, hooks.__pinkExternalKnown ?? []) : undefined);
+	hooks.__pinkOpenExternal = (value: string) => {
+		const ref = parseExternal(value);
+		if (!ref) return false;
+		const item = ((hooks.__pinkExternalKnown ?? []) as External[]).find((entry) => entry.agent === ref.agent && entry.id === ref.id);
+		// o Claude grava no mesmo arquivo: aberto agora em outro lugar, a conversa continua numa cópia (--fork-session)
+		hooks.__pinkExternalPending = { ...ref, fork: ref.agent === "claude" && Boolean(item && inUse({ modified: freshModified(item) })), at: Date.now() };
+		return true;
+	};
+
 	pink.on("session_start", async (event: any, ctx: any) => {
 		menuCtx = ctx;
+		const chosen = hooks.__pinkExternalPending;
+		if (chosen && event?.reason === "new") hooks.__pinkExternalPending = undefined;
+		if (chosen && event?.reason === "new" && Date.now() - chosen.at < PENDING_MS) {
+			const agent = list().find((item: any) => item.name === chosen.agent);
+			if (!agent) ctx.ui?.notify?.(t(`${chosen.agent} não está instalado: não dá para retomar essa sessão.`, `${chosen.agent} no está instalado: no se puede retomar esa sesión.`, `${chosen.agent} is not installed: that session cannot be resumed.`), "warning");
+			else {
+				const last = readLast(); // o modelo e o esforço lembrados desse agente continuam valendo
+				await activate(agent, last?.agent === agent.name ? (last.model ?? "") : "", last?.agent === agent.name ? (last.effort ?? "") : "", ctx, false, { id: chosen.id, fork: chosen.fork });
+			}
+			return;
+		}
 		const crashed = process.env.PINK_CRASH_REOPEN === "1";
 		delete process.env.PINK_CRASH_REOPEN; // só esta abertura; filhos e /new não herdam
 		if (!active && ctx?.hasUI && ctx?.mode === "tui" && ["startup", "reload"].includes(event?.reason) && !process.argv.includes("--model")) {

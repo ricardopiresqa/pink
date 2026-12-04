@@ -775,7 +775,7 @@ export async function runExternal(agent: ExternalAgent, task: string, cwd: strin
 	}
 	// "permitir tudo" no Pink: sem isto o claude -p recusa em silêncio a ferramenta que não foi liberada
 	if (agent.external === "claude" && (globalThis as any).__pinkPermissionMode === "all") extra.push("--permission-mode", "bypassPermissions");
-	const args = agent.external === "claude" ? [...agent.args, "--include-partial-messages", ...(agent.model ? ["--model", agent.model] : []), ...(agent.effort ? ["--effort", agent.effort] : []), ...extra, ...(resume?.id ? ["--resume", resume.id] : [])] : agent.args;
+	const args = agent.external === "claude" ? [...agent.args, "--include-partial-messages", ...(agent.model ? ["--model", agent.model] : []), ...(agent.effort ? ["--effort", agent.effort] : []), ...extra, ...(resume?.id ? ["--resume", resume.id, ...(resume.fork ? ["--fork-session"] : [])] : [])] : agent.args;
 	const child = spawnAgent(agent, args, cwd, start);
 	if (scratch) {
 		const dir = scratch;
@@ -813,7 +813,10 @@ export async function runExternal(agent: ExternalAgent, task: string, cwd: strin
 					buffer = buffer.slice(end + 1);
 					try {
 						const event = JSON.parse(line);
-						if (resume && event?.type === "system" && event.subtype === "init" && typeof event.session_id === "string") resume.id = event.session_id;
+						if (resume && event?.type === "system" && event.subtype === "init" && typeof event.session_id === "string") {
+							resume.id = event.session_id;
+							resume.fork = false; // a cópia já existe: as próximas mensagens seguem nela
+						}
 						applyClaudeEvent(event, result, emit);
 					} catch {
 						/* linha que não é JSON */

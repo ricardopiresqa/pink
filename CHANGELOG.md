@@ -3,6 +3,12 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.51] - 2026-12-04
+
+- O /resume mostra também as sessões do Claude Code, Codex, OpenCode, Cline e Gemini feitas na mesma pasta, com o nome do agente na frente.
+- Escolher uma delas abre o Pink já no /agente daquele agente, continuando a conversa dele com todo o histórico. Sessão do Claude aberta agora em outro lugar continua numa cópia, sem os dois gravarem no mesmo arquivo.
+- Excluir uma dessas sessões pede confirmação e a move para `~/.pink/agent/lixeira-externa` (a do OpenCode é exportada para lá antes de sair). Sessão em uso agora não é excluída.
+
 ## [1.0.50] - 2026-12-04
 
 - Clicar no texto da caixa de digitar põe o cursor ali (antes só pelas setas).

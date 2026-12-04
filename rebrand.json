@@ -4,7 +4,7 @@
   "package_json": {
     "set": {
       "name": "@thothdev/pink",
-      "version": "1.0.50",
+      "version": "1.0.51",
       "description": "Open-source AI coding agent for the terminal that also drives Claude Code, Codex, OpenCode and other agents, with parallel sessions, visible plan and changes, and real undo.",
       "keywords": ["ai", "ai-agent", "ai-coding", "coding-agent", "coding-assistant", "agentic-ai", "llm", "cli", "tui", "terminal", "developer-tools", "claude-code", "codex", "opencode", "gemini", "qwen", "mcp", "multi-agent"],
       "homepage": "https://pink.thothdev.ia.br",
@@ -205,6 +205,10 @@
     {
       "from": "extensions/pink-agente.ts",
       "to": "extensions/pink-agente.ts"
+    },
+    {
+      "from": "extensions/pink-sessoes-externas.ts",
+      "to": "extensions/pink-sessoes-externas.ts"
     },
     {
       "from": "extensions/pink-mcp-server.mjs",
@@ -3232,6 +3236,62 @@
       "count": 1,
       "find": "async execute(_toolCallId, params, signal, onUpdate, ctx) {",
       "replace": "async execute(_toolCallId, params, signal, onUpdate, ctx) {\n\t\t\t// Pink: aprovações pedidas por um agente instalado (codex, ACP) viram pergunta aqui; sem tela, recusa\n\t\t\t(globalThis as any).__pinkExternalAsk = ctx?.hasUI ? (title: string, body: string) => ctx.ui.confirm(title, body) : undefined;"
+    },
+    {
+      "id": "sessoes-externas-list",
+      "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
+      "find": "signal)).filter(includeSession);return sortSessionInfos(sessions)}",
+      "replace": "signal)).filter(includeSession);return sortSessionInfos([...sessions,...(await Promise.resolve(globalThis.__pinkExternalSessions?.(resolvedCwd)).catch(()=>[])??[])])}",
+      "count": 1
+    },
+    {
+      "id": "sessoes-externas-list-module",
+      "file": "dist/core/session-manager.js",
+      "find": "        const sessions = (await listSessionsFromDir(dir, progress, signal)).filter(includeSession);\n        return sortSessionInfos(sessions);",
+      "replace": "        const sessions = (await listSessionsFromDir(dir, progress, signal)).filter(includeSession);\n        // card 1dfwh7kj6m5: as sessões dos outros agentes da pasta (pink-sessoes-externas)\n        const external = (await Promise.resolve(globalThis.__pinkExternalSessions?.(resolvedCwd)).catch(() => [])) ?? [];\n        return sortSessionInfos([...sessions, ...external]);",
+      "count": 1
+    },
+    {
+      "id": "sessoes-externas-open",
+      "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
+      "find": "async sessionPath=>{done(),await this.handleResumeSession(sessionPath)}",
+      "replace": "async sessionPath=>{if(done(),globalThis.__pinkOpenExternal?.(sessionPath)){await this.handleClearCommand();return}await this.handleResumeSession(sessionPath)}",
+      "count": 1
+    },
+    {
+      "id": "sessoes-externas-open-module",
+      "file": "dist/modes/interactive/interactive-mode.js",
+      "find": "                done();\n                await this.handleResumeSession(sessionPath);",
+      "replace": "                done();\n                if (globalThis.__pinkOpenExternal?.(sessionPath)) {\n                    await this.handleClearCommand();\n                    return;\n                }\n                await this.handleResumeSession(sessionPath);",
+      "count": 1
+    },
+    {
+      "id": "sessoes-externas-rename",
+      "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
+      "find": "renameSession:async(sessionFilePath,nextName)=>{let next=(nextName??\"\").trim();if(!next)return;",
+      "replace": "renameSession:async(sessionFilePath,nextName)=>{let next=(nextName??\"\").trim();if(!next||globalThis.__pinkIsExternal?.(sessionFilePath))return;",
+      "count": 1
+    },
+    {
+      "id": "sessoes-externas-rename-module",
+      "file": "dist/modes/interactive/interactive-mode.js",
+      "find": "                    if (!next)\n                        return;\n                    const mgr = SessionManager.open(sessionFilePath);",
+      "replace": "                    if (!next || globalThis.__pinkIsExternal?.(sessionFilePath))\n                        return;\n                    const mgr = SessionManager.open(sessionFilePath);",
+      "count": 1
+    },
+    {
+      "id": "sessoes-externas-delete",
+      "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
+      "find": "async function deleteSessionFile(sessionPath){",
+      "replace": "async function deleteSessionFile(sessionPath){let pinkExternal=await globalThis.__pinkDeleteExternal?.(sessionPath);if(pinkExternal)return pinkExternal;",
+      "count": 1
+    },
+    {
+      "id": "sessoes-externas-delete-module",
+      "file": "dist/modes/interactive/components/session-selector.js",
+      "find": "async function deleteSessionFile(sessionPath) {",
+      "replace": "async function deleteSessionFile(sessionPath) {\n    const pinkExternal = await globalThis.__pinkDeleteExternal?.(sessionPath);\n    if (pinkExternal)\n        return pinkExternal;",
+      "count": 1
     }
   ],
   "left_as_upstream": [
