@@ -204,6 +204,14 @@ def apply_spec(root: Path, spec: dict[str, Any], source: Path = HERE) -> list[di
         report.append({"id": "remove_file", "file": name})
     if spec.get("shrinkwrap"):
         report.append(apply_shrinkwrap(root, spec["shrinkwrap"], package))
+    if spec.get("motor_i18n"):
+        # textos do motor pelo dicionário (card 1dfwh7kj793): depois dos patches, que já traduziram alguns à mão
+        from tools.i18n_motor import MotorI18nError, apply as apply_motor_i18n
+
+        try:
+            report.extend(apply_motor_i18n(root, json.loads((source / spec["motor_i18n"]).read_text(encoding="utf-8"))))
+        except MotorI18nError as exc:
+            raise PatchError(f"motor_i18n: {exc}") from exc
     return report
 
 

@@ -4,7 +4,7 @@
   "package_json": {
     "set": {
       "name": "@thothdev/pink",
-      "version": "1.0.52",
+      "version": "1.0.53",
       "description": "Open-source AI coding agent for the terminal that also drives Claude Code, Codex, OpenCode and other agents, with parallel sessions, visible plan and changes, and real undo.",
       "keywords": ["ai", "ai-agent", "ai-coding", "coding-agent", "coding-assistant", "agentic-ai", "llm", "cli", "tui", "terminal", "developer-tools", "claude-code", "codex", "opencode", "gemini", "qwen", "mcp", "multi-agent"],
       "homepage": "https://pink.thothdev.ia.br",
@@ -193,6 +193,30 @@
     {
       "from": "extensions/pink-tela-borda.cs",
       "to": "extensions/pink-tela-borda.cs"
+    },
+    {
+      "from": "extensions/pink-i18n-core.mjs",
+      "to": "extensions/pink-i18n-core.mjs"
+    },
+    {
+      "from": "extensions/pink-i18n-core.mjs",
+      "to": "examples/extensions/subagent/pink-i18n-core.mjs"
+    },
+    {
+      "from": "extensions/pink-i18n-core.mjs",
+      "to": "dist/bundle/pink-i18n-core.mjs"
+    },
+    {
+      "from": "extensions/pink-i18n-motor.json",
+      "to": "extensions/pink-i18n-motor.json"
+    },
+    {
+      "from": "extensions/pink-i18n-motor.json",
+      "to": "examples/extensions/subagent/pink-i18n-motor.json"
+    },
+    {
+      "from": "extensions/pink-i18n-motor.json",
+      "to": "dist/bundle/pink-i18n-motor.json"
     },
     {
       "from": "extensions/pink-i18n.ts",
@@ -3255,14 +3279,14 @@
       "id": "sessoes-externas-open",
       "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
       "find": "async sessionPath=>{done(),await this.handleResumeSession(sessionPath)}",
-      "replace": "async sessionPath=>{if(done(),globalThis.__pinkOpenExternal?.(sessionPath)){await this.handleClearCommand();return}await this.handleResumeSession(sessionPath)}",
+      "replace": "async sessionPath=>{if(done(),globalThis.__pinkOpenExternal?.(sessionPath)){await this.handleClearCommand();let shown=this.chatContainer.children;shown.at(-1) instanceof ThemedText&&(shown.splice(-2,2),this.ui.requestRender());return}await this.handleResumeSession(sessionPath)}",
       "count": 1
     },
     {
       "id": "sessoes-externas-open-module",
       "file": "dist/modes/interactive/interactive-mode.js",
       "find": "                done();\n                await this.handleResumeSession(sessionPath);",
-      "replace": "                done();\n                if (globalThis.__pinkOpenExternal?.(sessionPath)) {\n                    await this.handleClearCommand();\n                    return;\n                }\n                await this.handleResumeSession(sessionPath);",
+      "replace": "                done();\n                if (globalThis.__pinkOpenExternal?.(sessionPath)) {\n                    await this.handleClearCommand();\n                    // sess\u00e3o de outro agente: abre como sess\u00e3o em andamento, sem o \"New session started\" de sess\u00e3o vazia\n                    const shown = this.chatContainer.children;\n                    if (shown.at(-1) instanceof ThemedText) {\n                        shown.splice(-2, 2);\n                        this.ui.requestRender();\n                    }\n                    return;\n                }\n                await this.handleResumeSession(sessionPath);",
       "count": 1
     },
     {
@@ -3292,6 +3316,13 @@
       "find": "async function deleteSessionFile(sessionPath) {",
       "replace": "async function deleteSessionFile(sessionPath) {\n    const pinkExternal = await globalThis.__pinkDeleteExternal?.(sessionPath);\n    if (pinkExternal)\n        return pinkExternal;",
       "count": 1
+    },
+    {
+      "id": "i18n-core-first",
+      "file": "dist/bundle/cli-runtime.js",
+      "find": "import{configureHttpDispatcher,main}from\"./chunks/chunk-MM3LKT73.js\";",
+      "replace": "import\"./pink-i18n-core.mjs\";import{configureHttpDispatcher,main}from\"./chunks/chunk-MM3LKT73.js\";",
+      "count": 1
     }
   ],
   "left_as_upstream": [
@@ -3305,5 +3336,6 @@
     "https://pi.dev/oauth (MCP OAuth client metadata document): changing it needs a Pink-hosted metadata document, owner decision pending",
     "LICENSE-PI.txt and NOTICE.md: the MIT license requires keeping the upstream copyright notice",
     "CHANGELOG.md is replaced by Pink's own (add_files overwrite); Pink never shows a changelog at startup"
-  ]
+  ],
+  "motor_i18n": "extensions/pink-i18n-motor.json"
 }

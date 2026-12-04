@@ -287,7 +287,7 @@ def test_clicks_drive_the_sidebar_and_every_key_goes_to_the_active_session(facts
 def test_a_session_that_finishes_out_of_sight_waits_for_the_person_and_the_visible_one_does_not(facts: dict) -> None:
     assert facts["flow"] == [{"working": True, "attention": False}, {"working": False, "attention": True}, {"working": False, "attention": False}, {"working": False, "attention": True}]
     assert facts["progress"] == ["work", "work", "idle", "idle", None]
-    assert facts["icons"] == ["◠", "!", "·", "×"]
+    assert facts["icons"][0] in "◐◓◑◒" and facts["icons"][1:] == ["!", "·", "×"]  # trabalhando gira o círculo cheio (owner 2026-12-04)
     assert facts["titles"] == ["login - api", "x", "Sessão 3", "a[2Jbc", "Missão: stack - mkt"]  # controle não chega ao terminal; "# " do markdown sai
 
 
@@ -301,8 +301,8 @@ def test_the_sidebar_looks_like_the_owners_print_and_every_item_is_clickable(fac
     assert side["rows"] == 20 and side["widths"] == [28]  # nunca passa da largura, nem com título longo ou japonês
     text = side["text"]
     # card 1dfwh7kgeyf: cada sessão em 2 linhas (nome, horário e × em cima; estado embaixo) e um espaço entre elas
-    assert text[0].strip() == "SESSÕES" and text[2].startswith("▌ · Auditar o bot") and text[2].endswith(" 14:32 × ") and text[3].rstrip() == "▌   api"
-    assert text[5].startswith("  ! 日本語") and text[5].rstrip().endswith("×") and text[6].strip() == "terminou · espera você" and text[8].startswith("  ◜ Sessão 3") and text[9].strip() == "trabalhando…"
+    assert text[0].strip().startswith("SESSÕES") and "PT ES EN" in text[0] and text[2].startswith("▌ · Auditar o bot")  # 1.0.53: o título traz os chips PT ES EN and text[2].endswith(" 14:32 × ") and text[3].rstrip() == "▌   api"
+    assert text[5].startswith("  ! 日本語") and text[5].rstrip().endswith("×") and text[6].strip() == "terminou · espera você" and text[8][:4] in ("  ◐ ", "  ◓ ", "  ◑ ", "  ◒ ") and text[8][4:].startswith("Sessão 3") and text[9].strip() == "trabalhando…"
     assert text[11].strip() == "+ nova sessão" and text[-1].strip() == "sair do Pink" and not any("alt+" in line for line in text)
     assert side["clicks"] == ["select:0", "close:0", "select:0", None, "select:1", "select:1", "close:1", "new", "quit"]
     assert ask["rows"] == 12 and ask["widths"] == [28] and ask["text"][-1].strip() == "[ sim ]  [ não ]" and "Sair do Pink com 3 sessões abertas?" in " ".join(line.strip() for line in ask["text"])
@@ -693,7 +693,7 @@ def test_a_blocked_session_shows_a_question_mark_and_never_spins(status_facts: d
     icon = status_facts["icon"]
     assert icon["blocked"] == "?"  # criterio (a): nao gira mesmo com o progresso aberto
     assert icon["attention"] == "!" and icon["error"] == "!" and icon["exited"] == "×" and icon["idle"] == "·"
-    assert icon["working"] in "◜◠◝◞◡◟"  # criterio (b): trabalhando gira (arco de carregamento)
+    assert icon["working"] in "◐◓◑◒"  # criterio (b): trabalhando gira (círculo cheio girando, owner 2026-12-04)
 
 
 def test_the_sidebar_says_what_each_state_waits_for_without_colors(status_facts: dict) -> None:
@@ -740,4 +740,4 @@ def test_a_working_child_shows_the_spinner_and_trabalhando(cli: Path, tmp_path: 
     screens = run_tui(mux, tmp_path, [(None, 7.0)], extra_env=extra, columns=160, rows=30)
     text = "\n".join(line[:32] for line in screens[0])
     assert "trabalhando…" in text
-    assert any(ch in text for ch in "◜◠◝◞◡◟")
+    assert any(ch in text for ch in "◐◓◑◒")

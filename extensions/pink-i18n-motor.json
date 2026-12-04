@@ -1,0 +1,2915 @@
+{
+ "_sobre": "Textos do motor (Pi) traduzidos no build por tools/i18n_motor.py (card 1dfwh7kj793). strings: chave = texto em inglês ({0}, {1}... no lugar das expressões); files = ocorrências esperadas por chunk do bundle (o build falha se mudar). allow: texto visível que fica em inglês, com o motivo.",
+ "strings": {
+  "A bash command is already running. Press Esc to cancel it first.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Um comando bash já está em execução. Pressione Esc para cancelar primeiro.",
+   "es": "Ya hay un comando bash en ejecución. Pulsa Esc para cancelarlo primero."
+  },
+  "A stack frame came from loaded {0} {1}, which may be involved. Try disabling {2} with `{3} config`, or run `{4} -ne` to confirm.": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Um frame da pilha veio de {0} {1} carregado, que pode estar envolvido. Tente desativar {2} com `{3} config`, ou rode `{4} -ne` para confirmar.",
+   "es": "Un marco de la pila viene de {0} {1} cargado, que puede estar involucrado. Prueba a desactivar {2} con `{3} config`, o ejecuta `{4} -ne` para confirmar."
+  },
+  "API key": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 3
+   },
+   "pt": "Chave de API",
+   "es": "Clave de API"
+  },
+  "Aborted after {0} retry attempt{1}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Abortado após {0} tentativa{1} de nova execução",
+   "es": "Abortado tras {0} intento{1} de reintento"
+  },
+  "Action when pressing Escape twice with empty editor": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Ação ao pressionar Esc duas vezes com o editor vazio",
+   "es": "Acción al pulsar Esc dos veces con el editor vacío"
+  },
+  "Already at this point": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Já está neste ponto",
+   "es": "Ya estás en este punto"
+  },
+  "Always trust": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Sempre confiar",
+   "es": "Confiar siempre"
+  },
+  "Anthropic dropped {0} {1} (details in session)": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "A Anthropic descartou {0} {1} (detalhes na sessão)",
+   "es": "Anthropic descartó {0} {1} (detalles en la sesión)"
+  },
+  "Anthropic extra usage": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Uso extra da Anthropic",
+   "es": "Uso adicional de Anthropic"
+  },
+  "Attach a summary written by {0} instead?": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Anexar um resumo escrito por {0} em vez disso?",
+   "es": "¿Adjuntar en su lugar un resumen escrito por {0}?"
+  },
+  "Auto-compaction cancelled": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Compactação automática cancelada",
+   "es": "Compactación automática cancelada"
+  },
+  "Auto-resize images": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Redimensionar imagens automaticamente",
+   "es": "Redimensionar imágenes automáticamente"
+  },
+  "Autocomplete max items": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Máximo de itens no autocompletar",
+   "es": "Máximo de elementos en el autocompletado"
+  },
+  "Automatically compact context when it gets too large": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Compactar o contexto automaticamente quando ficar grande demais",
+   "es": "Compactar el contexto automáticamente cuando sea demasiado grande"
+  },
+  "Automatically copy selected text in fullscreen mode; disable to copy selections with Ctrl+X": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Copiar o texto selecionado automaticamente em tela cheia; desative para copiar seleções com Ctrl+X",
+   "es": "Copiar el texto seleccionado automáticamente en pantalla completa; desactívalo para copiar selecciones con Ctrl+X"
+  },
+  "Bash command failed: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Comando bash falhou: {0}",
+   "es": "El comando bash falló: {0}"
+  },
+  "Block images": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Bloquear imagens",
+   "es": "Bloquear imágenes"
+  },
+  "Branch summarization cancelled": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Resumo do ramo cancelado",
+   "es": "Resumen de la rama cancelado"
+  },
+  "Branch summary": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Resumo do ramo",
+   "es": "Resumen de la rama"
+  },
+  "Branch summary (": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Resumo do ramo (",
+   "es": "Resumen de la rama ("
+  },
+  "Bug report": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Relatório de bug",
+   "es": "Informe de error"
+  },
+  "Bug report cancelled": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 5
+   },
+   "pt": "Relatório de bug cancelado",
+   "es": "Informe de error cancelado"
+  },
+  "Bug report exported to: {0}\nReport ID: {1}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Relatório de bug exportado para: {0}\nID do relatório: {1}",
+   "es": "Informe de error exportado a: {0}\nID del informe: {1}"
+  },
+  "Bug report uploaded. Report ID: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Relatório de bug enviado. ID do relatório: {0}",
+   "es": "Informe de error enviado. ID del informe: {0}"
+  },
+  "Built-in (project override)": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Integrado (substituição do projeto)",
+   "es": "Integrado (anulación del proyecto)"
+  },
+  "Cache miss": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Falha de cache",
+   "es": "Fallo de caché"
+  },
+  "Cache miss after model switch": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Falha de cache após trocar o modelo",
+   "es": "Fallo de caché tras cambiar de modelo"
+  },
+  "Cache miss after {0}m idle": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Falha de cache após {0} min ociosos",
+   "es": "Fallo de caché tras {0} min inactivo"
+  },
+  "Cache miss notices": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Avisos de falha de cache",
+   "es": "Avisos de fallo de caché"
+  },
+  "Cache miss penalty:": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Custo da falha de cache:",
+   "es": "Penalización por fallo de caché:"
+  },
+  "Cache warming": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Aquecimento do cache",
+   "es": "Calentamiento de caché"
+  },
+  "Cache warming: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Aquecimento do cache: {0}",
+   "es": "Calentamiento de caché: {0}"
+  },
+  "Cannot delete the currently active session": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Não é possível apagar a sessão ativa",
+   "es": "No se puede eliminar la sesión activa"
+  },
+  "Change mode": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Trocar modo",
+   "es": "Cambiar modo"
+  },
+  "Choose themes for terminal light and dark appearance.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Escolha os temas para a aparência clara e escura do terminal.",
+   "es": "Elige los temas para la apariencia clara y oscura del terminal."
+  },
+  "Clear empty rows when content shrinks (may cause flicker)": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Limpar linhas vazias quando o conteúdo diminuir (pode causar cintilação)",
+   "es": "Limpiar filas vacías cuando el contenido se reduzca (puede causar parpadeo)"
+  },
+  "Clear on shrink": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Limpar ao encolher",
+   "es": "Limpiar al reducirse"
+  },
+  "Cloned to new session": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Clonado para uma nova sessão",
+   "es": "Clonado a una nueva sesión"
+  },
+  "Close active overlays before changing TUI mode": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Feche as sobreposições ativas antes de trocar o modo TUI",
+   "es": "Cierra las superposiciones activas antes de cambiar el modo TUI"
+  },
+  "Cmd+click to open": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Cmd+clique para abrir",
+   "es": "Cmd+clic para abrir"
+  },
+  "Collapse changelog": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Recolher changelog",
+   "es": "Contraer changelog"
+  },
+  "Color theme for the interface": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Tema de cores da interface",
+   "es": "Tema de color de la interfaz"
+  },
+  "Compacted from {0} tokens (": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Compactado de {0} tokens (",
+   "es": "Compactado desde {0} tokens ("
+  },
+  "Compacting context": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Compactando contexto",
+   "es": "Compactando contexto"
+  },
+  "Compacting context... {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Compactando contexto... {0}",
+   "es": "Compactando contexto... {0}"
+  },
+  "Configure {0} MCP in {1}?": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Configurar o MCP {0} em {1}?",
+   "es": "¿Configurar el MCP {0} en {1}?"
+  },
+  "Context overflow detected, ": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Estouro de contexto detectado, ",
+   "es": "Desbordamiento de contexto detectado, "
+  },
+  "Copied URL to clipboard": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "URL copiada para a área de transferência",
+   "es": "URL copiada al portapapeles"
+  },
+  "Copied last agent message to clipboard": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Última mensagem do agente copiada para a área de transferência",
+   "es": "Último mensaje del agente copiado al portapapeles"
+  },
+  "Copied selected message to clipboard": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Mensagem selecionada copiada para a área de transferência",
+   "es": "Mensaje seleccionado copiado al portapapeles"
+  },
+  "Could not read stored credentials: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Não foi possível ler as credenciais salvas: {0}",
+   "es": "No se pudieron leer las credenciales guardadas: {0}"
+  },
+  "Could not refresh {0}; showing cached models.": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Não foi possível atualizar {0}; mostrando os modelos em cache.",
+   "es": "No se pudo actualizar {0}; mostrando los modelos en caché."
+  },
+  "Could not save project trust after reload: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Não foi possível salvar a confiança do projeto após recarregar: {0}",
+   "es": "No se pudo guardar la confianza del proyecto tras recargar: {0}"
+  },
+  "Could not update {0}: {1}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 2,
+    "cli-MIMUTM5L.js": 2
+   },
+   "pt": "Não foi possível atualizar {0}: {1}",
+   "es": "No se pudo actualizar {0}: {1}"
+  },
+  "Creating gist...": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Criando gist...",
+   "es": "Creando gist..."
+  },
+  "Credentials removed for {0}, but local model state could not be synchronized: {1}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Credenciais removidas de {0}, mas o estado local dos modelos não pôde ser sincronizado: {1}",
+   "es": "Credenciales eliminadas de {0}, pero no se pudo sincronizar el estado local de los modelos: {1}"
+  },
+  "Ctrl+click to open": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Ctrl+clique para abrir",
+   "es": "Ctrl+clic para abrir"
+  },
+  "Current model does not support thinking": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "O modelo atual não suporta raciocínio",
+   "es": "El modelo actual no admite razonamiento"
+  },
+  "Current session: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Sessão atual: {0}",
+   "es": "Sesión actual: {0}"
+  },
+  "Custom summarization instructions": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Instruções personalizadas de resumo",
+   "es": "Instrucciones de resumen personalizadas"
+  },
+  "Dark": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Escuro",
+   "es": "Oscuro"
+  },
+  "Dark theme": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Tema escuro",
+   "es": "Tema oscuro"
+  },
+  "Debug output at {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Saída de depuração em {0}",
+   "es": "Salida de depuración en {0}"
+  },
+  "Deep reasoning (~16k tokens)": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Raciocínio profundo (~16k tokens)",
+   "es": "Razonamiento profundo (~16k tokens)"
+  },
+  "Default filter when opening /tree": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Filtro padrão ao abrir /tree",
+   "es": "Filtro predeterminado al abrir /tree"
+  },
+  "Default model: {0}/{1}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Modelo padrão: {0}/{1}",
+   "es": "Modelo predeterminado: {0}/{1}"
+  },
+  "Default project trust": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Confiança padrão do projeto",
+   "es": "Confianza predeterminada del proyecto"
+  },
+  "Default thinking level per model": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nível de raciocínio padrão por modelo",
+   "es": "Nivel de razonamiento predeterminado por modelo"
+  },
+  "Default thinking level: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nível de raciocínio padrão: {0}",
+   "es": "Nivel de razonamiento predeterminado: {0}"
+  },
+  "Delete session? {0} · {1}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Apagar sessão? {0} · {1}",
+   "es": "¿Eliminar sesión? {0} · {1}"
+  },
+  "Disable verbose printing at startup (header: keep only the startup header)": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Desativar a impressão detalhada ao iniciar (cabeçalho: manter só o cabeçalho de inicialização)",
+   "es": "Desactivar la impresión detallada al iniciar (encabezado: mantener solo el encabezado de inicio)"
+  },
+  "Do not trust": {
+   "kind": "plain",
+   "files": {
+    "chunk-INGZIYBC.js": 1
+   },
+   "pt": "Não confiar",
+   "es": "No confiar"
+  },
+  "Do not trust (this session only)": {
+   "kind": "plain",
+   "files": {
+    "chunk-INGZIYBC.js": 1
+   },
+   "pt": "Não confiar (só nesta sessão)",
+   "es": "No confiar (solo en esta sesión)"
+  },
+  "Double-escape action": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Ação de duplo Esc",
+   "es": "Acción de doble Esc"
+  },
+  "Editor padding": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Espaçamento do editor",
+   "es": "Relleno del editor"
+  },
+  "Empty regex": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Regex vazia",
+   "es": "Regex vacía"
+  },
+  "Enable or disable individual warnings": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Ativar ou desativar avisos individuais",
+   "es": "Activar o desactivar avisos individuales"
+  },
+  "Enter code: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Digite o código: {0}",
+   "es": "Introduce el código: {0}"
+  },
+  "Enter while streaming queues steering messages. 'one-at-a-time': deliver one, wait for response. 'all': deliver all at once.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Enter durante a resposta enfileira mensagens de direcionamento. 'one-at-a-time': envia uma e aguarda a resposta. 'all': envia todas de uma vez.",
+   "es": "Enter durante la transmisión encola mensajes de dirección. 'one-at-a-time': envía uno y espera la respuesta. 'all': envía todos a la vez."
+  },
+  "Extension command '/{0}' conflicts with built-in interactive command. Skipping in autocomplete.": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "O comando de extensão '/{0}' conflita com um comando interativo integrado. Ignorado no autocompletar.",
+   "es": "El comando de extensión '/{0}' entra en conflicto con un comando interactivo integrado. Se omite en el autocompletado."
+  },
+  "Extra-high reasoning (~32k tokens)": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Raciocínio extra alto (~32k tokens)",
+   "es": "Razonamiento extra alto (~32k tokens)"
+  },
+  "Failed to build bug report: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Falha ao montar o relatório de bug: {0}",
+   "es": "Error al crear el informe de error: {0}"
+  },
+  "Failed to create gist: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Falha ao criar o gist: {0}",
+   "es": "Error al crear el gist: {0}"
+  },
+  "Failed to create session": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Falha ao criar a sessão",
+   "es": "Error al crear la sesión"
+  },
+  "Failed to delete: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Falha ao apagar: {0}",
+   "es": "Error al eliminar: {0}"
+  },
+  "Failed to export session: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 3
+   },
+   "pt": "Falha ao exportar a sessão: {0}",
+   "es": "Error al exportar la sesión: {0}"
+  },
+  "Failed to fork session": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Falha ao bifurcar a sessão",
+   "es": "Error al bifurcar la sesión"
+  },
+  "Failed to import session": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Falha ao importar a sessão",
+   "es": "Error al importar la sesión"
+  },
+  "Failed to import session: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Falha ao importar a sessão: {0}",
+   "es": "Error al importar la sesión: {0}"
+  },
+  "Failed to load sessions: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Falha ao carregar as sessões: {0}",
+   "es": "Error al cargar las sesiones: {0}"
+  },
+  "Failed to load theme \"{0}\": {1}\nFell back to the system theme.": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Falha ao carregar o tema \"{0}\": {1}\nUsando o tema do sistema.",
+   "es": "Error al cargar el tema \"{0}\": {1}\nSe usará el tema del sistema."
+  },
+  "Failed to login to {0}: {1}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Falha ao entrar em {0}: {1}",
+   "es": "Error al iniciar sesión en {0}: {1}"
+  },
+  "Failed to parse gist ID from gh output": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Falha ao ler o ID do gist na saída do gh",
+   "es": "Error al leer el ID del gist en la salida de gh"
+  },
+  "Failed to paste from clipboard: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Falha ao colar da área de transferência: {0}",
+   "es": "Error al pegar desde el portapapeles: {0}"
+  },
+  "Failed to resume session": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Falha ao retomar a sessão",
+   "es": "Error al reanudar la sesión"
+  },
+  "Failed to save API key for {0}: {1}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Falha ao salvar a chave de API de {0}: {1}",
+   "es": "Error al guardar la clave de API de {0}: {1}"
+  },
+  "Failed to send queued message{0}: {1}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Falha ao enviar mensagem{0} da fila: {1}",
+   "es": "Error al enviar el mensaje en cola{0}: {1}"
+  },
+  "Failed to upload Radius artifact: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Falha ao enviar o artefato do Radius: {0}",
+   "es": "Error al subir el artefacto de Radius: {0}"
+  },
+  "Failed to write bug report summary: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Falha ao gravar o resumo do relatório de bug: {0}",
+   "es": "Error al escribir el resumen del informe de error: {0}"
+  },
+  "Failed to write bug report: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Falha ao gravar o relatório de bug: {0}",
+   "es": "Error al escribir el informe de error: {0}"
+  },
+  "Fallback behavior when no extension or saved trust decision decides project trust": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Comportamento padrão quando nenhuma extensão ou decisão salva decide a confiança do projeto",
+   "es": "Comportamiento de reserva cuando ninguna extensión ni decisión guardada decide la confianza del proyecto"
+  },
+  "Follow-up mode": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Modo de acompanhamento",
+   "es": "Modo de seguimiento"
+  },
+  "Fork from Message": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Bifurcar a partir da mensagem",
+   "es": "Bifurcar desde el mensaje"
+  },
+  "Forked to new session": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Bifurcado para uma nova sessão",
+   "es": "Bifurcado a una nueva sesión"
+  },
+  "Fullscreen copy on select": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Copiar ao selecionar em tela cheia",
+   "es": "Copiar al seleccionar en pantalla completa"
+  },
+  "Fullscreen exit output": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Saída ao sair da tela cheia",
+   "es": "Salida al salir de pantalla completa"
+  },
+  "Fullscreen scrollbar": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Barra de rolagem em tela cheia",
+   "es": "Barra de desplazamiento en pantalla completa"
+  },
+  "Fullscreen wheel scrolling": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Rolagem com roda em tela cheia",
+   "es": "Desplazamiento con rueda en pantalla completa"
+  },
+  "GitHub CLI is not logged in. Run 'gh auth login' first.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "A CLI do GitHub não está conectada. Rode 'gh auth login' primeiro.",
+   "es": "La CLI de GitHub no ha iniciado sesión. Ejecuta 'gh auth login' primero."
+  },
+  "HTTP idle timeout": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Tempo limite ocioso de HTTP",
+   "es": "Tiempo de espera inactivo de HTTP"
+  },
+  "HTTP idle timeout: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Tempo limite ocioso de HTTP: {0}",
+   "es": "Tiempo de espera inactivo de HTTP: {0}"
+  },
+  "Hide thinking": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Ocultar raciocínio",
+   "es": "Ocultar razonamiento"
+  },
+  "Hide thinking blocks in assistant responses": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Ocultar blocos de raciocínio nas respostas do assistente",
+   "es": "Ocultar bloques de razonamiento en las respuestas del asistente"
+  },
+  "Horizontal padding for input editor (0-3)": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Espaçamento horizontal do editor de entrada (0-3)",
+   "es": "Relleno horizontal del editor de entrada (0-3)"
+  },
+  "Horizontal padding for messages, tool output, and command output": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Espaçamento horizontal para mensagens, saída de ferramentas e saída de comandos",
+   "es": "Relleno horizontal para mensajes, salida de herramientas y salida de comandos"
+  },
+  "Image width": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Largura da imagem",
+   "es": "Ancho de la imagen"
+  },
+  "Import cancelled": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 4
+   },
+   "pt": "Importação cancelada",
+   "es": "Importación cancelada"
+  },
+  "Import session": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Importar sessão",
+   "es": "Importar sesión"
+  },
+  "Inactive (cache warming unavailable)": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Inativo (aquecimento do cache indisponível)",
+   "es": "Inactivo (calentamiento de caché no disponible)"
+  },
+  "Include the session transcript?": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Incluir a transcrição da sessão?",
+   "es": "¿Incluir la transcripción de la sesión?"
+  },
+  "Install telemetry": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Telemetria de instalação",
+   "es": "Telemetría de instalación"
+  },
+  "Interface layout; regular mode uses the terminal's normal scrollback": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Layout da interface; o modo regular usa o histórico de rolagem normal do terminal",
+   "es": "Disposición de la interfaz; el modo normal usa el historial de desplazamiento normal del terminal"
+  },
+  "Label (empty to remove):": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Rótulo (vazio para remover):",
+   "es": "Etiqueta (vacía para quitar):"
+  },
+  "Light": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Claro",
+   "es": "Claro"
+  },
+  "Light reasoning (~2k tokens)": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Raciocínio leve (~2k tokens)",
+   "es": "Razonamiento ligero (~2k tokens)"
+  },
+  "Light theme": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Tema claro",
+   "es": "Tema claro"
+  },
+  "Light/dark detection requires terminal support.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "A detecção de claro/escuro exige suporte do terminal.",
+   "es": "La detección de claro/oscuro requiere soporte del terminal."
+  },
+  "Lines per mouse-wheel event in fullscreen mode; 'auto' speeds up fast wheel spins where the terminal does not": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Linhas por evento da roda do mouse em tela cheia; 'auto' acelera giros rápidos onde o terminal não faz isso",
+   "es": "Líneas por evento de la rueda del ratón en pantalla completa; 'auto' acelera los giros rápidos donde el terminal no lo hace"
+  },
+  "Log in to a provider or configure an API key first": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Entre em um provedor ou configure uma chave de API primeiro",
+   "es": "Inicia sesión en un proveedor o configura una clave de API primero"
+  },
+  "Log in to {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Entrar em {0}",
+   "es": "Iniciar sesión en {0}"
+  },
+  "Logged in to {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Conectado a {0}",
+   "es": "Sesión iniciada en {0}"
+  },
+  "Logged in to {0}, but local model state could not be synchronized: {1}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Conectado a {0}, mas o estado local dos modelos não pôde ser sincronizado: {1}",
+   "es": "Sesión iniciada en {0}, pero no se pudo sincronizar el estado local de los modelos: {1}"
+  },
+  "Logged out of {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Desconectado de {0}",
+   "es": "Sesión cerrada en {0}"
+  },
+  "Login to {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Entrar em {0}",
+   "es": "Iniciar sesión en {0}"
+  },
+  "Logout failed: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Falha ao sair: {0}",
+   "es": "Error al cerrar sesión: {0}"
+  },
+  "Max visible items in autocomplete dropdown (3-20)": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Máximo de itens visíveis no autocompletar (3-20)",
+   "es": "Máximo de elementos visibles en el desplegable de autocompletado (3-20)"
+  },
+  "Maximum idle gap while waiting for HTTP headers or body chunks. Disable for local models that pause longer than five minutes.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Intervalo ocioso máximo ao aguardar cabeçalhos HTTP ou partes do corpo. Desative para modelos locais que pausam por mais de cinco minutos.",
+   "es": "Pausa inactiva máxima mientras se esperan los encabezados HTTP o fragmentos del cuerpo. Desactívalo para modelos locales que se pausan más de cinco minutos."
+  },
+  "Maximum reasoning": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Raciocínio máximo",
+   "es": "Razonamiento máximo"
+  },
+  "Mermaid diagrams": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Diagramas Mermaid",
+   "es": "Diagramas Mermaid"
+  },
+  "Migrated credentials to auth.json: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Credenciais migradas para auth.json: {0}",
+   "es": "Credenciales migradas a auth.json: {0}"
+  },
+  "Model catalogs refreshed.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Catálogos de modelos atualizados.",
+   "es": "Catálogos de modelos actualizados."
+  },
+  "Model refresh timed out; searching cached models.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Tempo esgotado ao atualizar modelos; buscando nos modelos em cache.",
+   "es": "Se agotó el tiempo al actualizar modelos; buscando en los modelos en caché."
+  },
+  "Model refresh timed out; showing cached models.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 4
+   },
+   "pt": "Tempo esgotado ao atualizar modelos; mostrando os modelos em cache.",
+   "es": "Se agotó el tiempo al actualizar modelos; mostrando los modelos en caché."
+  },
+  "Model scope: {0}{1}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Escopo do modelo: {0}{1}",
+   "es": "Alcance del modelo: {0}{1}"
+  },
+  "Model selection saved to settings": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Seleção de modelo salva nas configurações",
+   "es": "Selección de modelo guardada en la configuración"
+  },
+  "Model unavailable": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Modelo indisponível",
+   "es": "Modelo no disponible"
+  },
+  "Moderate reasoning (~8k tokens)": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Raciocínio moderado (~8k tokens)",
+   "es": "Razonamiento moderado (~8k tokens)"
+  },
+  "Navigated to selected point": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Navegado até o ponto selecionado",
+   "es": "Navegado al punto seleccionado"
+  },
+  "Navigation cancelled": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Navegação cancelada",
+   "es": "Navegación cancelada"
+  },
+  "Never trust": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nunca confiar",
+   "es": "Nunca confiar"
+  },
+  "New version {0} is available. Run ": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nova versão {0} disponível. Rode ",
+   "es": "Nueva versión {0} disponible. Ejecuta "
+  },
+  "No API key providers available.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nenhum provedor com chave de API disponível.",
+   "es": "No hay proveedores con clave de API disponibles."
+  },
+  "No account providers available.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nenhum provedor com conta disponível.",
+   "es": "No hay proveedores de cuenta disponibles."
+  },
+  "No agent messages to copy yet.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Ainda não há mensagens do agente para copiar.",
+   "es": "Aún no hay mensajes del agente para copiar."
+  },
+  "No changelog entries found.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nenhuma entrada de changelog encontrada.",
+   "es": "No se encontraron entradas de changelog."
+  },
+  "No entries in session": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nenhuma entrada na sessão",
+   "es": "No hay entradas en la sesión"
+  },
+  "No login methods available.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nenhum método de entrada disponível.",
+   "es": "No hay métodos de inicio de sesión disponibles."
+  },
+  "No login providers available.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nenhum provedor de entrada disponível.",
+   "es": "No hay proveedores de inicio de sesión disponibles."
+  },
+  "No matching providers": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nenhum provedor encontrado",
+   "es": "No hay proveedores coincidentes"
+  },
+  "No messages to fork from": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nenhuma mensagem para bifurcar",
+   "es": "No hay mensajes desde los que bifurcar"
+  },
+  "No models available": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nenhum modelo disponível",
+   "es": "No hay modelos disponibles"
+  },
+  "No providers available": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nenhum provedor disponível",
+   "es": "No hay proveedores disponibles"
+  },
+  "No providers logged in. Use /login first.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nenhum provedor conectado. Use /login primeiro.",
+   "es": "No hay proveedores con sesión iniciada. Usa /login primero."
+  },
+  "No queued messages to restore": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nenhuma mensagem na fila para restaurar",
+   "es": "No hay mensajes en cola para restaurar"
+  },
+  "No reasoning": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Sem raciocínio",
+   "es": "Sin razonamiento"
+  },
+  "No stored credentials to remove. /logout only removes credentials saved by /login; environment variables and models.json config are unchanged.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nenhuma credencial salva para remover. /logout só remove credenciais salvas por /login; variáveis de ambiente e a configuração do models.json não mudam.",
+   "es": "No hay credenciales guardadas que quitar. /logout solo quita las credenciales guardadas por /login; las variables de entorno y la configuración de models.json no cambian."
+  },
+  "Nothing to clone yet": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nada para clonar ainda",
+   "es": "Nada que clonar todavía"
+  },
+  "Only one model available": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Só há um modelo disponível",
+   "es": "Solo hay un modelo disponible"
+  },
+  "Only one model in scope": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Só há um modelo no escopo",
+   "es": "Solo hay un modelo en el alcance"
+  },
+  "Only showing models from configured providers. Use /login to add providers.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Mostrando só modelos dos provedores configurados. Use /login para adicionar provedores.",
+   "es": "Mostrando solo modelos de los proveedores configurados. Usa /login para añadir proveedores."
+  },
+  "Opt-in to anonymous usage data sharing?": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Ativar o envio anônimo de dados de uso?",
+   "es": "¿Activar el envío anónimo de datos de uso?"
+  },
+  "Opting in stores a tracking identifier in settings.json and enables anonymous\nusage analytics. This helps us to better debug, reproduce, and resolve issues\nand bugs within Pink. You can observe what is shared using /privacy and make\nchanges anytime in settings.json.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Ativar grava um identificador de rastreamento em settings.json e habilita análises anônimas de uso.\nIsso ajuda a depurar, reproduzir e resolver problemas e bugs no Pink. Você pode ver o que é enviado com /privacy e mudar a qualquer momento no settings.json.",
+   "es": "Activar guarda un identificador de seguimiento en settings.json y habilita analíticas anónimas de uso.\nEsto ayuda a depurar, reproducir y resolver problemas y errores en Pink. Puedes ver qué se comparte con /privacy y cambiarlo en cualquier momento en settings.json."
+  },
+  "Output padding": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Espaçamento da saída",
+   "es": "Relleno de la salida"
+  },
+  "Output truncated. Full output: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Saída truncada. Saída completa: {0}",
+   "es": "Salida truncada. Salida completa: {0}"
+  },
+  "Override the default thinking level for specific models. {0} cycles in-session.": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Substitui o nível de raciocínio padrão para modelos específicos. {0} alterna durante a sessão.",
+   "es": "Anula el nivel de razonamiento predeterminado para modelos concretos. {0} cambia durante la sesión."
+  },
+  "Package updates are available. Run ": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Atualizações de pacotes disponíveis. Rode ",
+   "es": "Hay actualizaciones de paquetes disponibles. Ejecuta "
+  },
+  "Pink can explain its own features and look up its docs. Ask it how to use or extend Pink.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "O Pink pode explicar os próprios recursos e consultar a documentação. Pergunte como usar ou estender o Pink.",
+   "es": "Pink puede explicar sus propias funciones y consultar su documentación. Pregúntale cómo usar o ampliar Pink."
+  },
+  "Pink session": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Sessão do Pink",
+   "es": "Sesión de Pink"
+  },
+  "Preferred inline image width in terminal cells": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Largura preferida da imagem em linha, em células do terminal",
+   "es": "Ancho preferido de la imagen en línea, en celdas del terminal"
+  },
+  "Preferred transport for providers that support multiple transports": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Transporte preferido para provedores que suportam mais de um",
+   "es": "Transporte preferido para proveedores que admiten varios transportes"
+  },
+  "Press {0} to show full startup help{1}.": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Pressione {0} para mostrar a ajuda completa de inicialização{1}.",
+   "es": "Pulsa {0} para mostrar la ayuda completa de inicio{1}."
+  },
+  "Prevent images from being sent to LLM providers": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Impedir que imagens sejam enviadas aos provedores de LLM",
+   "es": "Impedir que las imágenes se envíen a los proveedores de LLM"
+  },
+  "Print the transcript or only a session resume hint when exiting fullscreen mode": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Imprimir a transcrição ou só uma dica para retomar a sessão ao sair da tela cheia",
+   "es": "Imprimir la transcripción o solo una pista para reanudar la sesión al salir de pantalla completa"
+  },
+  "Project settings": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Configurações do projeto",
+   "es": "Configuración del proyecto"
+  },
+  "Project trust": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Confiança do projeto",
+   "es": "Confianza del proyecto"
+  },
+  "Queued message for after compaction": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Mensagem na fila para depois da compactação",
+   "es": "Mensaje en cola para después de la compactación"
+  },
+  "Quiet startup": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Inicialização silenciosa",
+   "es": "Inicio silencioso"
+  },
+  "Radius authentication is not configured. Run '/login radius' first.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "A autenticação do Radius não está configurada. Rode '/login radius' primeiro.",
+   "es": "La autenticación de Radius no está configurada. Ejecuta '/login radius' primero."
+  },
+  "Read the blog post:": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Leia o post do blog:",
+   "es": "Lee la entrada del blog:"
+  },
+  "Refresh cost:": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Custo da atualização:",
+   "es": "Costo de la actualización:"
+  },
+  "Refreshing model catalogs…": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 3
+   },
+   "pt": "Atualizando catálogos de modelos…",
+   "es": "Actualizando catálogos de modelos…"
+  },
+  "Register skills as /skill:name commands": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Registrar skills como comandos /skill:nome",
+   "es": "Registrar skills como comandos /skill:nombre"
+  },
+  "Reload failed: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Falha ao recarregar: {0}",
+   "es": "Error al recargar: {0}"
+  },
+  "Reloaded keybindings, extensions, skills, prompts, themes, and context files": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Atalhos, extensões, skills, prompts, temas e arquivos de contexto recarregados",
+   "es": "Atajos, extensiones, skills, prompts, temas y archivos de contexto recargados"
+  },
+  "Reloaded keybindings, extensions, skills, prompts, themes, and context files; saved project trust": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Atalhos, extensões, skills, prompts, temas e arquivos de contexto recarregados; confiança do projeto salva",
+   "es": "Atajos, extensiones, skills, prompts, temas y archivos de contexto recargados; confianza del proyecto guardada"
+  },
+  "Reloading keybindings, extensions, skills, prompts, themes, and context files...": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Recarregando atalhos, extensões, skills, prompts, temas e arquivos de contexto...",
+   "es": "Recargando atajos, extensiones, skills, prompts, temas y archivos de contexto..."
+  },
+  "Removed stored API key for {0}. Environment variables and models.json config are unchanged.": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Chave de API salva de {0} removida. Variáveis de ambiente e a configuração do models.json não mudam.",
+   "es": "Se quitó la clave de API guardada de {0}. Las variables de entorno y la configuración de models.json no cambian."
+  },
+  "Render Mermaid code blocks as Unicode diagrams": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Renderizar blocos de código Mermaid como diagramas Unicode",
+   "es": "Renderizar bloques de código Mermaid como diagramas Unicode"
+  },
+  "Render images inline in terminal": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Mostrar imagens em linha no terminal",
+   "es": "Mostrar imágenes en línea en el terminal"
+  },
+  "Replace current session with {0}?": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Substituir a sessão atual por {0}?",
+   "es": "¿Reemplazar la sesión actual por {0}?"
+  },
+  "Resize large images to 2000x2000 max for better model compatibility": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Redimensionar imagens grandes para no máximo 2000x2000 para melhor compatibilidade com modelos",
+   "es": "Redimensionar imágenes grandes a 2000x2000 como máximo para mejor compatibilidad con modelos"
+  },
+  "Response was truncated before completion.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "A resposta foi truncada antes de terminar.",
+   "es": "La respuesta se truncó antes de completarse."
+  },
+  "Restart pink to continue.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Reinicie o Pink para continuar.",
+   "es": "Reinicia Pink para continuar."
+  },
+  "Restart with `{0}` to continue this session.": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Reinicie com `{0}` para continuar esta sessão.",
+   "es": "Reinicia con `{0}` para continuar esta sesión."
+  },
+  "Restored {0} queued message{1} to editor": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "{0} mensagem{1} da fila de volta ao editor",
+   "es": "{0} mensaje{1} en cola restaurado en el editor"
+  },
+  "Resume cancelled": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Retomada cancelada",
+   "es": "Reanudación cancelada"
+  },
+  "Resumed session": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Sessão retomada",
+   "es": "Sesión reanudada"
+  },
+  "Resumed session in current cwd": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Sessão retomada no diretório atual",
+   "es": "Sesión reanudada en el directorio actual"
+  },
+  "Retry failed after {0} attempts: {1}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nova tentativa falhou após {0} tentativas: {1}",
+   "es": "El reintento falló tras {0} intentos: {1}"
+  },
+  "Retrying ({0}/{1}) in {2}s... ({3} to cancel)": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Tentando de novo ({0}/{1}) em {2}s... ({3} para cancelar)",
+   "es": "Reintentando ({0}/{1}) en {2}s... ({3} para cancelar)"
+  },
+  "Revert to global default ({0})": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Voltar ao padrão global ({0})",
+   "es": "Volver al predeterminado global ({0})"
+  },
+  "Running... ({0} to cancel)": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Executando... ({0} para cancelar)",
+   "es": "Ejecutando... ({0} para cancelar)"
+  },
+  "Save and go back": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Salvar e voltar",
+   "es": "Guardar y volver"
+  },
+  "Saved API key for {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Chave de API de {0} salva",
+   "es": "Clave de API de {0} guardada"
+  },
+  "Saved decision: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Decisão salva: {0}",
+   "es": "Decisión guardada: {0}"
+  },
+  "Saved trust decision: {0}. Restart {1} for this to take effect.": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Decisão de confiança salva: {0}. Reinicie {1} para isso valer.",
+   "es": "Decisión de confianza guardada: {0}. Reinicia {1} para que surta efecto."
+  },
+  "Scrollbar behavior in fullscreen mode; has no effect in regular mode": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Comportamento da barra de rolagem em tela cheia; não tem efeito no modo regular",
+   "es": "Comportamiento de la barra de desplazamiento en pantalla completa; no tiene efecto en el modo normal"
+  },
+  "Select a model to configure": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Selecione um modelo para configurar",
+   "es": "Selecciona un modelo para configurar"
+  },
+  "Select a theme, or choose automatic to follow terminal appearance.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Selecione um tema ou escolha automático para seguir a aparência do terminal.",
+   "es": "Selecciona un tema, o elige automático para seguir la apariencia del terminal."
+  },
+  "Select a user message to copy the active path up to that point into a new session": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Selecione uma mensagem do usuário para copiar o caminho ativo até ali para uma nova sessão",
+   "es": "Selecciona un mensaje del usuario para copiar la ruta activa hasta ese punto a una nueva sesión"
+  },
+  "Select authentication method for {0}:": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Selecione o método de autenticação para {0}:",
+   "es": "Selecciona el método de autenticación para {0}:"
+  },
+  "Select authentication method:": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Selecione o método de autenticação:",
+   "es": "Selecciona el método de autenticación:"
+  },
+  "Select default thinking level for this model": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Selecione o nível de raciocínio padrão para este modelo",
+   "es": "Selecciona el nivel de razonamiento predeterminado para este modelo"
+  },
+  "Select provider to configure:": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Selecione o provedor para configurar:",
+   "es": "Selecciona el proveedor para configurar:"
+  },
+  "Select provider to logout:": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Selecione o provedor para sair:",
+   "es": "Selecciona el proveedor para cerrar sesión:"
+  },
+  "Select the theme to use for dark terminal appearance": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Selecione o tema para a aparência escura do terminal",
+   "es": "Selecciona el tema para la apariencia oscura del terminal"
+  },
+  "Select the theme to use for light terminal appearance": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Selecione o tema para a aparência clara do terminal",
+   "es": "Selecciona el tema para la apariencia clara del terminal"
+  },
+  "Selected entry has no text to copy": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "A entrada selecionada não tem texto para copiar",
+   "es": "La entrada seleccionada no tiene texto para copiar"
+  },
+  "Send an anonymous version/update ping after changelog-detected updates": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Enviar um ping anônimo de versão/atualização após atualizações detectadas no changelog",
+   "es": "Enviar un ping anónimo de versión/actualización tras las actualizaciones detectadas en el changelog"
+  },
+  "Session compacted {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Sessão compactada {0}",
+   "es": "Sesión compactada {0}"
+  },
+  "Session cwd not found": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Diretório da sessão não encontrado",
+   "es": "No se encontró el directorio de la sesión"
+  },
+  "Session deleted": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Sessão apagada",
+   "es": "Sesión eliminada"
+  },
+  "Session exported to: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Sessão exportada para: {0}",
+   "es": "Sesión exportada a: {0}"
+  },
+  "Session imported from: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Sessão importada de: {0}",
+   "es": "Sesión importada desde: {0}"
+  },
+  "Session moved to trash": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Sessão movida para a lixeira",
+   "es": "Sesión movida a la papelera"
+  },
+  "Session name set: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nome da sessão definido: {0}",
+   "es": "Nombre de sesión establecido: {0}"
+  },
+  "Session name was normalized from {0} to {1}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "O nome da sessão foi normalizado de {0} para {1}",
+   "es": "El nombre de la sesión se normalizó de {0} a {1}"
+  },
+  "Session name: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nome da sessão: {0}",
+   "es": "Nombre de la sesión: {0}"
+  },
+  "Session share destination": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Destino de compartilhamento da sessão",
+   "es": "Destino para compartir la sesión"
+  },
+  "Session-only. {0} to save to settings.": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Só nesta sessão. {0} para salvar nas configurações.",
+   "es": "Solo en esta sesión. {0} para guardar en la configuración."
+  },
+  "Share anonymous usage data": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Compartilhar dados anônimos de uso",
+   "es": "Compartir datos anónimos de uso"
+  },
+  "Share cancelled": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Compartilhamento cancelado",
+   "es": "Compartir cancelado"
+  },
+  "Shortcut handler error: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Erro no atalho: {0}",
+   "es": "Error en el atajo: {0}"
+  },
+  "Show OSC 9;4 progress indicators in the terminal tab bar": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Mostrar indicadores de progresso OSC 9;4 na barra de abas do terminal",
+   "es": "Mostrar indicadores de progreso OSC 9;4 en la barra de pestañas del terminal"
+  },
+  "Show condensed changelog after updates": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Mostrar changelog resumido após atualizações",
+   "es": "Mostrar changelog resumido tras las actualizaciones"
+  },
+  "Show hardware cursor": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Mostrar cursor de hardware",
+   "es": "Mostrar cursor de hardware"
+  },
+  "Show images": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Mostrar imagens",
+   "es": "Mostrar imágenes"
+  },
+  "Show images inline in terminal": {
+   "kind": "plain",
+   "files": {
+    "chunk-UNXOKDPB.js": 1
+   },
+   "pt": "Mostrar imagens em linha no terminal",
+   "es": "Mostrar imágenes en línea en el terminal"
+  },
+  "Show text placeholder instead": {
+   "kind": "plain",
+   "files": {
+    "chunk-UNXOKDPB.js": 1
+   },
+   "pt": "Mostrar um texto no lugar",
+   "es": "Mostrar un texto en su lugar"
+  },
+  "Show transcript notices for cache costs and provider recovery diagnostics": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Mostrar avisos na transcrição sobre custos de cache e diagnósticos de recuperação do provedor",
+   "es": "Mostrar avisos en la transcripción sobre costes de caché y diagnósticos de recuperación del proveedor"
+  },
+  "Sign in with an API key": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Entrar com uma chave de API",
+   "es": "Iniciar sesión con una clave de API"
+  },
+  "Sign in with an account": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Entrar com uma conta",
+   "es": "Iniciar sesión con una cuenta"
+  },
+  "Sign in with {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Entrar com {0}",
+   "es": "Iniciar sesión con {0}"
+  },
+  "Skill commands": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Comandos de skill",
+   "es": "Comandos de skill"
+  },
+  "Startup is still in progress": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "A inicialização ainda está em andamento",
+   "es": "El inicio todavía está en curso"
+  },
+  "Steering mode": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Modo de direcionamento",
+   "es": "Modo de dirección"
+  },
+  "Summarize branch?": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Resumir o ramo?",
+   "es": "¿Resumir la rama?"
+  },
+  "Summarizing branch... ({0} to cancel)": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Resumindo o ramo... ({0} para cancelar)",
+   "es": "Resumiendo la rama... ({0} para cancelar)"
+  },
+  "Suspend to background is not supported on Windows": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Suspender em segundo plano não é suportado no Windows",
+   "es": "Suspender en segundo plano no es compatible en Windows"
+  },
+  "Switch to one theme for light and dark": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Usar um único tema para claro e escuro",
+   "es": "Usar un solo tema para claro y oscuro"
+  },
+  "Switched to {0}{1}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Trocado para {0}{1}",
+   "es": "Cambiado a {0}{1}"
+  },
+  "System (matches your terminal colors)": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Sistema (combina com as cores do terminal)",
+   "es": "Sistema (coincide con los colores del terminal)"
+  },
+  "TUI mode": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Modo TUI",
+   "es": "Modo TUI"
+  },
+  "TUI mode: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Modo TUI: {0}",
+   "es": "Modo TUI: {0}"
+  },
+  "Terminal progress": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Progresso no terminal",
+   "es": "Progreso en el terminal"
+  },
+  "The transcript contains your messages, model output, tool calls and their results, including file contents and command output read during this session.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "A transcrição contém suas mensagens, a saída do modelo, as chamadas de ferramentas e seus resultados, incluindo conteúdo de arquivos e saída de comandos lidos nesta sessão.",
+   "es": "La transcripción contiene tus mensajes, la salida del modelo, las llamadas a herramientas y sus resultados, incluido el contenido de archivos y la salida de comandos leídos en esta sesión."
+  },
+  "The transcript is sent to {0} with your credentials and tokens. Only the generated summary is attached; the transcript stays on your machine.": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "A transcrição é enviada para {0} com suas credenciais e tokens. Só o resumo gerado é anexado; a transcrição fica na sua máquina.",
+   "es": "La transcripción se envía a {0} con tus credenciales y tokens. Solo se adjunta el resumen generado; la transcripción permanece en tu equipo."
+  },
+  "Theme": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Tema",
+   "es": "Tema"
+  },
+  "Theme created from your terminal's colors": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Tema criado a partir das cores do seu terminal",
+   "es": "Tema creado a partir de los colores de tu terminal"
+  },
+  "Theme to use in automatic mode when the terminal is dark": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Tema usado no modo automático quando o terminal está escuro",
+   "es": "Tema a usar en modo automático cuando el terminal está oscuro"
+  },
+  "Theme to use in automatic mode when the terminal is light": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Tema usado no modo automático quando o terminal está claro",
+   "es": "Tema a usar en modo automático cuando el terminal está claro"
+  },
+  "Thinking Level for {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nível de raciocínio para {0}",
+   "es": "Nivel de razonamiento para {0}"
+  },
+  "Thinking blocks: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Blocos de raciocínio: {0}",
+   "es": "Bloques de razonamiento: {0}"
+  },
+  "Thinking level: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Nível de raciocínio: {0}",
+   "es": "Nivel de razonamiento: {0}"
+  },
+  "To resume this session:": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Para retomar esta sessão:",
+   "es": "Para reanudar esta sesión:"
+  },
+  "Tool output: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Saída da ferramenta: {0}",
+   "es": "Salida de la herramienta: {0}"
+  },
+  "Transport": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Transporte",
+   "es": "Transporte"
+  },
+  "Tree filter mode": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Modo de filtro da árvore",
+   "es": "Modo de filtro del árbol"
+  },
+  "Trust": {
+   "kind": "plain",
+   "files": {
+    "chunk-INGZIYBC.js": 1
+   },
+   "pt": "Confiar",
+   "es": "Confiar"
+  },
+  "Trust (this session only)": {
+   "kind": "plain",
+   "files": {
+    "chunk-INGZIYBC.js": 1
+   },
+   "pt": "Confiar (só nesta sessão)",
+   "es": "Confiar (solo en esta sesión)"
+  },
+  "Trust parent folder ({0})": {
+   "kind": "template",
+   "files": {
+    "chunk-INGZIYBC.js": 1
+   },
+   "pt": "Confiar na pasta acima ({0})",
+   "es": "Confiar en carpeta padre ({0})"
+  },
+  "Trust project folder?\n{0}\n\nThis allows {1} to load {2} settings and resources, install missing project packages, and execute project extensions.": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Confiar na pasta do projeto?\n{0}\n\nIsso permite que {1} carregue as configurações e recursos de {2}, instale pacotes do projeto que faltam e execute extensões do projeto.",
+   "es": "¿Confiar en la carpeta del proyecto?\n{0}\n\nEsto permite que {1} cargue la configuración y los recursos de {2}, instale los paquetes del proyecto que falten y ejecute extensiones del proyecto."
+  },
+  "Type to search:": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Digite para buscar:",
+   "es": "Escribe para buscar:"
+  },
+  "Unknown error": {
+   "kind": "plain",
+   "files": {
+    "chunk-IUWY2KTF.js": 1,
+    "chunk-MM3LKT73.js": 13,
+    "chunk-QSDU2SDK.js": 1
+   },
+   "pt": "Erro desconhecido",
+   "es": "Error desconocido"
+  },
+  "Unknown error occurred": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 3
+   },
+   "pt": "Ocorreu um erro desconhecido",
+   "es": "Ocurrió un error desconocido"
+  },
+  "Unknown thinking level \"{0}\". Available levels: {1}.": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nível de raciocínio \"{0}\" desconhecido. Níveis disponíveis: {1}.",
+   "es": "Nivel de razonamiento \"{0}\" desconocido. Niveles disponibles: {1}."
+  },
+  "Updated to v{0}. Use {1} to view full changelog.": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Atualizado para v{0}. Use {1} para ver o changelog completo.",
+   "es": "Actualizado a v{0}. Usa {1} para ver el changelog completo."
+  },
+  "Upload failed": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Falha no envio",
+   "es": "Error al subir"
+  },
+  "Uploading bug report...": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Enviando relatório de bug...",
+   "es": "Subiendo informe de error..."
+  },
+  "Uploading bug reports requires online mode. Use Export as Zip instead.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Enviar relatórios de bug exige o modo online. Use Exportar como ZIP.",
+   "es": "Subir informes de error requiere el modo en línea. Usa Exportar como ZIP en su lugar."
+  },
+  "Uploading to Radius...": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Enviando para o Radius...",
+   "es": "Subiendo a Radius..."
+  },
+  "Usage: /import <path.jsonl>": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Uso: /import <caminho.jsonl>",
+   "es": "Uso: /import <ruta.jsonl>"
+  },
+  "Use separate themes for light and dark terminal appearance": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Usar temas separados para a aparência clara e escura do terminal",
+   "es": "Usar temas separados para la apariencia clara y oscura del terminal"
+  },
+  "Use the terminal cursor instead of Pink's drawn cursor": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Usar o cursor do terminal em vez do cursor desenhado pelo Pink",
+   "es": "Usar el cursor del terminal en lugar del cursor dibujado por Pink"
+  },
+  "User settings": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Configurações do usuário",
+   "es": "Configuración del usuario"
+  },
+  "Very brief reasoning (~1k tokens)": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Raciocínio bem breve (~1k tokens)",
+   "es": "Razonamiento muy breve (~1k tokens)"
+  },
+  "Wait for compaction to finish before reloading.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Aguarde a compactação terminar antes de recarregar.",
+   "es": "Espera a que termine la compactación antes de recargar."
+  },
+  "Wait for the current response to finish before reloading.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Aguarde a resposta atual terminar antes de recarregar.",
+   "es": "Espera a que termine la respuesta actual antes de recargar."
+  },
+  "Waiting for authentication...": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Aguardando autenticação...",
+   "es": "Esperando la autenticación..."
+  },
+  "Warn when Anthropic subscription auth may use paid extra usage": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Avisar quando a autenticação por assinatura da Anthropic puder usar uso extra pago",
+   "es": "Avisar cuando la autenticación por suscripción de Anthropic pueda usar uso adicional de pago"
+  },
+  "Warnings": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Avisos",
+   "es": "Avisos"
+  },
+  "Welcome to {0}, the minimal coding agent.": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Bem-vindo ao {0}, o agente de código minimalista.",
+   "es": "Bienvenido a {0}, el agente de código minimalista."
+  },
+  "Writing summary with {0}...": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Escrevendo o resumo com {0}...",
+   "es": "Escribiendo el resumen con {0}..."
+  },
+  "Yes, include the transcript": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Sim, incluir a transcrição",
+   "es": "Sí, incluir la transcripción"
+  },
+  "You can also use an AWS profile, IAM keys, or role-based credentials.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Você também pode usar um perfil da AWS, chaves IAM ou credenciais baseadas em função.",
+   "es": "También puedes usar un perfil de AWS, claves de IAM o credenciales basadas en roles."
+  },
+  "\n**Navigation**\n| Key | Action |\n|-----|--------|\n| `{0}` / `{1}` / `{2}` / `{3}` | Move cursor / browse history |\n| `{4}` / `{5}` | Move by word |\n| `{6}` | Start of line |\n| `{7}` | End of line |\n| `{8}` | Jump forward to character |\n| `{9}` | Jump backward to character |\n| `{10}` / `{11}` | Scroll by page |\n\n**Editing**\n| Key | Action |\n|-----|--------|\n| `{12}` | Send message |\n| `{13}` | New line{14} |\n| `{15}` | Delete word backwards |\n| `{16}` | Delete word forwards |\n| `{17}` | Delete to start of line |\n| `{18}` | Delete to end of line |\n| `{19}` | Paste the most-recently-deleted text |\n| `{20}` | Cycle through the deleted text after pasting |\n| `{21}` | Undo |\n\n**Other**\n| Key | Action |\n|-----|--------|\n| `{22}` | Path completion / accept autocomplete |\n| `{23}` | Cancel autocomplete / abort streaming |\n| `{24}` | Clear editor (first) / exit (second) |\n| `{25}` | Exit (when editor is empty) |\n| `{26}` | Suspend to background |\n| `{27}` | Cycle thinking level |\n| `{28}` / `{29}` | Cycle models |\n| `{30}` | Open model selector |\n| `{31}` | Toggle tool output expansion |\n| `{32}` | Toggle thinking block visibility |\n| `{33}` | Edit message in external editor |\n| `{34}` | Copy selection or last assistant message |\n| `{35}` | Queue follow-up message |\n| `{36}` | Restore queued messages |\n| `{37}` | Paste files on macOS, images, or text from clipboard |\n| `/` | Slash commands |\n| `!` | Run bash command |\n| `!!` | Run bash command (excluded from context) |\n": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "\n**Navegação**\n| Tecla | Ação |\n|-----|--------|\n| `{0}` / `{1}` / `{2}` / `{3}` | Mover o cursor / percorrer o histórico |\n| `{4}` / `{5}` | Mover por palavra |\n| `{6}` | Início da linha |\n| `{7}` | Fim da linha |\n| `{8}` | Pular para a frente até o caractere |\n| `{9}` | Pular para trás até o caractere |\n| `{10}` / `{11}` | Rolar por página |\n\n**Edição**\n| Tecla | Ação |\n|-----|--------|\n| `{12}` | Enviar mensagem |\n| `{13}` | Nova linha{14} |\n| `{15}` | Apagar a palavra para trás |\n| `{16}` | Apagar a palavra para a frente |\n| `{17}` | Apagar até o início da linha |\n| `{18}` | Apagar até o fim da linha |\n| `{19}` | Colar o último texto apagado |\n| `{20}` | Alternar entre os textos apagados depois de colar |\n| `{21}` | Desfazer |\n\n**Outros**\n| Tecla | Ação |\n|-----|--------|\n| `{22}` | Completar caminho / aceitar sugestão |\n| `{23}` | Cancelar sugestão / interromper a resposta |\n| `{24}` | Limpar o editor (1ª vez) / sair (2ª vez) |\n| `{25}` | Sair (com o editor vazio) |\n| `{26}` | Suspender em segundo plano |\n| `{27}` | Alternar o nível de raciocínio |\n| `{28}` / `{29}` | Alternar modelos |\n| `{30}` | Abrir o seletor de modelo |\n| `{31}` | Expandir/recolher a saída das ferramentas |\n| `{32}` | Mostrar/ocultar o raciocínio |\n| `{33}` | Editar a mensagem no editor externo |\n| `{34}` | Copiar a seleção ou a última resposta |\n| `{35}` | Enfileirar mensagem seguinte |\n| `{36}` | Restaurar mensagens da fila |\n| `{37}` | Colar da área de transferência (arquivos no macOS, imagens ou texto) |\n| `/` | Comandos de barra |\n| `!` | Rodar comando bash |\n| `!!` | Rodar comando bash (fora do contexto) |\n",
+   "es": "\n**Navegación**\n| Tecla | Acción |\n|-----|--------|\n| `{0}` / `{1}` / `{2}` / `{3}` | Mover el cursor / recorrer el historial |\n| `{4}` / `{5}` | Mover por palabra |\n| `{6}` | Inicio de la línea |\n| `{7}` | Fin de la línea |\n| `{8}` | Saltar hacia adelante hasta el carácter |\n| `{9}` | Saltar hacia atrás hasta el carácter |\n| `{10}` / `{11}` | Desplazar por página |\n\n**Edición**\n| Tecla | Acción |\n|-----|--------|\n| `{12}` | Enviar mensaje |\n| `{13}` | Nueva línea{14} |\n| `{15}` | Borrar la palabra hacia atrás |\n| `{16}` | Borrar la palabra hacia adelante |\n| `{17}` | Borrar hasta el inicio de la línea |\n| `{18}` | Borrar hasta el fin de la línea |\n| `{19}` | Pegar el último texto borrado |\n| `{20}` | Alternar entre los textos borrados después de pegar |\n| `{21}` | Deshacer |\n\n**Otros**\n| Tecla | Acción |\n|-----|--------|\n| `{22}` | Completar ruta / aceptar sugerencia |\n| `{23}` | Cancelar sugerencia / interrumpir la respuesta |\n| `{24}` | Limpiar el editor (1.ª vez) / salir (2.ª vez) |\n| `{25}` | Salir (con el editor vacío) |\n| `{26}` | Suspender en segundo plano |\n| `{27}` | Alternar el nivel de razonamiento |\n| `{28}` / `{29}` | Alternar modelos |\n| `{30}` | Abrir el selector de modelo |\n| `{31}` | Expandir/contraer la salida de las herramientas |\n| `{32}` | Mostrar/ocultar el razonamiento |\n| `{33}` | Editar el mensaje en el editor externo |\n| `{34}` | Copiar la selección o la última respuesta |\n| `{35}` | Encolar mensaje siguiente |\n| `{36}` | Restaurar mensajes de la cola |\n| `{37}` | Pegar del portapapeles (archivos en macOS, imágenes o texto) |\n| `/` | Comandos de barra |\n| `!` | Ejecutar comando bash |\n| `!!` | Ejecutar comando bash (fuera del contexto) |\n"
+  },
+  "  (clear override)": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "  (limpar a escolha)",
+   "es": "  (quitar la elección)"
+  },
+  "  Model Name: {0}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "  Nome do modelo: {0}",
+   "es": "  Nombre del modelo: {0}"
+  },
+  "  No entries found": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "  Nenhuma entrada encontrada",
+   "es": "  No se encontraron entradas"
+  },
+  "  No matching models": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "  Nenhum modelo corresponde",
+   "es": "  Ningún modelo coincide"
+  },
+  "  No named sessions found. Press {0} to show all.": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "  Nenhuma sessão com nome. Pressione {0} para mostrar todas.",
+   "es": "  No hay sesiones con nombre. Pulsa {0} para mostrar todas."
+  },
+  "  No named sessions in current folder. Press {0} to show all, or Tab to view all.": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "  Nenhuma sessão com nome nesta pasta. Pressione {0} para mostrar todas, ou Tab para ver tudo.",
+   "es": "  No hay sesiones con nombre en esta carpeta. Pulsa {0} para mostrar todas, o Tab para ver todo."
+  },
+  "  No resources found": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "  Nenhum recurso encontrado",
+   "es": "  No se encontraron recursos"
+  },
+  "  No sessions found": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "  Nenhuma sessão encontrada",
+   "es": "  No se encontraron sesiones"
+  },
+  "  No sessions in current folder. Press Tab to view all.": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "  Nenhuma sessão nesta pasta. Pressione Tab para ver todas.",
+   "es": "  No hay sesiones en esta carpeta. Pulsa Tab para ver todas."
+  },
+  "  No user messages found": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "  Nenhuma mensagem sua encontrada",
+   "es": "  No se encontraron mensajes tuyos"
+  },
+  "  Session Tree": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "  Árvore da sessão",
+   "es": "  Árbol de la sesión"
+  },
+  "  automatic": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "  automático",
+   "es": "  automático"
+  },
+  " (Ctrl+Enter on Windows Terminal)": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": " (Ctrl+Enter no Windows Terminal)",
+   "es": " (Ctrl+Enter en Windows Terminal)"
+  },
+  "**Branch Summary**\n\n": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "**Resumo do ramo**\n\n",
+   "es": "**Resumen de la rama**\n\n"
+  },
+  "**Compacted from {0} tokens**\n\n": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "**Compactado de {0} tokens**\n\n",
+   "es": "**Compactado de {0} tokens**\n\n"
+  },
+  "=== Agent messages (JSONL) ===": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "=== Mensagens do agente (JSONL) ===",
+   "es": "=== Mensajes del agente (JSONL) ==="
+  },
+  "=== All rendered lines with visible widths ===": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "=== Todas as linhas desenhadas, com a largura visível ===",
+   "es": "=== Todas las líneas dibujadas, con el ancho visible ==="
+  },
+  "Automatic Theme": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Tema automático",
+   "es": "Tema automático"
+  },
+  "Cache Re-billed:": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "Cache cobrado de novo:",
+   "es": "Caché cobrada de nuevo:"
+  },
+  "Cache Warming": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Aquecimento do cache",
+   "es": "Calentamiento de la caché"
+  },
+  "Dark Theme": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Tema escuro",
+   "es": "Tema oscuro"
+  },
+  "Global Resources": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Recursos globais",
+   "es": "Recursos globales"
+  },
+  "Keyboard Shortcuts": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Atalhos de teclado",
+   "es": "Atajos de teclado"
+  },
+  "Light Theme": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Tema claro",
+   "es": "Tema claro"
+  },
+  "Model Configuration": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Configuração do modelo",
+   "es": "Configuración del modelo"
+  },
+  "Package Updates Available": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Atualizações de pacotes disponíveis",
+   "es": "Actualizaciones de paquetes disponibles"
+  },
+  "Per-Model Thinking Level": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nível de raciocínio por modelo",
+   "es": "Nivel de razonamiento por modelo"
+  },
+  "Project Local Resources": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Recursos locais do projeto",
+   "es": "Recursos locales del proyecto"
+  },
+  "Rename Session": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Renomear sessão",
+   "es": "Renombrar sesión"
+  },
+  "Resume Session (All)": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Retomar sessão (todas)",
+   "es": "Retomar sesión (todas)"
+  },
+  "Resume Session (Current Folder)": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Retomar sessão (pasta atual)",
+   "es": "Retomar sesión (carpeta actual)"
+  },
+  "Session Info": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Informações da sessão",
+   "es": "Información de la sesión"
+  },
+  "Thinking Level": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Nível de raciocínio",
+   "es": "Nivel de razonamiento"
+  },
+  "Update Available": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "Atualização disponível",
+   "es": "Actualización disponible"
+  },
+  "[Extension issues]": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "[Problemas de extensões]",
+   "es": "[Problemas de extensiones]"
+  },
+  "[Prompt conflicts]": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "[Conflitos de prompts]",
+   "es": "[Conflictos de prompts]"
+  },
+  "[Skill conflicts]": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "[Conflitos de skills]",
+   "es": "[Conflictos de skills]"
+  },
+  "[Theme conflicts]": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "[Conflitos de temas]",
+   "es": "[Conflictos de temas]"
+  },
+  "branch": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "ramo",
+   "es": "rama"
+  },
+  "filters": {
+   "kind": "plain",
+   "files": {
+    "bedrock-converse-stream.js": 1,
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "filtros",
+   "es": "filtros"
+  },
+  "label time": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "hora do rótulo",
+   "es": "hora de la etiqueta"
+  },
+  "{0}. Credentials saved to {1}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "{0}. Credenciais salvas em {1}",
+   "es": "{0}. Credenciales guardadas en {1}"
+  },
+  "{0}. Credentials saved to {1}. Refreshing model catalog…": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "{0}. Credenciais salvas em {1}. Atualizando o catálogo de modelos…",
+   "es": "{0}. Credenciales guardadas en {1}. Actualizando el catálogo de modelos…"
+  },
+  "{0}. Features that load code on demand can fail until restart. {1}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "{0}. Recursos que carregam código sob demanda podem falhar até reiniciar. {1}",
+   "es": "{0}. Las funciones que cargan código bajo demanda pueden fallar hasta reiniciar. {1}"
+  },
+  "{0}. No llama.cpp models are loaded. Use /llama to load a model, then /model to select it.": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "{0}. Nenhum modelo do llama.cpp carregado. Use /llama para carregar um modelo e /model para escolhê-lo.",
+   "es": "{0}. No hay modelos de llama.cpp cargados. Usa /llama para cargar un modelo y /model para elegirlo."
+  },
+  "{0}. Selected {1}. Credentials saved to {2}": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "{0}. {1} escolhido. Credenciais salvas em {2}",
+   "es": "{0}. {1} elegido. Credenciales guardadas en {2}"
+  },
+  "{0}. Use /model to select a loaded llama.cpp model, or /llama to manage models.": {
+   "kind": "template",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "{0}. Use /model para escolher um modelo do llama.cpp carregado, ou /llama para gerenciar modelos.",
+   "es": "{0}. Usa /model para elegir un modelo de llama.cpp cargado, o /llama para gestionar modelos."
+  },
+  "◉ Current Folder": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "◉ Pasta atual",
+   "es": "◉ Carpeta actual"
+  },
+  "○ Current Folder | ": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 2
+   },
+   "pt": "○ Pasta atual | ",
+   "es": "○ Carpeta actual | "
+  },
+  "✓ Debug log written": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "✓ Log de depuração gravado",
+   "es": "✓ Registro de depuración escrito"
+  },
+  "✓ New session started": {
+   "kind": "plain",
+   "files": {
+    "chunk-MM3LKT73.js": 1
+   },
+   "pt": "✓ Nova sessão iniciada",
+   "es": "✓ Nueva sesión iniciada"
+  }
+ },
+ "allow": {
+  "Circular variable reference detected: {0}": "valor (comparado, chave ou erro lançado)",
+  "Clipboard file path contains control characters": "valor (comparado, chave ou erro lançado)",
+  "Compaction cancelled": "valor (comparado, chave ou erro lançado)",
+  "Completed compaction is missing from the session context": "valor (comparado, chave ou erro lançado)",
+  "Could not refresh model catalogs: {0}": "valor (comparado, chave ou erro lançado)",
+  "Could not refresh {0} model catalogs ({1}); showing cached models.": "não está no bundle (tela fora do Pink ou texto montado de outro jeito)",
+  "Could not refresh {0}; searching cached models.": "não está no bundle (tela fora do Pink ou texto montado de outro jeito)",
+  "Current folder": "não está no bundle (tela fora do Pink ou texto montado de outro jeito)",
+  "Export as Zip": "valor (comparado, chave ou erro lançado)",
+  "Extension \"{0}\" project_trust error: {1}": "não está no bundle (tela fora do Pink ou texto montado de outro jeito)",
+  "Extension command '/{0}' conflicts with built-in interactive command. Available as '/{1}'.": "não está no bundle (tela fora do Pink ou texto montado de outro jeito)",
+  "Failed to acquire trust store lock": "valor (comparado, chave ou erro lançado)",
+  "Failed to parse theme {0}: {1}": "valor (comparado, chave ou erro lançado)",
+  "Failed to read trust store {0}: {1}": "valor (comparado, chave ou erro lançado)",
+  "Fullscreen layout is not initialized": "valor (comparado, chave ou erro lançado)",
+  "Invalid theme \"{0}\": expected an object with a \"colors\" map.": "valor (comparado, chave ou erro lançado)",
+  "Invalid theme name \"{0}\": theme names cannot contain \"/\" because it is reserved for automatic light/dark theme settings.": "valor (comparado, chave ou erro lançado)",
+  "Invalid trust store {0}: expected an object": "valor (comparado, chave ou erro lançado)",
+  "Invalid trust store {0}: value for {1} must be true, false, or null": "não está no bundle (tela fora do Pink ou texto montado de outro jeito)",
+  "Launching external editor: {0}\nPi will resume when the editor exits.\n": "não está no bundle (tela fora do Pink ou texto montado de outro jeito)",
+  "Login cancelled": "valor (comparado, chave ou erro lançado)",
+  "No": "valor (comparado, chave ou erro lançado)",
+  "No summary": "valor (comparado, chave ou erro lançado)",
+  "Operation aborted": "valor (comparado, chave ou erro lançado)",
+  "Radius is an Earendil Works service (not part of Pink)": "não está no bundle (tela fora do Pink ou texto montado de outro jeito)",
+  "Request was aborted": "valor (comparado, chave ou erro lançado)",
+  "SKILL.md": "valor (comparado, chave ou erro lançado)",
+  "Saved API key for {0}, but local model state could not be synchronized: {1}": "não está no bundle (tela fora do Pink ou texto montado de outro jeito)",
+  "Sign in with Radius": "não está no bundle (tela fora do Pink ou texto montado de outro jeito)",
+  "Summarize with custom prompt": "valor (comparado, chave ou erro lançado)",
+  "TUI property {0} is not callable": "valor (comparado, chave ou erro lançado)",
+  "The upstream project has joined Earendil": "não está no bundle (tela fora do Pink ou texto montado de outro jeito)",
+  "The {0} installation this session runs from was removed or replaced": "não está no bundle (tela fora do Pink ou texto montado de outro jeito)",
+  "Theme \"{0}\" does not have a source path for export": "valor (comparado, chave ou erro lançado)",
+  "Theme not found: {0}": "valor (comparado, chave ou erro lançado)",
+  "Theme not initialized. Call initTheme() first.": "valor (comparado, chave ou erro lançado)",
+  "Theme token {0} has unresolved fallback {1}": "não está no bundle (tela fora do Pink ou texto montado de outro jeito)",
+  "This project is not trusted. Project {0} resources and packages are ignored. Use /trust to save a trust decision, then restart pi.": "não está no bundle (tela fora do Pink ou texto montado de outro jeito)",
+  "This report goes to Earendil, the upstream developers, and is not shared publicly. It includes your version, operating system, the current model and provider configuration (without API keys), loaded extensions, settings, and provider error diagnostics from this session.": "não está no bundle (tela fora do Pink ou texto montado de outro jeito)",
+  "Unknown theme color: {0}": "valor (comparado, chave ou erro lançado)",
+  "Variable reference not found: {0}": "valor (comparado, chave ou erro lançado)",
+  "Wait for the current compaction or tree navigation to finish before navigating the session tree.": "valor (comparado, chave ou erro lançado)",
+  "Where to upload sessions with /share (auto prefers Radius when authenticated, otherwise GitHub Gist)": "não está no bundle (tela fora do Pink ou texto montado de outro jeito)",
+  "Yes": "valor (comparado, chave ou erro lançado)",
+  "SYSTEM.md": "nome de arquivo (caminho em join), não frase",
+  "APPEND_SYSTEM.md": "nome de arquivo (caminho em join), não frase",
+  "Apply": "valor (lista de textos ou caminho)",
+  "Total lines: {0}": "valor (lista de textos ou caminho)"
+ }
+}

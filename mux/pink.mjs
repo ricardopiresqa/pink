@@ -28,7 +28,7 @@ const FIRST_ONLY = new Set(["-c", "--continue", "-r", "--resume"]); // continuar
 const FIRST_ONLY_VALUE = new Set(["--session", "--session-id", "--fork"]);
 // opções do Pink que recebem valor (pink --help); qualquer outro texto solto é a mensagem inicial, que fica só na primeira sessão
 const TAKES_VALUE = new Set(["--provider", "--model", "--api-key", "--system-prompt", "--append-system-prompt", "--mode", "--session-dir", "--models", "--thinking", "--skill", "--prompt-template", "--theme", "--use-theme", "--export", "--tui-mode", "--extension", "-e", "--tools"]);
-const SPIN = ["◜", "◠", "◝", "◞", "◡", "◟"]; // arco girando, como um círculo de carregamento
+const SPIN = ["◐", "◓", "◑", "◒"]; // círculo cheio girando: ocupa a célula toda, bem maior que o arco ◜ (owner 2026-12-04)
 const CARD_BG = "48;2;32;30;38"; // fundo do card das outras sessões (a ativa usa ACTIVE_BG)
 const PINK = "38;2;255;110;180";
 
@@ -36,7 +36,9 @@ const PINK = "38;2;255;110;180";
 // shortcut: cópia curta do detect(): este arquivo roda antes do Pink e não importa .ts; mudou lá, mude aqui
 function detectLang(vars = process.env) {
 	const pick = (tag) => { const base = String(tag ?? "").trim().toLowerCase().split(/[-_.]/)[0]; return base === "pt" || base === "es" ? base : "en"; };
-	if (vars.PINK_LANG) return pick(vars.PINK_LANG);
+	if (vars.PINK_LANG && vars.PINK_LANG_AUTO !== vars.PINK_LANG) return pick(vars.PINK_LANG);
+	const saved = savedLang(vars);
+	if (saved) return saved;
 	if (process.platform === "win32") {
 		try {
 			const out = String(spawnSync(`${vars.SystemRoot || "C:\\Windows"}\\System32\\reg.exe`, ["query", "HKCU\\Control Panel\\International\\User Profile", "/v", "Languages"], { windowsHide: true, timeout: 3000, encoding: "utf8" }).stdout ?? "");
@@ -48,11 +50,31 @@ function detectLang(vars = process.env) {
 	if (posix && !/^(C|POSIX)(\.|$)/.test(posix)) return pick(posix);
 	return pick(Intl.DateTimeFormat().resolvedOptions().locale);
 }
-const LANG = detectLang();
+// a escolha de /idioma ou do PT · ES · EN da lateral (owner 2026-12-04, card 1dfwh7kj793): o mesmo arquivo de
+// extensions/pink-i18n-core.mjs, que as sessões releem sozinhas
+export const langFile = (vars = process.env) => path.join(vars.PINK_CODING_AGENT_DIR || path.join(homedir(), ".pink", "agent"), "idioma");
+function savedLang(vars = process.env) {
+	try {
+		const value = readFileSync(langFile(vars), "utf8").trim().toLowerCase();
+		return value === "pt" || value === "es" || value === "en" ? value : undefined;
+	} catch {
+		return undefined;
+	}
+}
+let LANG = detectLang();
 const t = (pt, es, en) => (LANG === "pt" ? pt : LANG === "es" ? es : en);
 const sessionName = (index) => `${t("Sessão", "Sesión", "Session")} ${index + 1}`;
-const YES = t("[ sim ]", "[ sí ]", "[ yes ]");
-const NO = t("[ não ]", "[ no ]", "[ no ]");
+let YES = "";
+let NO = "";
+export function setMuxLang(value) {
+	LANG = value;
+	YES = t("[ sim ]", "[ sí ]", "[ yes ]");
+	NO = t("[ não ]", "[ no ]", "[ no ]");
+}
+setMuxLang(LANG);
+export const muxLang = () => LANG;
+const forcedLang = () => Boolean(process.env.PINK_LANG) && process.env.PINK_LANG_AUTO !== process.env.PINK_LANG;
+export const LANGS = ["pt", "es", "en"];
 
 // o lançador põe "--provider thoth --model thoth" antes de tudo; o Pink só reconhece subcomando como 1º argumento
 export function subcommandFirst(argv) {
@@ -340,9 +362,19 @@ export function sidebar({ sessions, active, width, rows, frame = 0, confirm, fol
 	const plain = (text) => fit(text, width);
 	const paint = (code, text) => `\x1b[${code}m${plain(text)}\x1b[0m`;
 	const compact = width < SIDEBAR;
-	const lines = [paint(`1;${PINK}`, compact ? " Pk" : t(" SESSÕES", " SESIONES", " SESSIONS")), plain("")];
 	const hits = [];
+	const lines = [];
 	const hit = (action, from = 0, to = width) => hits.push({ y: lines.length, from, to, action });
+	// PT ES EN no canto do título: um clique troca o idioma de todas as sessões (bandeira emoji não aparece no terminal do Windows)
+	const title = compact ? " Pk" : t(" SESSÕES", " SESIONES", " SESSIONS");
+	const chips = compact ? "" : LANGS.map((code) => code.toUpperCase()).join(" ");
+	if (chips && width - 1 - title.length > chips.length) {
+		const start = width - 1 - chips.length;
+		LANGS.forEach((code, i) => hit(`lang:${code}`, start + i * 3, start + i * 3 + 2));
+		const painted = LANGS.map((code) => (code === LANG ? `\x1b[1;7;${PINK}m${code.toUpperCase()}\x1b[0m` : `\x1b[2m${code.toUpperCase()}\x1b[0m`)).join(" ");
+		lines.push(`\x1b[1;${PINK}m${fit(title, start)}\x1b[0m${painted} `);
+	} else lines.push(paint(`1;${PINK}`, title));
+	lines.push(plain(""));
 	const asking = confirm && !compact ? wrap(confirm, width - 1) : [];
 	const bottomRows = compact ? 0 : asking.length ? asking.length + 1 : 1;
 	// cada sessão num card de 2 linhas com fundo (nome, horário e × em cima; estado embaixo) e um espaço
@@ -446,6 +478,8 @@ function readHead(file) {
 		if (entry?.type === "session" && !cwd && typeof entry.cwd === "string" && entry.cwd) cwd = entry.cwd;
 		else if (entry?.type === "session_info" && entry.name) name = oneLine(entry.name);
 		else if (!first && entry?.type === "message" && entry.message?.role === "user") first = oneLine(textOf(entry.message.content));
+		// conversa com um agente (/agente ou sessão dele aberta pelo /resume): o pedido fica numa custom_message
+		else if (!first && entry?.type === "custom_message" && entry.customType === "pink-agente-pedido" && typeof entry.details?.text === "string") first = oneLine(entry.details.text);
 	};
 	try {
 		const fd = openSync(file, "r");
@@ -759,15 +793,23 @@ async function main() {
 		return { columns, rows, side, inner: Math.max(10, columns - side - 1) };
 	};
 
+	let langChecked = 0;
 	const render = () => {
 		pending = undefined;
+		// /idioma numa sessão grava o arquivo: a lateral relê a cada meio segundo, como as sessões
+		if (Date.now() - langChecked > 500 && !forcedLang()) {
+			langChecked = Date.now();
+			const saved = savedLang();
+			if (saved && saved !== LANG) setMuxLang(saved);
+		}
 		const { rows, side, inner } = size();
 		// lateral estreita: a pergunta vai para a última linha da tela (abaixo), não para a coluna de 5
 		const { lines, hits } = sidebar({ sessions, active, width: side, rows, frame, folder, blink: Math.floor(Date.now() / 600) % 2 === 0, confirm: side < SIDEBAR ? undefined : confirm?.text });
 		layout = hits;
 		const current = sessions[active];
 		const buffer = current?.term.buffer.active;
-		const view = picker ? pickerView({ ...picker, saved: picker.saved.map((item) => ({ ...item, open: isOpen(item) })), width: inner, rows, current: process.cwd() }) : undefined;
+		// só as que não estão na lateral (owner 2026-12-04): a aberta já se acha clicando nela
+		const view = picker ? pickerView({ ...picker, saved: picker.saved.filter((item) => !isOpen(item)), width: inner, rows, current: process.cwd() }) : undefined;
 		if (view) {
 			picker.scroll = view.scroll;
 			picker.hits = view.hits;
@@ -800,7 +842,7 @@ async function main() {
 	const needsClock = () => sessions.some((session, index) => isWorking(session) || (index !== active && waitsForYou(session)));
 	const tick = () => {
 		const busy = needsClock();
-		if (busy && !spinner) spinner = setInterval(() => { frame++; schedule(); if (!needsClock()) tick(); }, 150);
+		if (busy && !spinner) spinner = setInterval(() => { frame++; schedule(); if (!needsClock()) tick(); }, 130);
 		if (!busy && spinner) { clearInterval(spinner); spinner = undefined; }
 	};
 
@@ -944,10 +986,37 @@ async function main() {
 			try { target.child.kill(); } catch { /* já saiu */ }
 		}, 4000);
 	};
+	// troca de idioma pela lateral: grava a escolha (as sessões releem o arquivo) e, passado o tempo da releitura, faz cada
+	// sessão redesenhar a tela inteira (uma linha a menos e de volta, como num redimensionamento)
+	const chooseLang = (value) => {
+		if (!LANGS.includes(value)) return;
+		if (forcedLang()) return ask(t(`PINK_LANG=${process.env.PINK_LANG} está fixo no ambiente; tire a variável para trocar por aqui.`, `PINK_LANG=${process.env.PINK_LANG} está fijo en el entorno; quita la variable para cambiar desde aquí.`, `PINK_LANG=${process.env.PINK_LANG} is set in the environment; unset it to switch here.`), () => {});
+		if (value === savedLang() && value === LANG) return;
+		try {
+			mkdirSync(path.dirname(langFile()), { recursive: true });
+			writeFileSync(`${langFile()}.${process.pid}.tmp`, value);
+			renameSync(`${langFile()}.${process.pid}.tmp`, langFile());
+		} catch { /* sem gravar, vale só nesta janela */ }
+		process.env.PINK_LANG = value;
+		process.env.PINK_LANG_AUTO = value;
+		setMuxLang(value);
+		cache = [];
+		schedule();
+		setTimeout(() => {
+			const { rows, inner } = size();
+			for (const session of sessions) {
+				try {
+					session.child.resize(inner, Math.max(2, rows - 1));
+					setTimeout(() => { try { session.child.resize(inner, rows); } catch { /* saiu */ } }, 80);
+				} catch { /* saiu */ }
+			}
+		}, 700);
+	};
 	const act = (action) => {
 		const current = sessions[active];
 		const index = Number(action.split(":")[1]);
 		if (action === "new") return openPicker();
+		if (action.startsWith("lang:")) return chooseLang(action.slice(5));
 		if (action.startsWith("select:")) {
 			picker = undefined;
 			return select(index);
@@ -991,7 +1060,7 @@ async function main() {
 	};
 	const pickerAct = (action) => {
 		const index = Number(action.split(":")[1]);
-		const item = picker.saved[index];
+		const item = picker.saved.filter((other) => !isOpen(other))[index]; // a mesma lista da tela: sem as abertas
 		if (action === "cancel") return closePicker();
 		const asked = picker.asking;
 		picker.asking = undefined; // qualquer outro clique desiste da exclusão

@@ -1245,6 +1245,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 				// as últimas conversas na tela, no formato do /agente (owner 2026-12-04: "não carregou nada"); a resposta guarda o
 				// id da sessão: reabrir esta sessão do Pink depois continua a mesma conversa do agente
 				const who = LABELS[chosen.agent] ?? chosen.agent;
+				hooks.__pinkLeaveHome?.(); // não é sessão vazia: sem a caixa no meio da tela (owner 2026-12-04)
 				ctx.ui?.notify?.(turns.length ? t(`Sessão do ${who}: as últimas ${turns.length} conversas abaixo; a conversa inteira continua com o ${who}.`, `Sesión de ${who}: las últimas ${turns.length} conversaciones abajo; la conversación entera sigue con ${who}.`, `${who} session: the last ${turns.length} exchanges below; the whole conversation stays with ${who}.`) : t(`Sessão do ${who} retomada; o histórico fica com o ${who} e volta na próxima mensagem.`, `Sesión de ${who} retomada; el historial queda con ${who} y vuelve en el próximo mensaje.`, `${who} session resumed; the history stays with ${who} and comes back with your next message.`), "info");
 				for (const turn of turns) {
 					pink.sendMessage({ customType: "pink-agente-pedido", display: true, content: `› ${chosen.agent}: ${turn.ask}`, details: { agent: chosen.agent, text: turn.ask, historico: true } });

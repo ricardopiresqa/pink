@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { builtinWithArgs, completeFrom, noArgs, t, unknown } from "./pink-i18n.ts";
+import { builtinWithArgs, choose, completeFrom, noArgs, saveLang, t, unknown } from "./pink-i18n.ts";
 import { micBar } from "./pink-microfone.ts";
 
 // ↑/↓ na caixa trazem as mensagens já enviadas (owner 2026-11-28): o editor do motor já navega, mas o histórico morria com
@@ -1213,7 +1213,7 @@ export function live(fn, fallback) {
 	};
 }
 
-export const PINK_GLOBALS = ["__pinkFrame", "__pinkAssistantFooter", "__pinkUserBar", "__pinkStrong", "__pinkThinkingLabel", "__pinkSkipThinking", "__pinkBullet"];
+export const PINK_GLOBALS = ["__pinkLeaveHome", "__pinkFrame", "__pinkAssistantFooter", "__pinkUserBar", "__pinkStrong", "__pinkThinkingLabel", "__pinkSkipThinking", "__pinkBullet"];
 
 export function install(pink, ctx, { CustomEditor, SessionManager, version = "", matchesKey, onPalette, onAgent }) {
 	const state = { home: !hasMessages(ctx), tui: undefined, branch: "", sessions: [] };
@@ -1242,6 +1242,8 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 	// o /agente roda fora do ciclo do Pink e avisa pelo barramento: o resto reage como a um modelo logado (owner 2026-11-26)
 	pink.events?.on?.("pink:agent_start", runStarted);
 	pink.on("input", leaveHome);
+	// sessão de outro agente aberta pelo /resume: já tem conversa, abre como sessão em andamento (owner 2026-12-04)
+	globalThis.__pinkLeaveHome = leaveHome;
 	void pink.exec?.("git", ["branch", "--show-current"], { cwd: ctx.cwd }).then((result) => {
 		state.branch = (result?.stdout ?? "").trim();
 		redraw();
@@ -2305,6 +2307,26 @@ async function registerTodoTool(pink) {
 }
 
 export default function (pink) {
+	// /idioma (owner 2026-12-04, card 1dfwh7kj793): o mesmo que clicar em PT · ES · EN na lateral. Grava a escolha; esta e as
+	// outras sessões abertas releem em até meio segundo. Texto montado quando o Pink abre (parte dos menus) só muda ao reabrir.
+	const LANG_CHOICES = () => [
+		{ value: "pt", label: "pt", description: "Português" },
+		{ value: "es", label: "es", description: "Español" },
+		{ value: "en", label: "en", description: "English" },
+	];
+	pink.registerCommand("idioma", {
+		description: t("Idioma do Pink: pt, es ou en (vale para todas as sessões)", "Idioma de Pink: pt, es o en (vale para todas las sesiones)", "Pink's language: pt, es or en (applies to every session)"),
+		getArgumentCompletions: completeFrom(LANG_CHOICES),
+		handler: async (args: string, ctx: any) => {
+			let value: string | undefined = String(args ?? "").trim().toLowerCase().split(/\s+/)[0];
+			if (!value && (value = await choose(ctx, t("Idioma do Pink", "Idioma de Pink", "Pink's language"), LANG_CHOICES())) === undefined) return;
+			if (!LANG_CHOICES().some((choice) => choice.value === value)) return unknown(ctx, "/idioma", value, LANG_CHOICES());
+			if (process.env.PINK_LANG && process.env.PINK_LANG_AUTO !== process.env.PINK_LANG)
+				return ctx.ui?.notify?.(t(`PINK_LANG=${process.env.PINK_LANG} está fixo no ambiente e vale antes da escolha; tire a variável para trocar por aqui.`, `PINK_LANG=${process.env.PINK_LANG} está fijo en el entorno y vale antes de la elección; quita la variable para cambiar desde aquí.`, `PINK_LANG=${process.env.PINK_LANG} is set in the environment and wins over the choice; unset it to switch here.`), "warning");
+			saveLang(value);
+			ctx.ui?.notify?.(t("Idioma: português. Parte dos menus muda só ao reabrir o Pink.", "Idioma: español. Parte de los menús cambia solo al reabrir Pink.", "Language: English. Some menus only change after reopening Pink."), "info");
+		},
+	});
 	// ao sair, o contexto da extensão já foi desligado quando o Pink imprime a linha de retomar: o fechamento é montado no
 	// session_shutdown (contexto ainda ativo) e só recebe o comando de continuar depois
 	pink.on("session_shutdown", async (event, ctx) => {
