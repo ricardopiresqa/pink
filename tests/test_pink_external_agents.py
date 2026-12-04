@@ -877,10 +877,10 @@ def test_agente_shows_working_while_the_agent_answers_and_the_menu_goes_back_to_
 
 
 def test_agente_messages_are_drawn_like_the_conversation_not_with_the_raw_type(session: dict) -> None:
-    assert session["renderers"] == ["pink-agente", "pink-agente-pedido"]
+    assert session["renderers"] == ["pink-agente", "pink-agente-pedido", "pink-agente-trabalho"]
     ask = [row for row in session["drawAsk"].split("\n") if row.strip()]
-    assert ask == ["> oi"]  # como a mensagem nativa, sem "Você →"
-    assert session["drawAsk"] == "> oi" and session["drawAnswer"].startswith(" + 1 comando")  # sem linha em branco a mais: o Pink já põe uma antes de cada mensagem
+    assert ask == ["▌", "▌ oi", "▌"]  # como a mensagem nativa, sem "Você →"
+    assert session["drawAsk"] == "▌\n▌ oi\n▌" and session["drawAnswer"].startswith(" + 1 comando")  # a mesma altura da mensagem nativa: a barra também na folga de cima e de baixo
     rows = [row.strip() for row in session["drawAnswer"].split("\n") if row.strip()]
     # como o OpenCode (owner 2026-11-25): o trabalho antes da resposta vira uma linha que abre com clique
     assert rows == ["+ 1 comando, 1 pensamento", "● olá", "opencode · big-pickle · 7s · ↓ 49 tokens"]

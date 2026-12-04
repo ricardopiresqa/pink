@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { closeKept, externalAgents, listModels, pinkExtras, remoteDb, runExternal, subagentEnd, warmKept } from "../examples/extensions/subagent/external.ts";
-import { bulleted, elapsedLabel, fit, runLabel, shortModel, stallNote, streamedTokens, thinkingLabel, cleanLine as clean, tailLine, thinkingNow, stripThothRules, thothConfigured, toolSummary, userLines, workingLabel, clearDone, showDone, stageLines, trailOf, framedAsk, outputTail, tailRows, exitFailed, QUEUE_HINT, agentMark } from "./pink-ui.ts";
+import { bulleted, elapsedLabel, fit, runLabel, shortModel, stallNote, streamedTokens, thinkingLabel, cleanLine as clean, tailLine, thinkingNow, stripThothRules, thothConfigured, toolSummary, userBarLines, BAR, workingLabel, clearDone, showDone, stageLines, trailOf, framedAsk, outputTail, tailRows, exitFailed, QUEUE_HINT, agentMark } from "./pink-ui.ts";
 
 // reabrir o Pink volta ao último usado, modelo logado ou agente (owner 2026-11-28). O agente fica neste arquivo; o modelo
 // logado o motor grava como padrão a cada troca (rebrand.json, remember-last-model-module)
@@ -140,6 +140,7 @@ export function contextFor(entries: any[] | undefined, agent: string, max = 1600
 		}
 		if (entry?.type === "custom_message" && entry.customType === "pink-agente-pedido") return `${t("Pessoa", "Persona", "User")} → ${entry.details?.agent}: ${entry.details?.text ?? ""}`;
 		if (entry?.type === "custom_message" && entry.customType === "pink-agente") return `${entry.details?.agent}: ${textOfContent(entry.content)}`;
+		if (entry?.type === "custom_message" && entry.customType === "pink-agente-trabalho") return `${entry.details?.agent}: ${textOfContent(entry.content)}`;
 		return "";
 	}).filter((line) => line.replace(/^[^:]*:\s*/, "").trim());
 	if (!lines.length) return "";
@@ -734,8 +735,12 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 	const bold = (theme: any, text: string) => (theme.bold ? theme.bold(text) : text);
 	pink.registerMessageRenderer?.("pink-agente-pedido", (message: any, options: any, theme: any) => {
 		if (!tui || !coding?.getMarkdownTheme) return undefined;
-		const md = new tui.Markdown(String(message.details?.text ?? textOf(message)), options.outputPad, 0, coding.getMarkdownTheme(), { color: (s: string) => theme.fg("userMessageText", s), bgColor: (s: string) => theme.bg("userMessageBg", s) });
-		return { render: (width: number) => userLines(md.render(Math.max(1, width - 1)), theme.fg("muted", ">")), invalidate: () => md.invalidate?.() };
+		const md = new tui.Markdown(String(message.details?.text ?? textOf(message)), options.outputPad, 1, coding.getMarkdownTheme(), { color: (s: string) => theme.fg("userMessageText", s), bgColor: (s: string) => theme.bg("userMessageBg", s) });
+		return { render: (width: number) => userBarLines(md.render(Math.max(1, width - 1)), theme.fg("accent", BAR)), invalidate: () => md.invalidate?.() };
+	});
+	pink.registerMessageRenderer?.("pink-agente-trabalho", (message: any, options: any, theme: any) => {
+		if (!tui || !coding?.getMarkdownTheme) return undefined;
+		return new tui.Markdown(textOf(message), options.outputPad, 0, coding.getMarkdownTheme(), { color: (s: string) => theme.fg("text", s) });
 	});
 	pink.registerMessageRenderer?.("pink-agente", (message: any, options: any, theme: any) => {
 		if (!tui || !coding?.getMarkdownTheme) return undefined;
@@ -972,17 +977,40 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		return hits.length ? hits : null;
 	};
 
+	// a lista do agente custa segundos (opencode: ~4 s, 248 modelos, medido em 2026-12-03): guardada por processo; velha de
+	// 10 min é servida na hora e relida por trás
+	const modelAge = new Map<string, number>();
+	const modelsOf = (agent: any, cwd: string): Promise<any[]> => {
+		const fetch = () => {
+			modelAge.set(agent.name, Date.now());
+			const got = models(agent, cwd);
+			got.catch(() => modelCache.delete(agent.name));
+			return got;
+		};
+		const kept = modelCache.get(agent.name);
+		if (!kept) {
+			modelCache.set(agent.name, fetch());
+			return modelCache.get(agent.name)!;
+		}
+		if (Date.now() - (modelAge.get(agent.name) ?? 0) > 600_000) void fetch().then((fresh) => modelCache.set(agent.name, Promise.resolve(fresh)), () => undefined);
+		return kept;
+	};
+
 	// menu com os modelos que o agente informa; o primeiro item mantém o padrão dele. Pelo /model, um item antes volta aos
 	// modelos logados ("back"); `search` (o "/model gpt" digitado) filtra a lista
 	const chooseModel = async (agent: any, ctx: any, back?: string, search = ""): Promise<{ model: string; effort: string } | "back" | undefined> => {
 		const name = agent.name;
-		ctx.ui?.setStatus?.(STATUS, t(`${name}: buscando modelos…`, `${name}: buscando modelos…`, `${name}: fetching models…`));
+		const searching = t(`${name}: buscando modelos…`, `${name}: buscando modelos…`, `${name}: fetching models…`);
+		ctx.ui?.setStatus?.(STATUS, searching);
+		// o rodapé sozinho passava despercebido e parecia travado (owner 2026-12-03): demorou 300 ms, avisa na conversa
+		const slow = setTimeout(() => ctx.ui?.notify?.(searching, "info"), 300);
 		let choices: Awaited<ReturnType<typeof listModels>> = [];
 		try {
-			choices = await models(agent, ctx.cwd);
+			choices = await modelsOf(agent, ctx.cwd);
 		} catch (error: any) {
 			ctx.ui?.notify?.(t(`Não deu para listar os modelos do ${name} (${error?.message ?? error}); fica o padrão dele.`, `No se pudieron listar los modelos de ${name} (${error?.message ?? error}); queda su predeterminado.`, `Could not list ${name}'s models (${error?.message ?? error}); keeping its default.`), "warning");
 		}
+		clearTimeout(slow);
 		ctx.ui?.setStatus?.(STATUS, active ? `${t("agente", "agente", "agent")}: ${label(active.agent)}` : undefined);
 		if (!choices.length && !back) return { model: "", effort: "" };
 		const wanted = search.trim().toLowerCase();

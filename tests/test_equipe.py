@@ -137,7 +137,9 @@ def test_before_agent_start_soma_o_prompt_com_a_marca(facts: dict) -> None:
 
 
 def test_before_agent_start_sem_marca_nao_muda_nada(facts: dict) -> None:
-    assert facts["beforeNoMark"] is None
+    # sessão principal (sem marca de agente): o prompt só ganha a lista dos agentes da pessoa, nada do agente
+    extra = facts["beforeNoMark"]["systemPrompt"]
+    assert extra.startswith("BASE\n\n<meus-agentes>") and "<meu-agente>" not in extra
 
 
 def test_abrir_grava_a_marca_e_o_nome_sem_trocar_o_modelo_no_setup(facts: dict) -> None:

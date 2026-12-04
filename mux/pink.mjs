@@ -185,8 +185,10 @@ export function watchMux(proc = process, env = process.env) {
 export function onSignal(session, signal, isActive) {
 	if (signal === "work") session.working = true;
 	if (signal === "idle") {
-		if (session.working && !isActive) session.attention = true;
+		const was = session.working;
 		session.working = false;
+		// subagente ou comando ainda em 2º plano: a sessão segue trabalhando; o aviso vem quando o último terminar
+		if (was && !isActive && !isWorking(session)) session.attention = true;
 	}
 	if (signal === "bell" && !isActive) session.attention = true;
 	return session;
@@ -258,7 +260,11 @@ export function parseProgramStatus(data) {
 }
 
 // trabalhando pelo progresso (OSC 9;4) ou pelo estado do programa (OSC 7501): qualquer um dos dois basta
-export const isWorking = (session) => Boolean(session.working || session.program?.state === "working");
+export const isWorking = (session) => Boolean(session.working || session.program?.state === "working" || (!session.exited && (session.subagents ?? 0) + (session.jobs ?? 0) > 0));
+// terminou ou perguntou e a pessoa ainda não viu: o card pisca até ela abrir a sessão (owner 2026-12-04)
+export const waitsForYou = (session) => !session.exited && Boolean(session.attention || session.program?.state === "blocked");
+const DONE_BG = "48;2;92;66;24"; // âmbar escuro: terminou
+const ASK_BG = "48;2;104;30;76"; // rosa escuro: pergunta ou permissão
 
 export function icon(session, frame) {
 	if (session.exited) return "×";
@@ -286,8 +292,22 @@ export function sessionLabel(title, index, folder = "") {
 // o que roda em segundo plano na sessão: subagentes (OSC 9;pink-subagents=N) e comandos (OSC 9;pink-jobs=N)
 // a sessão pede uma sessão nova ligada a um agente dela (clique em MEUS AGENTES): abre ao lado, sem trocar a atual
 export function openAgentSignal(data) {
-	const match = /^pink-open-agent=((?:equipe:)?[a-z0-9][a-z0-9-]{0,63})$/.exec(String(data));
+	const match = OPEN_AGENT.exec(String(data));
 	return match ? match[1] : undefined;
+}
+// o arquivo da sessão principal dona (pink-equipe lê dela o que o agente fez)
+const OPEN_AGENT = /^pink-open-agent=((?:equipe:)?[a-z0-9][a-z0-9-]{0,63})(?:;owner=([A-Za-z0-9_-]{1,2000}))?$/;
+export function openOwnerSignal(data) {
+	const match = OPEN_AGENT.exec(String(data));
+	return match?.[2] ? Buffer.from(match[2], "base64url").toString("utf8") : undefined;
+}
+// a contagem do 2º plano chegou a zero com a resposta já terminada: o trabalho acabou de verdade (owner 2026-12-04: o giro
+// parava com os agentes ainda trabalhando)
+export function onBackground(session, background, isActive) {
+	const before = isWorking(session);
+	session[background.kind] = background.count;
+	if (before && !isWorking(session) && !isActive) session.attention = true;
+	return session;
 }
 export function backgroundSignal(data) {
 	const match = /^pink-(subagents|jobs)=(\d{1,3})$/.exec(String(data));
@@ -316,7 +336,7 @@ export function hitAt(hits, x, y) {
 
 // a lateral linha a linha (texto com cor, sempre `width` colunas visíveis) e onde cada clique cai (`hits`, base 0):
 // select:N, close:N (o ×), new, quit, yes, no
-export function sidebar({ sessions, active, width, rows, frame = 0, confirm, folder = "" }) {
+export function sidebar({ sessions, active, width, rows, frame = 0, confirm, folder = "", blink = false }) {
 	const plain = (text) => fit(text, width);
 	const paint = (code, text) => `\x1b[${code}m${plain(text)}\x1b[0m`;
 	const compact = width < SIDEBAR;
@@ -342,21 +362,23 @@ export function sidebar({ sessions, active, width, rows, frame = 0, confirm, fol
 		const bar = on ? `\x1b[${ACTIVE_BG};${PINK}m▌\x1b[0m` : " ";
 		const mark = icon(session, frame);
 		const spin = isWorking(session) && !session.exited && mark !== "!" && mark !== "?";
+		// meio tempo aceso, meio apagado (blink vem do relógio do mux, 600 ms cada fase)
+		const flash = !on && blink && waitsForYou(session) ? (session.program?.state === "blocked" ? ASK_BG : DONE_BG) : undefined;
 		const markText = (bg) => (spin ? `\x1b[${bg}${PINK}m${mark}\x1b[0m\x1b[${bg}1m` : mark);
 		if (compact) {
 			hit(`select:${index}`);
-			const bg = on ? `${ACTIVE_BG};` : "";
+			const bg = on ? `${ACTIVE_BG};` : flash ? `${flash};` : "";
 			return lines.push(`${bar}\x1b[${bg}1m${fit(`${index < 9 ? index + 1 : " "} ${mark}`, width - 1)}\x1b[0m`);
 		}
 		const { name, folder: where } = sessionLabel(session.title, index, session.cwd ? path.basename(session.cwd) : folder);
 		const tone = (session.attention || session.program?.state === "blocked") && !on ? "38;2;240;196;135;" : "";
 		if (!tall) {
-			const bg = on ? `${ACTIVE_BG};` : "";
+			const bg = on ? `${ACTIVE_BG};` : flash ? `${flash};` : "";
 			hit(`select:${index}`, 0, width - 3);
 			hit(`close:${index}`, width - 3);
 			return lines.push(`${bar}\x1b[${bg}${tone}1m${fit(` ${mark} ${name}`, width - 4)}\x1b[0m\x1b[${bg}2m × \x1b[0m`);
 		}
-		const bg = `${on ? ACTIVE_BG : CARD_BG};`;
+		const bg = `${on ? ACTIVE_BG : flash ?? CARD_BG};`;
 		const clock = Number.isFinite(session.started) ? ` ${new Date(session.started).toTimeString().slice(0, 5)}` : "";
 		const corner = `${clock} × `; // o × nas 3 últimas colunas, o horário logo antes
 		const nameRow = fit(` ${mark} ${name}`, width - 1 - corner.length).replace(mark, markText(bg));
@@ -741,7 +763,7 @@ async function main() {
 		pending = undefined;
 		const { rows, side, inner } = size();
 		// lateral estreita: a pergunta vai para a última linha da tela (abaixo), não para a coluna de 5
-		const { lines, hits } = sidebar({ sessions, active, width: side, rows, frame, folder, confirm: side < SIDEBAR ? undefined : confirm?.text });
+		const { lines, hits } = sidebar({ sessions, active, width: side, rows, frame, folder, blink: Math.floor(Date.now() / 600) % 2 === 0, confirm: side < SIDEBAR ? undefined : confirm?.text });
 		layout = hits;
 		const current = sessions[active];
 		const buffer = current?.term.buffer.active;
@@ -774,9 +796,11 @@ async function main() {
 	const schedule = () => {
 		pending ??= setTimeout(render, 16);
 	};
+	// o relógio gira o círculo e faz piscar o card que espera a pessoa; para sozinho quando nenhum dos dois falta
+	const needsClock = () => sessions.some((session, index) => isWorking(session) || (index !== active && waitsForYou(session)));
 	const tick = () => {
-		const busy = sessions.some(isWorking);
-		if (busy && !spinner) spinner = setInterval(() => { frame++; schedule(); }, 150);
+		const busy = needsClock();
+		if (busy && !spinner) spinner = setInterval(() => { frame++; schedule(); if (!needsClock()) tick(); }, 150);
 		if (!busy && spinner) { clearInterval(spinner); spinner = undefined; }
 	};
 
@@ -802,7 +826,7 @@ async function main() {
 		session.scratch = term.buffer.active.getNullCell?.();
 		const isActive = () => sessions[active] === session;
 		term.onTitleChange((title) => { session.title = title; schedule(); });
-		term.onBell(() => { onSignal(session, "bell", isActive()); schedule(); });
+		term.onBell(() => { onSignal(session, "bell", isActive()); tick(); schedule(); });
 		term.parser.registerOscHandler(7501, (data) => {
 			const program = parseProgramStatus(data);
 			if (program) {
@@ -827,14 +851,15 @@ async function main() {
 				const existing = sessions.findIndex((item) => item.agent === agent && item.owner === owner && !item.exited);
 				if (existing >= 0) return select(existing), true;
 				try {
-					open(laterArgs(argv), session.cwd, undefined, { PINK_OPEN_AGENT: agent });
+					const from = openOwnerSignal(data);
+					open(laterArgs(argv), session.cwd, undefined, { PINK_OPEN_AGENT: agent, ...(from ? { PINK_OPEN_OWNER: from } : {}) });
 					sessions[sessions.length - 1].owner = owner;
 					saveOpen();
 				} catch { /* não abriu: a sessão atual segue */ }
 				return true;
 			}
 			const background = backgroundSignal(data);
-			if (background) session[background.kind] = background.count;
+			if (background) onBackground(session, background, isActive());
 			const signal = progressSignal(data);
 			if (signal) onSignal(session, signal, isActive());
 			tick();

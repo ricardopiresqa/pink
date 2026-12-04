@@ -1329,7 +1329,9 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 		handleMouse(event) {
 			const hits = state.micHits;
 			const span = event?.type === "click" && event.button === "left" && hits && event.y === hits.y ? hits.spans.find((item) => event.x >= item.from && event.x < item.to) : undefined;
-			if (!span) return super.handleMouse?.(event);
+			// clique no texto: o editor põe o cursor ali; ele conta da própria coluna 0, e na caixa o texto começa depois da
+			// margem, da barra e de um espaço (owner 2026-12-04: só dava para mover o cursor pelas setas)
+			if (!span) return super.handleMouse?.(state.boxAt ? { ...event, x: event.x - state.boxAt.x, width: state.boxAt.width } : event);
 			const mic = globalThis.__pinkMicrofone;
 			void mic
 				?.act(span.action, this, redraw)
@@ -1376,6 +1378,7 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 					return working && !still() ? { barRgb: breathe(Date.now(), 1600, tint ?? PINK_RGB) } : tint ? { barRgb: tint } : {};  // a barra respira só com o agente trabalhando
 				})() });
 			state.micHits = bar && box.micAt ? { y: box.micAt.y, spans: bar.spans.map((span) => ({ ...span, from: margin + box.micAt.x + span.from, to: margin + box.micAt.x + span.to })) } : undefined;
+			state.boxAt = { x: margin + 2, width: Math.max(1, text) };
 			const lines = box.map((line) => " ".repeat(margin) + line);
 			if (!state.home) return lines;
 			const body = [...lines, "", hintsLine({ theme, width })];
@@ -1499,13 +1502,19 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 				const mine = own ? String(PINK.own?.[Number(own.slice(4))]?.name ?? "").toLowerCase() : "";
 				const working = mine ? PINK.rightAgents?.find((item) => item.live && (!item.mark || item.mark === "●") && String(item.agent ?? "").toLowerCase() === mine) : undefined;
 				const live = working?.live ?? (sub ? PINK.rightAgents?.[Number(sub.slice(4))]?.live : undefined);
+				const direct = globalThis.__pinkAgentClick;
 				if (live) {
-					runCommand(`/acompanhar ${live.id} ${live.index}`);
+					if (direct?.watch) direct.watch(live.id, live.index);
+					else runCommand(`/acompanhar ${live.id} ${live.index}`);
 					return { handled: true };
 				}
 				if (event.y === hits.mcp) PINK.mcpOpen = !PINK.mcpOpen;
 				else if (event.y === hits.own) PINK.ownOpen = !PINK.ownOpen;
-				else if (own) runCommand(`/meus-agentes abrir ${PINK.own?.[Number(own.slice(4))]?.slug ?? ""}`);
+				else if (own) {
+					const slug = PINK.own?.[Number(own.slice(4))]?.slug ?? "";
+					if (direct?.open && slug) direct.open(slug);
+					else runCommand(`/meus-agentes abrir ${slug}`);
+				}
 				else if (event.y === hits.ownAdd) runCommand("/meus-agentes novo");
 				else return undefined;
 				PINK.thoth.redraw?.();

@@ -94,8 +94,8 @@ def test_pasta_atual_nao_escolhe_sessao_de_agente() -> None:
 def test_sinal_abre_sessao_nova_sem_select() -> None:
     # a seleção só vale para a sessão já existente do mesmo agente com a mesma dona; a nova não troca a ativa
     assert "const agent = openAgentSignal(data);" in MUX_SRC
-    assert "open(laterArgs(argv), session.cwd, undefined, { PINK_OPEN_AGENT: agent });" in MUX_SRC
-    block = MUX_SRC[MUX_SRC.index("open(laterArgs(argv), session.cwd, undefined, { PINK_OPEN_AGENT: agent });"):]
+    assert "open(laterArgs(argv), session.cwd, undefined, { PINK_OPEN_AGENT: agent, ...(from ? { PINK_OPEN_OWNER: from } : {}) });" in MUX_SRC
+    block = MUX_SRC[MUX_SRC.index("open(laterArgs(argv), session.cwd, undefined, { PINK_OPEN_AGENT: agent,"):]
     block = block[: block.index("const background = backgroundSignal(data);")]
     assert "select(" not in block
     assert "const existing = sessions.findIndex((item) => item.agent === agent && item.owner === owner && !item.exited);" in MUX_SRC

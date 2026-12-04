@@ -205,6 +205,50 @@ export function liveSteps(result: any): string[] {
 }
 const HIDDEN_GLOBAL = new RegExp(HIDDEN.source, "g"); // saída de modelo não mexe no terminal
 
+// -- sessão do agente ligada à principal (owner 2026-12-03): cada sessão principal tem a sessão de cada agente; o que ele
+// fez como subagente (nela ou nas sessões de agente dela) aparece ali, e a pessoa continua a conversa
+export const WORK = "pink-agente-trabalho";
+const MAX_WORK = 12000;
+// shortcut: só subagentes que a conversa esperou; os de segundo plano entregam o resultado por outro caminho
+export function agentWork(jsonl: string, name: string): { key: string; text: string }[] {
+	const out: { key: string; text: string }[] = [];
+	for (const line of String(jsonl).split("\n")) {
+		if (!line.includes('"subagent"')) continue;
+		let message: any;
+		try {
+			message = JSON.parse(line)?.message;
+		} catch {
+			continue; // linha pela metade: a principal ainda está gravando
+		}
+		if (message?.role !== "toolResult" || message.toolName !== "subagent") continue;
+		(message.details?.results ?? []).forEach((result: any, index: number) => {
+			if (String(result?.agent ?? "").toLowerCase() !== name.toLowerCase()) return;
+			const steps = liveSteps(result).join("\n");
+			const body = `**${t("Pedido", "Pedido", "Request")}:** ${String(result.task ?? "").replace(HIDDEN_GLOBAL, "")}\n\n${steps}`;
+			out.push({ key: `${message.toolCallId}:${index}`, text: body.length > MAX_WORK ? `${body.slice(0, MAX_WORK)}…` : body });
+		});
+	}
+	return out;
+}
+// a principal e as sessões de agente dela (o líder de uma equipe chama os membros da sessão dele)
+export function workFiles(owner: string, root = path.join(agentDir(), "sessions")): string[] {
+	const file = path.resolve(String(owner));
+	if (!file.endsWith(".jsonl") || !file.startsWith(path.resolve(root) + path.sep)) return [];
+	const mark = `"owner":${JSON.stringify(owner)}`;
+	let siblings: string[] = [];
+	try {
+		siblings = fs.readdirSync(path.dirname(file)).filter((item) => item.endsWith(".jsonl")).map((item) => path.join(path.dirname(file), item));
+	} catch {}
+	return [file, ...siblings.filter((item) => {
+		try {
+			return item !== file && fs.statSync(item).size < 20_000_000 && fs.readFileSync(item, "utf8").includes(mark);
+		} catch {
+			return false;
+		}
+	})];
+}
+const boundOwner = (entries: any[] = []): string | undefined => [...entries].reverse().find((entry) => entry?.type === "custom" && entry.customType === ENTRY)?.data?.owner;
+
 // -- editar e apagar (owner 2026-11-29)
 // troca um campo do cabeçalho (name, model), atômico; o arquivo continua com o mesmo slug, então equipes e memória seguem
 // -- modelo reserva (owner 2026-11-29): quando a resposta falha e a repetição do próprio Pink desiste, segue no próximo
@@ -384,6 +428,21 @@ export function boundAgent(entries: any[] = []): string | undefined {
 }
 
 // soma ao prompt do sistema, nunca o troca: as regras do Pink, o AGENTS.md e a memória continuam valendo
+// sessão principal: quem são os agentes da pessoa e como falar com vários (owner 2026-12-03: o modelo dizia "não dá broadcast")
+export function ownAgentsPrompt(agents: Pick<OwnAgent, "name" | "description">[]): string {
+	if (!agents.length) return "";
+	const list = agents.map((item) => `- ${item.name}: ${String(item.description).replace(/[<>]/g, "").replace(/\s+/g, " ").slice(0, 160)}`).join("\n");
+	return `<meus-agentes>\n${t(
+		"Agentes que a pessoa criou (chame com a ferramenta subagent, agent = o nome exato):",
+		"Agentes que la persona creó (llámalos con la herramienta subagent, agent = el nombre exacto):",
+		"Agents the person created (call them with the subagent tool, agent = the exact name):",
+	)}\n${list}\n${t(
+		"Para falar com vários de uma vez (\"todos\", \"a equipe\"), use o modo paralelo da subagent (tasks), até 8 por chamada; com mais, faça outra chamada. Nunca diga que não é possível.",
+		"Para hablar con varios a la vez (\"todos\", \"el equipo\"), usa el modo paralelo de subagent (tasks), hasta 8 por llamada; con más, haz otra llamada. Nunca digas que no es posible.",
+		"To reach several at once (\"all\", \"the team\"), use the subagent parallel mode (tasks), up to 8 per call; for more, make another call. Never say it is not possible.",
+	)}\n</meus-agentes>`;
+}
+
 export function agentPrompt(systemPrompt: string, agent: Pick<OwnAgent, "name" | "description" | "body">): string {
 	const head = t(`Nesta conversa você atua como o agente "${agent.name}", criado pela pessoa. Para que serve: ${agent.description}`, `En esta conversación actúas como el agente "${agent.name}", creado por la persona. Para qué sirve: ${agent.description}`, `In this conversation you act as the agent "${agent.name}", created by the user. What it is for: ${agent.description}`);
 	// nada (cabeçalho ou corpo) fecha o bloco antes da hora, e o corpo não passa de MAX_BODY a cada pedido (Phaedra: LL-02 e LL-07)
@@ -555,20 +614,23 @@ export default function (pink: any) {
 		if (typeof found === "string") return void ctx.ui?.notify?.(found, "warning");
 		// dentro do mux: a conversa abre numa sessão nova na lista da esquerda e a atual fica onde está (owner 2026-11-29)
 		if (process.env.PINK_MUX_CHILD === "1" && process.stdout.isTTY) {
-			process.stdout.write(`\x1b]9;pink-open-agent=${slug}\x07`);
+			const from = ownerOf(ctx);
+			process.stdout.write(`\x1b]9;pink-open-agent=${slug}${from ? `;owner=${Buffer.from(from).toString("base64url")}` : ""}\x07`);
 			return void ctx.ui?.notify?.(t(`Abrindo ${found.title} numa sessão ao lado (lista da esquerda).`, `Abriendo ${found.title} en una sesión al lado (lista de la izquierda).`, `Opening ${found.title} in a new session (left list).`), "info");
 		}
 		const { agent, teamSlug } = found;
 		const title = found.title;
+		const owner = ownerOf(ctx);
 		await ctx.newSession({
 			setup: async (manager: any) => {
-				manager.appendCustomEntry?.(ENTRY, entryFor(found));
+				manager.appendCustomEntry?.(ENTRY, { ...entryFor(found), ...(owner ? { owner } : {}) });
 				manager.appendSessionInfo?.(title);
 			},
 			// o session_start da sessão nova roda antes do setup (Argus): o modelo entra aqui, pelo pink da extensão
 			// recarregada nela (o deste módulo é da sessão que saiu)
 			withSession: async (next: any) => {
 				await applyAgentModel(next, agent, (target: any) => globalThis.__pinkSetOwnModel?.(target));
+				if (owner) (globalThis as any).__pinkStartWork?.(next, owner, agent.name);
 			},
 		});
 	};
@@ -599,8 +661,51 @@ export default function (pink: any) {
 		if (agent && /^[\w.:/-]+$/.test(ref)) setField(agent.file, "model", ref); // sem barra: apelido do claude (opus, sonnet)
 	};
 
+	// de quem é esta sessão: a principal que a abriu; numa principal, ela mesma
+	const ownerOf = (ctx: any): string | undefined => boundOwner(ctx?.sessionManager?.getBranch?.()) ?? ctx?.sessionManager?.getSessionFile?.();
+	let watching: any;
+	const stopWork = () => clearInterval(watching);
+	const startWork = (ctx: any, owner: string, name: string) => {
+		stopWork();
+		let seen = "";
+		const tick = () => {
+			try {
+				if (ctx.isIdle?.() === false) return; // no meio de uma resposta entraria como direção: espera acabar
+				const files = workFiles(owner);
+				const stamp = files.map((file) => `${file}:${fs.existsSync(file) ? fs.statSync(file).mtimeMs : 0}`).join("|");
+				if (stamp === seen) return;
+				seen = stamp;
+				const have = new Set((ctx.sessionManager?.getBranch?.() ?? []).filter((entry: any) => entry?.customType === WORK).map((entry: any) => entry.details?.key));
+				for (const file of files) {
+					if (!fs.existsSync(file)) continue;
+					for (const item of agentWork(fs.readFileSync(file, "utf8"), name)) {
+						if (have.has(item.key)) continue;
+						have.add(item.key);
+						pink.sendMessage?.({ customType: WORK, content: item.text, display: true, details: { key: item.key, agent: name } }, { triggerTurn: false });
+					}
+				}
+			} catch {
+				stopWork(); // sessão trocada (ctx velho): o session_start da nova liga de novo
+			}
+		};
+		watching = setInterval(tick, 2000);
+		watching.unref?.();
+		tick();
+	};
+	(globalThis as any).__pinkStartWork = startWork;
+	pink.on?.("session_shutdown", () => {
+		stopWork();
+		delete (globalThis as any).__pinkAgentClick;
+	});
+
 	// sessão aberta pelo mux a pedido de outra (PINK_OPEN_AGENT): nasce ligada ao agente; a variável vale uma vez só
 	pink.on?.("session_start", async (event: any, ctx: any) => {
+		// clique em MEUS AGENTES (pink-ui): no mux, abrir o agente só manda o sinal e acompanhar só abre uma janela, então
+		// nenhum dos dois precisa esperar a resposta terminar (owner 2026-12-04: o clique não abria com a principal ocupada)
+		(globalThis as any).__pinkAgentClick = {
+			open: process.env.PINK_MUX_CHILD === "1" ? (slug: string) => void open(ctx, slug) : undefined,
+			watch: (id: string, index: number) => void watch(ctx, id, index),
+		};
 		// membro chamado pelo líder (processo à parte): o --model dele pode não existir aqui; a reserva entra do mesmo jeito
 		const member = process.env.PINK_SUBAGENT_AGENT?.toLowerCase();
 		if (member && event?.reason === "startup") {
@@ -614,13 +719,23 @@ export default function (pink: any) {
 			const agent = slug ? own().find((item) => item.slug === slug) : undefined;
 			if (agent?.model?.startsWith("opencode/")) await applyAgentModel(ctx, agent, (target: any) => pink.setModel?.(target));
 		}
-		if (!asked || event?.reason !== "startup") return;
+		if (!asked || event?.reason !== "startup") {
+			const branch = ctx?.sessionManager?.getBranch?.() ?? [];
+			const owner = member ? undefined : boundOwner(branch);
+			const agent = owner ? own().find((item) => item.slug === boundAgent(branch)) : undefined;
+			if (owner && agent) startWork(ctx, owner, agent.name);
+			else stopWork();
+			return;
+		}
 		delete process.env.PINK_OPEN_AGENT;
+		const owner = process.env.PINK_OPEN_OWNER;
+		delete process.env.PINK_OPEN_OWNER;
 		const found = resolve(asked);
 		if (typeof found === "string") return void ctx.ui?.notify?.(found, "warning");
-		pink.appendEntry?.(ENTRY, entryFor(found));
+		pink.appendEntry?.(ENTRY, { ...entryFor(found), ...(owner ? { owner } : {}) });
 		pink.setSessionName?.(found.title);
 		await applyAgentModel(ctx, found.agent, (target: any) => pink.setModel?.(target));
+		if (owner) startWork(ctx, owner, found.agent.name);
 	});
 
 	// subagente não tem tela para a pessoa aprovar
@@ -743,7 +858,11 @@ export default function (pink: any) {
 	pink.on?.("before_agent_start", (event: any, ctx: any) => {
 		const branch = ctx.sessionManager?.getBranch?.() ?? [];
 		const slug = boundAgent(branch);
-		if (!slug) return undefined;
+		if (!slug) {
+			if (process.env.PINK_SUBAGENT) return undefined; // membro chamado pelo líder não chama os outros
+			const extra = ownAgentsPrompt(own());
+			return extra ? { systemPrompt: `${event.systemPrompt}\n\n${extra}` } : undefined;
+		}
 		const agents = fresh();
 		const agent = agents.find((item) => item.slug === slug);
 		if (!agent) return undefined;

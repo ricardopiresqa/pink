@@ -3,6 +3,22 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.50] - 2026-12-04
+
+- Clicar no texto da caixa de digitar põe o cursor ali (antes só pelas setas).
+- Clicar num dos MEUS AGENTES abre a sessão dele mesmo com a principal trabalhando (antes só aparecia "espere a resposta terminar").
+- O círculo de "trabalhando" segue girando enquanto há subagente ou comando em 2º plano; o aviso de "terminou" vem quando o último acaba.
+- O card da sessão pisca (âmbar quando terminou, rosa quando pergunta) até você abrir a sessão.
+
+## [1.0.49] - 2026-12-03
+
+- Cada sessão principal tem a sessão de cada agente seu: clicar nele em MEUS AGENTES abre essa sessão com o que ele fez como subagente, e você continua a conversa ali.
+- O menu de modelos do `/agente` reaproveita a lista já buscada e avisa na conversa quando está buscando.
+- A sessão principal conhece os seus agentes: pedir algo a "todos" chama cada um em paralelo, em vez de dizer que não dá.
+## [1.0.48] - 2026-12-03
+
+- A barra `▌` agora aparece também na sua mensagem durante a conversa com o `/agente` (Claude Code, Codex, OpenCode), onde ainda saía o `>`, na mesma altura da mensagem nativa.
+
 ## [1.0.47] - 2026-12-02
 
 - Sua mensagem no histórico volta a ter a barra rosa `▌` na lateral (em vez do `>`), com o fundo do tema, para separar o que você escreveu do que o Pink respondeu.
