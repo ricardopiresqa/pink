@@ -3,6 +3,10 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.58] - 2026-12-05
+
+- Modelo pequeno recebe menos ferramentas: com janela de contexto até 32768 (ou `PINK_TOOL_SEARCH=1`), o prompt leva só as essenciais (ler, comando, editar, escrever) e a `find_tools`, que devolve nome e assinatura das outras pelo termo e as carrega na hora. Ferramenta chamada com nome errado responde para usar a busca. Modelo grande fica como antes, e subagente também (já recebe a lista do agente); `PINK_TOOL_SEARCH=0` desliga e `PINK_TOOL_SEARCH_CTX` muda o limiar.
+
 ## [1.0.57] - 2026-12-05
 
 - Subagente que falha não volta mais com o erro cru nem em silêncio: o agente principal recebe uma nota do Pink com `Status: blocked`, o motivo (contexto estourado, modelo fora do ar, resposta vazia, sem resposta, erro) e o último passo que o subagente fez, e decide se tenta outro modelo, outro agente ou avisa você. Vale para subagente único, em paralelo, em cadeia e em segundo plano.

@@ -4,7 +4,7 @@
   "package_json": {
     "set": {
       "name": "@thothdev/pink",
-      "version": "1.0.57",
+      "version": "1.0.58",
       "description": "Open-source AI coding agent for the terminal that also drives Claude Code, Codex, OpenCode and other agents, with parallel sessions, visible plan and changes, and real undo.",
       "keywords": ["ai", "ai-agent", "ai-coding", "coding-agent", "coding-assistant", "agentic-ai", "llm", "cli", "tui", "terminal", "developer-tools", "claude-code", "codex", "opencode", "gemini", "qwen", "mcp", "multi-agent"],
       "homepage": "https://pink.thothdev.ia.br",
@@ -108,6 +108,10 @@
     {
       "from": "extensions/pink-local-ai.ts",
       "to": "extensions/pink-local-ai.ts"
+    },
+    {
+      "from": "extensions/pink-tool-search.ts",
+      "to": "extensions/pink-tool-search.ts"
     },
     {
       "from": "extensions/pink-web.ts",
@@ -2433,7 +2437,7 @@
       "id": "builtin-ui-extension",
       "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
       "find": "resolvedExtensionPaths=resolveCliPaths(cwd,parsed.extensions)",
-      "replace": "resolvedExtensionPaths=[path5.join(getPackageDir(),\"extensions\",\"pink-permissions.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-hooks.ts\"),...process.env.PINK_NO_BUILTIN_UI?[]:[path5.join(getPackageDir(),\"extensions\",\"pink-ui.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-notify.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-natives.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-web.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-shell-bg.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-agente.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-memory.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-sessions-bus.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-loop.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-skills.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-context.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-lsp.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-rules.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-review.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-skill-propose.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-sandbox.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-tela.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-microfone.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-equipe.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-gateway.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-local-ai.ts\")],path5.join(getPackageDir(),\"examples\",\"extensions\",\"subagent\",\"index.ts\"),path5.join(getPackageDir(),\"examples\",\"extensions\",\"questionnaire.ts\"),...(resolveCliPaths(cwd,parsed.extensions)??[])]",
+      "replace": "resolvedExtensionPaths=[path5.join(getPackageDir(),\"extensions\",\"pink-permissions.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-hooks.ts\"),...process.env.PINK_NO_BUILTIN_UI?[]:[path5.join(getPackageDir(),\"extensions\",\"pink-ui.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-notify.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-natives.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-web.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-shell-bg.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-agente.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-memory.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-sessions-bus.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-loop.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-skills.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-context.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-lsp.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-rules.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-review.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-skill-propose.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-sandbox.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-tela.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-microfone.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-equipe.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-gateway.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-local-ai.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-tool-search.ts\")],path5.join(getPackageDir(),\"examples\",\"extensions\",\"subagent\",\"index.ts\"),path5.join(getPackageDir(),\"examples\",\"extensions\",\"questionnaire.ts\"),...(resolveCliPaths(cwd,parsed.extensions)??[])]",
       "count": 1
     },
     {
@@ -3348,6 +3352,13 @@
       "count": 1,
       "find": "async function runSingleAgent(\n",
       "replace": "// Pink: vigia de inatividade (card 1dfwh7kj9v8): subagente sem evento por PINK_SUBAGENT_IDLE_MIN é encerrado e volta blocked\nasync function runSingleAgent(\n\tdefaultCwd: string,\n\tdispatchDefaults: DispatchDefaults,\n\tagents: AgentConfig[],\n\tagentName: string,\n\ttask: string,\n\tcwd: string | undefined,\n\tstep: number | undefined,\n\tsignal: AbortSignal | undefined,\n\tonUpdate: OnUpdateCallback | undefined,\n\tmakeDetails: (results: SingleResult[]) => SubagentDetails,\n): Promise<SingleResult> {\n\tconst fallback: SingleResult = { agent: agentName, agentSource: \"unknown\", task, exitCode: 1, messages: [], stderr: \"\", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, contextTokens: 0, turns: 0 }, step };\n\treturn watchSubagent(signal, (inner, alive) => runSingleAgentRaw(defaultCwd, dispatchDefaults, agents, agentName, task, cwd, step, inner, (partial) => {\n\t\talive(partial?.details?.results?.[0]);\n\t\tonUpdate?.(partial);\n\t}, makeDetails), fallback);\n}\n\nasync function runSingleAgentRaw(\n"
+    },
+    {
+      "id": "tool-search-unknown-tool-hint",
+      "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
+      "count": 1,
+      "find": "createErrorToolResult(`Tool ${toolCall.name} not found`)",
+      "replace": "createErrorToolResult(`Tool ${toolCall.name} not found`+(globalThis.__pinkToolSearch?.on?`. Unknown tool: call find_tools with a term for what you need (e.g. find_tools({\"query\":\"${toolCall.name}\"})) to find and load it.`:\"\"))"
     }
   ],
   "left_as_upstream": [

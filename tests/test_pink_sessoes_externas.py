@@ -248,7 +248,7 @@ def test_criterio_7_build_gera_o_pacote(built: dict) -> None:
 
 def test_criterio_7_oito_patches_sessoes_externas_estao_no_pacote_gerado() -> None:
     spec = json.loads((ROOT / "rebrand.json").read_text(encoding="utf-8"))
-    assert spec["package_json"]["set"]["version"] == "1.0.57"  # round 4: a versão subiu com o idioma (1.0.56: IA local; 1.0.57: subagente blocked)
+    assert spec["package_json"]["set"]["version"] == "1.0.58"  # round 4: a versão subiu com o idioma (1.0.56: IA local; 1.0.57: subagente blocked; 1.0.58: busca de ferramentas)
     package = ROOT / "out" / "work" / "package"
     assert package.is_dir(), "rode python -X utf8 build_pink.py antes"
     ext = [item for item in spec["replacements"] if item["id"].startswith("sessoes-externas-")]

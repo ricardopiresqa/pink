@@ -73,6 +73,8 @@ class Handler(BaseHTTPRequestHandler):
         with LOCK:
             LOG.append({"model": model, "stream": bool(payload.get("stream")), "has_auth": bool(auth), "auth_sha8": hashlib.sha256(auth.encode()).hexdigest()[:8] if auth else None,
                         "tools": bool(payload.get("tools")), "messages": len(payload.get("messages", [])), "has_user": "user" in payload,
+                        "tool_names": [t.get("function", {}).get("name") for t in payload.get("tools") or [] if isinstance(t, dict)],
+                        "tools_chars": len(json.dumps(payload.get("tools") or [], ensure_ascii=False)),  # card 1dfwh7kj9va: medida do esquema que vai ao modelo
                         "max_tokens": payload.get("max_tokens"), "images": sum(1 for m in payload.get("messages", []) if isinstance(m, dict) and isinstance(m.get("content"), list) for part in m["content"] if isinstance(part, dict) and part.get("type") == "image_url")})
         stream = bool(payload.get("stream"))
         if model == "limit":
@@ -133,6 +135,17 @@ class Handler(BaseHTTPRequestHandler):
             last = chunk("")
             last["choices"][0]["finish_reason"] = "stop"
             last["usage"] = {"prompt_tokens": 7, "completion_tokens": 3, "total_tokens": 10}
+            event(last)
+            return event("[DONE]")
+        if model == "ghost":  # card 1dfwh7kj9va: chama uma ferramenta que não existe; depois do erro, responde
+            if messages[-1].get("role") != "tool":
+                call = {"index": 0, "id": "call_ghost", "type": "function", "function": {"name": "nope_tool", "arguments": "{}"}}
+                event({"id": "chatcmpl-f51", "object": "chat.completion.chunk", "model": model, "choices": [{"index": 0, "delta": {"tool_calls": [call]}, "finish_reason": None}]})
+                event({"id": "chatcmpl-f51", "object": "chat.completion.chunk", "model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]})
+                return event("[DONE]")
+            event(chunk(str(messages[-1].get("content"))))  # eco do resultado da ferramenta
+            last = chunk("")
+            last["choices"][0]["finish_reason"] = "stop"
             event(last)
             return event("[DONE]")
         if model == "live-native":  # pensa, escreve e roda um comando demorado: o que a tela mostra no meio
