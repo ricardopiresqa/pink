@@ -30,6 +30,96 @@ const muxWrite = (text: string) => {
 
 const RING = ["◜", "◝", "◞", "◟"]; // o mesmo anel girando da lateral (pink-ui), no lugar do ⏳ parado
 
+// Subagente que falha volta com status (card 1dfwh7kj9v8, mecanismo do OpenBot): em vez do erro cru ou de nada, o
+// orquestrador recebe "Status: blocked", o motivo e o último passo, escritos pelo Pink, e decide o que fazer.
+// Subagente sem nenhuma mensagem por PINK_SUBAGENT_IDLE_MIN minutos (padrão 30) é encerrado e volta como blocked.
+// shortcut: o vigia só vê mensagem completa (message_end/tool_result_end); ferramenta que roda calada mais que isso é cortada; com eventos de ferramenta, rearmar neles
+export const idleLimitMs = (env = process.env) => (Number(env.PINK_SUBAGENT_IDLE_MIN) > 0 ? Number(env.PINK_SUBAGENT_IDLE_MIN) : 30) * 60_000;
+
+type Result = { agent: string; task?: string; exitCode: number; messages: any[]; stderr: string; stopReason?: string; errorMessage?: string; [k: string]: any };
+
+const lastText = (messages: any[]) => {
+	for (let i = messages.length - 1; i >= 0; i--)
+		if (messages[i]?.role === "assistant") for (const part of messages[i].content ?? []) if (part?.type === "text" && part.text?.trim()) return part.text;
+	return "";
+};
+
+export function blockedReason(result: Result): string {
+	const error = String(result.errorMessage ?? "");
+	const detail = oneLine(`${error} ${result.stderr ?? ""}`, 400);
+	const with_ = (text: string) => (detail ? `${text}: ${detail}` : text);
+	if (result.stopReason === "timeout") {
+		const min = Math.round((result.idleMs ?? idleLimitMs()) / 60_000);
+		return t(`nenhuma mensagem por ${min} min, encerrado pelo Pink (PINK_SUBAGENT_IDLE_MIN muda o tempo)`, `ningún mensaje por ${min} min, terminado por Pink (PINK_SUBAGENT_IDLE_MIN cambia el tiempo)`, `no message for ${min} min, stopped by Pink (PINK_SUBAGENT_IDLE_MIN changes the time)`);
+	}
+	if (/context (length|window)|maximum context|token limit|too many tokens|prompt is too long|context_length_exceeded|janela de contexto/i.test(detail)) return with_(t("contexto estourado", "contexto desbordado", "context overflow"));
+	// códigos HTTP só no erro do provedor: no stderr inteiro um "500" pode ser linha, porta ou contagem
+	if (/model.*(not found|does not exist|unavailable|not available)|unknown model|no api key|ECONNREFUSED|fetch failed|rate limit|overloaded|quota/i.test(detail) || /\b(401|403|404|429|500|502|503)\b/.test(error))
+		return with_(t("modelo fora do ar ou indisponível", "modelo caído o no disponible", "model down or unavailable"));
+	if (result.stopReason === "aborted") return with_(t("interrompido", "interrumpido", "aborted"));
+	if (result.stopReason === "empty" || (result.exitCode === 0 && result.stopReason !== "error" && !lastText(result.messages))) return t("resposta vazia: o subagente terminou sem texto", "respuesta vacía: el subagente terminó sin texto", "empty response: the subagent finished without text");
+	return with_(t("erro", "error", "error"));
+}
+
+export function lastStep(messages: any[]): string {
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const msg = messages[i];
+		if (msg?.role !== "assistant") continue;
+		const parts = msg.content ?? [];
+		const call = [...parts].reverse().find((p: any) => p?.type === "toolCall");
+		if (call) return oneLine(`${call.name} ${JSON.stringify(call.arguments ?? {})}`, 200);
+		const text = parts.find((p: any) => p?.type === "text" && p.text?.trim());
+		if (text) return oneLine(text.text, 200);
+	}
+	return t("nenhum (falhou antes do primeiro passo)", "ninguno (falló antes del primer paso)", "none (failed before the first step)");
+}
+
+// o texto que o orquestrador recebe no lugar da saída do subagente que falhou
+export function blockedNote(result: Result): string {
+	return [
+		t("[Nota do Pink, não do subagente]", "[Nota de Pink, no del subagente]", "[Pink note, not from the subagent]"),
+		"Status: blocked",
+		`${t("Agente", "Agente", "Agent")}: ${result.agent}`,
+		`${t("Motivo", "Motivo", "Reason")}: ${blockedReason(result)}`,
+		`${t("Último passo", "Último paso", "Last step")}: ${lastStep(result.messages ?? [])}`,
+		t("Decida você: tente outro modelo ou outro agente, ou avise a pessoa. Não espere por este subagente.", "Decide tú: prueba otro modelo u otro agente, o avisa a la persona. No esperes a este subagente.", "Your call: try another model or another agent, or tell the person. Do not wait for this subagent."),
+	].join("\n");
+}
+
+// vigia de inatividade: cada evento do subagente (alive) rearma o relógio; parado demais, aborta e devolve timeout
+export async function watchSubagent<R extends Result>(signal: AbortSignal | undefined, run: (inner: AbortSignal, alive: (r?: R) => void) => Promise<R>, fallback: R, idleMs = idleLimitMs()): Promise<R> {
+	const inner = new AbortController();
+	let idle = false;
+	let last: R | undefined;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const arm = () => {
+		clearTimeout(timer);
+		timer = setTimeout(() => ((idle = true), inner.abort()), idleMs);
+		(timer as any).unref?.();
+	};
+	const onAbort = () => inner.abort();
+	if (signal?.aborted) inner.abort();
+	else signal?.addEventListener("abort", onAbort, { once: true });
+	arm();
+	const timedOut = (r: R | undefined): R => ({ ...(r ?? fallback), exitCode: 1, stopReason: "timeout", idleMs });
+	try {
+		const result = await run(inner.signal, (r) => {
+			if (r) last = r;
+			arm();
+		});
+		if (idle) return timedOut(result);
+		// terminou sem texto: só aqui, no fim, vira "empty"; durante a execução a tela não marca falha
+		if (result.exitCode === 0 && result.stopReason !== "error" && result.stopReason !== "aborted" && !lastText(result.messages)) return { ...result, stopReason: "empty" };
+		return result;
+	} catch (error) {
+		if (idle) return timedOut(last);
+		throw error; // cancelado pela pessoa: segue como antes
+	} finally {
+		clearTimeout(timer);
+		signal?.removeEventListener("abort", onAbort);
+	}
+}
+
 export function createBackground(pink: any, { now = Date.now, write = muxWrite } = {}) {
 	const jobs = new Map<number, Job>();
 	let next = 1;
@@ -80,7 +170,7 @@ export function createBackground(pink: any, { now = Date.now, write = muxWrite }
 				customType: "subagent-result",
 				display: true,
 				content: `${t("Subagente em segundo plano", "Subagente en segundo plano", "Background subagent")} #${job.id} (${job.agent}) ${verb}.\n\n${body || t("(sem saída)", "(sin salida)", "(no output)")}`,
-				details: { id: job.id, agent: job.agent, failed: outcome.failed, cancelled },
+				details: { id: job.id, agent: job.agent, failed: outcome.failed, cancelled, blocked: outcome.failed && !cancelled }, // blocked: a nota do Pink veio no lugar da saída
 			},
 			// cancelado pela pessoa: o modelo fica sabendo no próximo turno, sem abrir um sozinho
 			cancelled ? { deliverAs: "nextTurn" } : { triggerTurn: true, deliverAs: "followUp" },

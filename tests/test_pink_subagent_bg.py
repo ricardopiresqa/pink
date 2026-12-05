@@ -20,7 +20,7 @@ sys.path[:0] = [str(ROOT / "tests")]
 MODULE = ROOT / "extensions" / "pink-subagent-bg.ts"
 MUX = ROOT / "mux" / "pink.mjs"
 
-from test_f50 import built, package_dir  # noqa: E402, F401 - o pacote construido (python build_pink.py)
+from test_f50 import built, cli, fake_provider, package_dir, run_pink, write_models  # noqa: E402, F401 - o pacote construido (python build_pink.py) e o provedor falso
 
 DRIVER = r"""
 const bg = await import(process.argv[1]);
@@ -182,7 +182,7 @@ def test_2_the_result_arrives_as_a_message_that_starts_a_turn(facts: dict) -> No
     assert ok["count"] == 1 and ok["customType"] == "subagent-result" and ok["display"] is True
     assert ok["options"] == {"triggerTurn": True, "deliverAs": "followUp"}
     assert ok["content"].startswith("Subagente em segundo plano #1 (scout) terminou.") and "pronto:   3 arquivos" in ok["content"]
-    assert ok["details"] == {"id": 1, "agent": "scout", "failed": False, "cancelled": False}
+    assert ok["details"] == {"id": 1, "agent": "scout", "failed": False, "cancelled": False, "blocked": False}
     assert facts["failedResolve"]["options"] == {"triggerTurn": True, "deliverAs": "followUp"} and "falhou" in facts["failedResolve"]["content"] and facts["failedResolve"]["failed"] is True
     assert "boom" in facts["rejected"]["content"] and "falhou" in facts["rejected"]["content"]
     cancelled = facts["cancelled"]
@@ -266,3 +266,197 @@ def test_the_built_package_carries_the_background_patches_and_the_ui_branch(pack
     assert "const background = createBackground(pink);" in index  # card 1dfwh7kg5w6: o objeto da API chama pink
     types = (package_dir / "dist" / "core" / "extensions" / "types.d.ts").read_text(encoding="utf-8")
     assert "hasUI: boolean;" in types  # o campo que o branch le existe na API do Pi
+
+
+# ================================================================================ card 1dfwh7kj9v8: falha volta como blocked
+PURE = r"""
+const bg = await import(process.argv[1]);
+const keep = setInterval(() => {}, 1000); // o vigia usa unref(): sem isto o processo sai antes dos awaits
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+const out = {};
+const base = { agent: "scout", task: "t", exitCode: 1, messages: [], stderr: "" };
+const reason = (over) => bg.blockedReason({ ...base, ...over });
+out.reasons = {
+  timeout: reason({ stopReason: "timeout" }),
+  context: reason({ errorMessage: "This model's maximum context length is 8192 tokens" }),
+  model: reason({ stderr: "Error: model not found: foo" }),
+  rate: reason({ errorMessage: "429 rate limit exceeded" }),
+  aborted: reason({ stopReason: "aborted", errorMessage: "Request was aborted" }),
+  empty: reason({ exitCode: 0, messages: [] }),
+  erro: reason({ errorMessage: "boom" }),
+  stderrLine: reason({ stderr: "linha 500 do arquivo" }),
+  httpInError: reason({ errorMessage: "upstream HTTP 503" }),
+  timeoutIdle: bg.blockedReason({ ...base, stopReason: "timeout", idleMs: 120000 }),
+};
+out.steps = {
+  call: bg.lastStep([{ role: "assistant", content: [{ type: "toolCall", name: "bash", arguments: { command: "ls" } }] }]),
+  text: bg.lastStep([{ role: "assistant", content: [{ type: "text", text: "  analisando\n o repo " }] }]),
+  none: bg.lastStep([{ role: "user", content: [{ type: "text", text: "oi" }] }]),
+};
+out.note = bg.blockedNote({ ...base, errorMessage: "boom" });
+
+const fallback = { ...base, marca: "fallback" };
+out.timeoutLast = await bg.watchSubagent(undefined, (inner, alive) => new Promise((resolve, reject) => {
+  alive({ ...base, exitCode: 0, marca: "A" });
+  inner.addEventListener("abort", () => reject(new Error("vigia")), { once: true });
+}), fallback, 60);
+out.timeoutNoLast = await bg.watchSubagent(undefined, (inner) => new Promise((resolve, reject) => {
+  inner.addEventListener("abort", () => reject(new Error("vigia")), { once: true });
+}), fallback, 60);
+out.timeoutResolved = await bg.watchSubagent(undefined, (inner) => new Promise((resolve) => {
+  inner.addEventListener("abort", () => resolve({ ...base, exitCode: 0, marca: "tardio" }), { once: true });
+}), fallback, 60);
+out.rearm = await bg.watchSubagent(undefined, (inner, alive) => new Promise((resolve) => {
+  let n = 0;
+  const h = setInterval(() => {
+    alive({ ...base, exitCode: 0, marca: `vivo${n}` });
+    if (++n === 8) { clearInterval(h); resolve({ ...base, exitCode: 0, marca: "fim", messages: [{ role: "assistant", content: [{ type: "text", text: "ok" }] }] }); }
+  }, 40);
+}), fallback, 150);
+{
+  const outer = new AbortController();
+  let innerAborted = false, err = null;
+  const p = bg.watchSubagent(outer.signal, (inner) => new Promise((resolve, reject) => {
+    inner.addEventListener("abort", () => { innerAborted = true; reject(new Error("cancelado pela pessoa")); }, { once: true });
+  }), fallback, 5000);
+  setTimeout(() => outer.abort(), 20);
+  try { await p; } catch (e) { err = String(e.message); }
+  out.outerAbort = { err, innerAborted };
+}
+
+out.emptyWatch = await bg.watchSubagent(undefined, () => Promise.resolve({ ...base, exitCode: 0, messages: [] }), fallback, 60);
+out.textWatch = await bg.watchSubagent(undefined, () => Promise.resolve({ ...base, exitCode: 0, messages: [{ role: "assistant", content: [{ type: "text", text: "pronto" }] }] }), fallback, 60);
+
+async function bgCase(cancelFirst) {
+  const sent = [];
+  const pi = { sendMessage: (m, o) => sent.push({ m, o }), registerCommand() {}, on() {} };
+  const b = bg.createBackground(pi, { now: () => 0, write: () => {} });
+  let done;
+  b.start([{ agent: "scout", task: "x" }], false, () => new Promise((resolve) => { done = resolve; }), { ui: { setWidget() {}, notify() {} } });
+  if (cancelFirst) b.cancel("1");
+  done({ failed: true, text: "Status: blocked" });
+  await tick();
+  await tick();
+  return sent[0].m.details;
+}
+out.bgBlocked = await bgCase(false);
+out.bgCancelled = await bgCase(true);
+clearInterval(keep);
+console.log(JSON.stringify(out));
+"""
+
+
+@pytest.fixture(scope="module")
+def pure() -> dict:
+    node = shutil.which("node")
+    assert node, "node not found"
+    done = subprocess.run([node, "--input-type=module", "-e", PURE, MODULE.as_uri()], capture_output=True, text=True, encoding="utf-8", timeout=120, check=False, stdin=subprocess.DEVNULL)
+    assert done.returncode == 0, done.stderr[-800:]
+    return json.loads(done.stdout)
+
+
+def test_8_each_failure_reason_has_its_own_word(pure: dict) -> None:
+    r = pure["reasons"]
+    assert r["timeout"].startswith("nenhuma mensagem por 30 min, encerrado pelo Pink")  # padrao de 30 min (PINK_SUBAGENT_IDLE_MIN)
+    assert r["timeoutIdle"].startswith("nenhuma mensagem por 2 min, encerrado pelo Pink")  # o tempo vem do idleMs gravado no resultado
+    assert r["stderrLine"] == "erro: linha 500 do arquivo"  # 500 no stderr inteiro nao e codigo HTTP do provedor
+    assert r["httpInError"] == "modelo fora do ar ou indisponível: upstream HTTP 503"  # codigo HTTP no erro do provedor, sim
+    assert r["context"] == "contexto estourado: This model's maximum context length is 8192 tokens"
+    assert r["model"] == "modelo fora do ar ou indisponível: Error: model not found: foo"
+    assert r["rate"] == "modelo fora do ar ou indisponível: 429 rate limit exceeded"
+    assert r["aborted"] == "interrompido: Request was aborted"
+    assert r["empty"] == "resposta vazia: o subagente terminou sem texto"
+    assert r["erro"] == "erro: boom"
+
+
+def test_9_the_last_step_is_the_last_tool_call_or_text_or_nothing(pure: dict) -> None:
+    assert pure["steps"]["call"] == 'bash {"command":"ls"}'
+    assert pure["steps"]["text"] == "analisando o repo"  # espacos e quebra de linha viram um espaco
+    assert pure["steps"]["none"] == "nenhum (falhou antes do primeiro passo)"
+
+
+def test_10_the_note_is_blocked_and_says_it_is_from_pink(pure: dict) -> None:
+    note = pure["note"].splitlines()
+    assert note[0] == "[Nota do Pink, não do subagente]" and "Status: blocked" in note
+    assert note[1] == "Status: blocked" and note[2] == "Agente: scout" and note[3] == "Motivo: erro: boom"
+    assert note[4] == "Último passo: nenhum (falhou antes do primeiro passo)" and note[5].startswith("Decida você:")
+
+
+def test_11_a_run_that_goes_quiet_comes_back_as_timeout_with_the_last_result(pure: dict) -> None:
+    got = pure["timeoutLast"]
+    assert got["stopReason"] == "timeout" and got["exitCode"] == 1 and got["marca"] == "A" and got["idleMs"] == 60  # o ultimo alive, nao o fallback
+    assert pure["timeoutNoLast"]["marca"] == "fallback" and pure["timeoutNoLast"]["stopReason"] == "timeout"  # sem nenhum alive: o fallback
+
+
+def test_12_a_run_that_returns_after_the_watchdog_is_still_a_timeout(pure: dict) -> None:
+    got = pure["timeoutResolved"]
+    assert got["stopReason"] == "timeout" and got["exitCode"] == 1 and got["marca"] == "tardio"
+
+
+def test_13_each_event_rearms_the_watchdog(pure: dict) -> None:
+    got = pure["rearm"]
+    assert got["marca"] == "fim" and "stopReason" not in got  # 8 eventos a cada 40 ms, limite de 150 ms: nao expira
+
+
+def test_14_an_abort_from_outside_is_rethrown_as_before(pure: dict) -> None:
+    assert pure["outerAbort"] == {"err": "cancelado pela pessoa", "innerAborted": True}  # relanca, nao vira timeout
+
+
+def test_15_a_background_failure_is_blocked_and_a_cancel_is_not(pure: dict) -> None:
+    assert pure["bgBlocked"] == {"id": 1, "agent": "scout", "failed": True, "cancelled": False, "blocked": True}
+    assert pure["bgCancelled"] == {"id": 1, "agent": "scout", "failed": True, "cancelled": True, "blocked": False}
+
+
+def test_16_the_built_subagent_carries_the_three_blocked_patches(package_dir: Path) -> None:
+    rebrand = json.loads((ROOT / "rebrand.json").read_text(encoding="utf-8"))
+    ids = {item["id"] for item in rebrand["replacements"]}
+    assert {"subagent-blocked-failed", "subagent-blocked-output", "subagent-blocked-watchdog"} <= ids
+    index = (package_dir / "examples" / "extensions" / "subagent" / "index.ts").read_text(encoding="utf-8")
+    assert 'import { blockedNote, watchSubagent } from "./background.ts";' in index  # patch failed
+    assert 'result.stopReason === "timeout" || result.stopReason === "empty";' in index  # timeout e vazio (marcado no fim) contam como falha
+    assert "!getFinalOutput(result.messages).trim()" not in index  # resultado em andamento sem texto nao vira falha
+    assert "return blockedNote(result);" in index  # patch output
+    assert "return watchSubagent(signal, (inner, alive) => runSingleAgentRaw(" in index  # patch watchdog: runSingleAgent virou invólucro
+    assert "async function runSingleAgentRaw(" in index
+
+
+def _write_models(home: Path, port: int, *ids: str) -> None:
+    write_models(home, port)
+    path = home / ".pink" / "agent" / "models.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["providers"]["fake"]["models"] = [{"id": model} for model in ids]
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def _subagent_results(home: Path) -> list[str]:
+    texts = []
+    for path in sorted((home / ".pink" / "agent" / "sessions").rglob("*.jsonl")):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            entry = json.loads(line)
+            msg = entry.get("message", entry)
+            if msg.get("role") == "toolResult" and msg.get("toolName") == "subagent":
+                texts.append("".join(part.get("text", "") for part in msg.get("content", []) if isinstance(part, dict)))
+    return texts
+
+
+def test_17_end_to_end_an_unknown_agent_comes_back_blocked_in_the_session(cli: Path, fake_provider: int, tmp_path: Path) -> None:
+    _write_models(tmp_path, fake_provider, "subagent-unknown")
+    done = run_pink(cli, tmp_path, "-p", "ping", "--provider", "fake", "--model", "subagent-unknown", timeout=180)
+    assert done.returncode == 0, done.stderr[-400:]
+    results = _subagent_results(tmp_path)
+    assert results, "nenhum resultado da ferramenta subagent na sessao gravada"
+    assert "Status: blocked" in results[-1] and 'Motivo: erro: Unknown agent: "fantasma"' in results[-1]
+
+
+def test_18_end_to_end_an_empty_answer_comes_back_blocked_in_the_session(cli: Path, fake_provider: int, tmp_path: Path) -> None:
+    _write_models(tmp_path, fake_provider, "subagent-empty")
+    done = run_pink(cli, tmp_path, "-p", "ping", "--provider", "fake", "--model", "subagent-empty", timeout=180)
+    assert done.returncode == 0, done.stderr[-400:]
+    results = _subagent_results(tmp_path)
+    assert results, "nenhum resultado da ferramenta subagent na sessao gravada"
+    assert "Status: blocked" in results[-1] and "Motivo: resposta vazia: o subagente terminou sem texto" in results[-1]
+
+
+def test_19_an_empty_finish_is_marked_empty_only_at_the_end(pure: dict) -> None:
+    assert pure["emptyWatch"]["stopReason"] == "empty" and pure["emptyWatch"]["exitCode"] == 0  # sem texto: marcado no fim
+    assert "stopReason" not in pure["textWatch"]  # com texto: segue como veio

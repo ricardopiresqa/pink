@@ -4,7 +4,7 @@
   "package_json": {
     "set": {
       "name": "@thothdev/pink",
-      "version": "1.0.56",
+      "version": "1.0.57",
       "description": "Open-source AI coding agent for the terminal that also drives Claude Code, Codex, OpenCode and other agents, with parallel sessions, visible plan and changes, and real undo.",
       "keywords": ["ai", "ai-agent", "ai-coding", "coding-agent", "coding-assistant", "agentic-ai", "llm", "cli", "tui", "terminal", "developer-tools", "claude-code", "codex", "opencode", "gemini", "qwen", "mcp", "multi-agent"],
       "homepage": "https://pink.thothdev.ia.br",
@@ -3290,7 +3290,7 @@
       "id": "sessoes-externas-open-module",
       "file": "dist/modes/interactive/interactive-mode.js",
       "find": "                done();\n                await this.handleResumeSession(sessionPath);",
-      "replace": "                done();\n                if (globalThis.__pinkOpenExternal?.(sessionPath)) {\n                    await this.handleClearCommand();\n                    // sess\u00e3o de outro agente: abre como sess\u00e3o em andamento, sem o \"New session started\" de sess\u00e3o vazia\n                    const shown = this.chatContainer.children;\n                    if (shown.at(-1) instanceof ThemedText) {\n                        shown.splice(-2, 2);\n                        this.ui.requestRender();\n                    }\n                    return;\n                }\n                await this.handleResumeSession(sessionPath);",
+      "replace": "                done();\n                if (globalThis.__pinkOpenExternal?.(sessionPath)) {\n                    await this.handleClearCommand();\n                    // sessão de outro agente: abre como sessão em andamento, sem o \"New session started\" de sessão vazia\n                    const shown = this.chatContainer.children;\n                    if (shown.at(-1) instanceof ThemedText) {\n                        shown.splice(-2, 2);\n                        this.ui.requestRender();\n                    }\n                    return;\n                }\n                await this.handleResumeSession(sessionPath);",
       "count": 1
     },
     {
@@ -3327,6 +3327,27 @@
       "find": "import{configureHttpDispatcher,main}from\"./chunks/chunk-MM3LKT73.js\";",
       "replace": "import\"./pink-i18n-core.mjs\";import{configureHttpDispatcher,main}from\"./chunks/chunk-MM3LKT73.js\";",
       "count": 1
+    },
+    {
+      "id": "subagent-blocked-failed",
+      "file": "examples/extensions/subagent/index.ts",
+      "count": 1,
+      "find": "function isFailedResult(result: SingleResult): boolean {\n\treturn result.exitCode !== 0 || result.stopReason === \"error\" || result.stopReason === \"aborted\";\n}",
+      "replace": "import { blockedNote, watchSubagent } from \"./background.ts\"; // Pink: falha volta como Status: blocked (card 1dfwh7kj9v8)\n\nfunction isFailedResult(result: SingleResult): boolean {\n\t// Pink: timeout (vigia) e empty (terminou sem texto, marcado no fim pelo watchSubagent) também são falha: o orquestrador recebe blocked\n\treturn result.exitCode !== 0 || result.stopReason === \"error\" || result.stopReason === \"aborted\" || result.stopReason === \"timeout\" || result.stopReason === \"empty\";\n}"
+    },
+    {
+      "id": "subagent-blocked-output",
+      "file": "examples/extensions/subagent/index.ts",
+      "count": 1,
+      "find": "function getResultOutput(result: SingleResult): string {\n\tif (isFailedResult(result)) {\n\t\treturn result.errorMessage || result.stderr || getFinalOutput(result.messages) || \"(no output)\";\n\t}",
+      "replace": "function getResultOutput(result: SingleResult): string {\n\tif (isFailedResult(result)) {\n\t\treturn blockedNote(result); // Pink: status, motivo e último passo, como nota do Pink\n\t}"
+    },
+    {
+      "id": "subagent-blocked-watchdog",
+      "file": "examples/extensions/subagent/index.ts",
+      "count": 1,
+      "find": "async function runSingleAgent(\n",
+      "replace": "// Pink: vigia de inatividade (card 1dfwh7kj9v8): subagente sem evento por PINK_SUBAGENT_IDLE_MIN é encerrado e volta blocked\nasync function runSingleAgent(\n\tdefaultCwd: string,\n\tdispatchDefaults: DispatchDefaults,\n\tagents: AgentConfig[],\n\tagentName: string,\n\ttask: string,\n\tcwd: string | undefined,\n\tstep: number | undefined,\n\tsignal: AbortSignal | undefined,\n\tonUpdate: OnUpdateCallback | undefined,\n\tmakeDetails: (results: SingleResult[]) => SubagentDetails,\n): Promise<SingleResult> {\n\tconst fallback: SingleResult = { agent: agentName, agentSource: \"unknown\", task, exitCode: 1, messages: [], stderr: \"\", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, contextTokens: 0, turns: 0 }, step };\n\treturn watchSubagent(signal, (inner, alive) => runSingleAgentRaw(defaultCwd, dispatchDefaults, agents, agentName, task, cwd, step, inner, (partial) => {\n\t\talive(partial?.details?.results?.[0]);\n\t\tonUpdate?.(partial);\n\t}, makeDetails), fallback);\n}\n\nasync function runSingleAgentRaw(\n"
     }
   ],
   "left_as_upstream": [

@@ -3,6 +3,11 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.57] - 2026-12-05
+
+- Subagente que falha não volta mais com o erro cru nem em silêncio: o agente principal recebe uma nota do Pink com `Status: blocked`, o motivo (contexto estourado, modelo fora do ar, resposta vazia, sem resposta, erro) e o último passo que o subagente fez, e decide se tenta outro modelo, outro agente ou avisa você. Vale para subagente único, em paralelo, em cadeia e em segundo plano.
+- Subagente sem nenhuma mensagem por 30 minutos é encerrado pelo Pink e volta como `blocked`; `PINK_SUBAGENT_IDLE_MIN` muda o tempo (uma ferramenta que roda calada mais que isso também é cortada).
+
 ## [1.0.56] - 2026-12-05
 
 - IA local aparece sozinha: ao abrir, o Pink pergunta ao LM Studio (`localhost:1234`) e ao Ollama (`localhost:11434`) quais modelos eles têm e registra cada um com a janela de contexto que o servidor informa (no LM Studio, a do modelo carregado; não carregado, o máximo até 131072). Modelo de visão aceita imagem; embeddings ficam de fora. O que está no `models.json` continua valendo (chave, cabeçalhos e modelos escritos à mão) e os detectados se somam. Sem servidor, nada muda. `PINK_LOCAL_AI=0` desliga; `LMSTUDIO_BASE_URL` e `OLLAMA_HOST` trocam o endereço.

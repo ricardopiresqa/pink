@@ -29,6 +29,8 @@ DIFF_PANEL_SCENARIOS = {
     "bg-both": [("bash", {"command": "sleep 20 && echo fim-bg", "run_in_background": True}), ("subagent", {"agent": "general", "task": "SUBAGENTE: responda oi", "background": True})],
     "write-ctrl": [("write", {"path": "controle.txt", "content": "ok\x1b[31mvermelho\rfim\nlinha " + "漢" * 60 + "\n" + "😀" * 30 + "\n"})],
     "write-5000": [("write", {"path": "enorme.txt", "content": "".join(f"l{n}\n" for n in range(1, 5001))})],
+    "subagent-unknown": [("subagent", {"agent": "fantasma", "task": "x"})],  # card 1dfwh7kj9v8: agente que nao existe
+    "subagent-empty": [("subagent", {"agent": "general", "task": "SUBAGENTE: responda vazio"})],  # o subagente termina sem texto
 }
 
 
@@ -119,6 +121,11 @@ class Handler(BaseHTTPRequestHandler):
                 call = {"index": 0, "id": f"call_{done_tools}", "type": "function", "function": {"name": name, "arguments": json.dumps(args, ensure_ascii=False)}}
                 event({"id": "chatcmpl-f51", "object": "chat.completion.chunk", "model": model, "choices": [{"index": 0, "delta": {"tool_calls": [call]}, "finish_reason": None}]})
                 event({"id": "chatcmpl-f51", "object": "chat.completion.chunk", "model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]})
+                return event("[DONE]")
+            if subagent_turn and model == "subagent-empty":  # sem nenhum texto: o Pink devolve "resposta vazia"
+                last = chunk("")
+                last["choices"][0]["finish_reason"] = "stop"
+                event(last)
                 return event("[DONE]")
             if subagent_turn:
                 time.sleep(8)  # o subagente em segundo plano fica rodando por um tempo: o painel o mostra
