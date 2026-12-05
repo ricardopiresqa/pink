@@ -36,7 +36,7 @@ def run_tui(cli: Path, home: Path, steps: list[tuple[str | None, float]], *, ext
     assert node, "node not found"
     keep = {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "COMSPEC", "PATHEXT", "APPDATA", "LOCALAPPDATA"}
     env = {name: value for name, value in os.environ.items() if name.upper() in keep}
-    env.update({"HOME": str(home), "USERPROFILE": str(home), "TERM": "xterm-256color", "COLORTERM": "truecolor", **(extra_env or {})})
+    env.update({"HOME": str(home), "USERPROFILE": str(home), "TERM": "xterm-256color", "COLORTERM": "truecolor", "PINK_LOCAL_AI": "0", **(extra_env or {})})  # sem o LM Studio/Ollama da máquina (card 1dfwh7kj9v6)
     project = home / "work"  # a plain project folder: no .pink inside, so there is no trust prompt
     project.mkdir(exist_ok=True)
     process = winpty.PtyProcess.spawn([node, str(cli), *(args or [])], cwd=str(project), env=env, dimensions=(rows, columns))

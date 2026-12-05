@@ -3,6 +3,10 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.56] - 2026-12-05
+
+- IA local aparece sozinha: ao abrir, o Pink pergunta ao LM Studio (`localhost:1234`) e ao Ollama (`localhost:11434`) quais modelos eles têm e registra cada um com a janela de contexto que o servidor informa (no LM Studio, a do modelo carregado; não carregado, o máximo até 131072). Modelo de visão aceita imagem; embeddings ficam de fora. O que está no `models.json` continua valendo (chave, cabeçalhos e modelos escritos à mão) e os detectados se somam. Sem servidor, nada muda. `PINK_LOCAL_AI=0` desliga; `LMSTUDIO_BASE_URL` e `OLLAMA_HOST` trocam o endereço.
+
 ## [1.0.55] - 2026-12-04
 
 - Abrir pelo /resume uma sessão do Claude que está aberta em outro lugar não cria mais uma cópia sozinho: o Pink pergunta se é para continuar a mesma conversa ou abrir uma cópia (Esc = cópia, que não mistura mensagens).
