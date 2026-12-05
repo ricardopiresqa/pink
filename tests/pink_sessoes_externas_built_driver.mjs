@@ -80,7 +80,7 @@ const out = {};
 	await globalThis.__pinkExternalSessions(cwd);
 	fs.utimesSync(path.join(cdir, "s-apos-lista.jsonl"), now, now);
 	out.forkOpen = globalThis.__pinkOpenExternal("pink-externa:claude:s-apos-lista");
-	out.forkPending = globalThis.__pinkExternalPending?.fork ?? null;
+	out.forkPending = globalThis.__pinkExternalPending?.busy ?? null; out.forkAuto = globalThis.__pinkExternalPending?.fork ?? null;
 	await b.handlers.session_start({ reason: "new" }, b.ctx);
 	await b.handlers.input({ text: "quarta", source: "interactive" }, b.ctx);
 	await tick();

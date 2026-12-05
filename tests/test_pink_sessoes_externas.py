@@ -103,7 +103,7 @@ def test_criterio_3_nova_instancia_da_extensao_ve_a_escolha(embutido: dict) -> N
 
 # ---- criterio 4: sessão do Claude em uso (< 2 min) vai com --fork-session -------------------------------------------------
 def test_criterio_4_mexida_depois_da_lista_liga_o_fork(embutido: dict) -> None:
-    assert embutido["forkOpen"] is True and embutido["forkPending"] is True
+    assert embutido["forkOpen"] is True and embutido["forkPending"] is True and embutido["forkAuto"] is False  # em uso: só marca; a pergunta decide
     assert embutido["fork"] == [["s-apos-lista", True]]
 
 
@@ -248,7 +248,7 @@ def test_criterio_7_build_gera_o_pacote(built: dict) -> None:
 
 def test_criterio_7_oito_patches_sessoes_externas_estao_no_pacote_gerado() -> None:
     spec = json.loads((ROOT / "rebrand.json").read_text(encoding="utf-8"))
-    assert spec["package_json"]["set"]["version"] == "1.0.53"  # round 4: a versão subiu com o idioma
+    assert spec["package_json"]["set"]["version"] == "1.0.55"  # round 4: a versão subiu com o idioma
     package = ROOT / "out" / "work" / "package"
     assert package.is_dir(), "rode python -X utf8 build_pink.py antes"
     ext = [item for item in spec["replacements"] if item["id"].startswith("sessoes-externas-")]

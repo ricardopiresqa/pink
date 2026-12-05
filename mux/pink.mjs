@@ -28,7 +28,7 @@ const FIRST_ONLY = new Set(["-c", "--continue", "-r", "--resume"]); // continuar
 const FIRST_ONLY_VALUE = new Set(["--session", "--session-id", "--fork"]);
 // opções do Pink que recebem valor (pink --help); qualquer outro texto solto é a mensagem inicial, que fica só na primeira sessão
 const TAKES_VALUE = new Set(["--provider", "--model", "--api-key", "--system-prompt", "--append-system-prompt", "--mode", "--session-dir", "--models", "--thinking", "--skill", "--prompt-template", "--theme", "--use-theme", "--export", "--tui-mode", "--extension", "-e", "--tools"]);
-const SPIN = ["◐", "◓", "◑", "◒"]; // círculo cheio girando: ocupa a célula toda, bem maior que o arco ◜ (owner 2026-12-04)
+const SPIN = ["◜", "◠", "◝", "◞", "◡", "◟"]; // círculo em linha girando (owner 2026-12-04: nem círculo cheio, nem bola)
 const CARD_BG = "48;2;32;30;38"; // fundo do card das outras sessões (a ativa usa ACTIVE_BG)
 const PINK = "38;2;255;110;180";
 
@@ -842,7 +842,7 @@ async function main() {
 	const needsClock = () => sessions.some((session, index) => isWorking(session) || (index !== active && waitsForYou(session)));
 	const tick = () => {
 		const busy = needsClock();
-		if (busy && !spinner) spinner = setInterval(() => { frame++; schedule(); if (!needsClock()) tick(); }, 130);
+		if (busy && !spinner) spinner = setInterval(() => { frame++; schedule(); if (!needsClock()) tick(); }, 150);
 		if (!busy && spinner) { clearInterval(spinner); spinner = undefined; }
 	};
 

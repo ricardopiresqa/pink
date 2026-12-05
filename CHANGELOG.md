@@ -3,13 +3,21 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.55] - 2026-12-04
+
+- Abrir pelo /resume uma sessão do Claude que está aberta em outro lugar não cria mais uma cópia sozinho: o Pink pergunta se é para continuar a mesma conversa ou abrir uma cópia (Esc = cópia, que não mistura mensagens).
+
+## [1.0.54] - 2026-12-04
+
+- O indicador de trabalhando na lateral volta a ser o círculo em linha girando (◜◠◝◞◡◟), a 150 ms; o círculo cheio e a bola foram descartados.
+
 ## [1.0.53] - 2026-12-04
 
 - As telas do motor (confiar na pasta, /resume, configurações, login, modelo, mensagens de status e erro) aparecem no idioma do Pink: português, espanhol ou inglês. Os textos vêm de um dicionário aplicado no build, que falha se um texto mudar de lugar.
 - Troca de idioma: PT · ES · EN no topo da lateral de sessões (um clique) ou `/idioma pt|es|en`. A escolha fica gravada, vale antes do idioma do Windows e passa para todas as sessões abertas em menos de um segundo; parte dos menus só muda ao reabrir o Pink.
 
 - Sessão de outro agente aberta pelo /resume abre como sessão em andamento: editor embaixo, sem a caixa no meio da tela e sem o "Nova sessão iniciada".
-- O círculo de trabalhando na lateral é um círculo cheio que gira (◐◓◑◒), bem maior que o arco de antes.
+- O indicador de trabalhando na lateral é um círculo cheio que gira (◐◓◑◒), bem maior que o arco de antes. (Na 1.0.54 virou uma bola.)
 - "+ nova sessão" na lateral lista embaixo só as sessões que não estão abertas; sessão de agente aparece com o primeiro pedido em vez de "(sem mensagens)".
 
 ## [1.0.52] - 2026-12-04

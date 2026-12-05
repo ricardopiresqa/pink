@@ -1226,8 +1226,9 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		const ref = parseExternal(value);
 		if (!ref) return false;
 		const item = ((hooks.__pinkExternalKnown ?? []) as External[]).find((entry) => entry.agent === ref.agent && entry.id === ref.id);
-		// o Claude grava no mesmo arquivo: aberto agora em outro lugar, a conversa continua numa cópia (--fork-session)
-		hooks.__pinkExternalPending = { ...ref, fork: ref.agent === "claude" && Boolean(item && inUse({ modified: freshModified(item) })), at: Date.now() };
+		// o Claude grava no mesmo arquivo: aberto agora em outro lugar, a pessoa escolhe entre a mesma conversa e uma cópia
+		// (--fork-session); a pergunta é feita no session_start (owner 2026-12-04: "a sessão tem que ser a mesma")
+		hooks.__pinkExternalPending = { ...ref, fork: false, busy: ref.agent === "claude" && Boolean(item && inUse({ modified: freshModified(item) })), at: Date.now() };
 		return true;
 	};
 
@@ -1239,7 +1240,13 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 			const agent = list().find((item: any) => item.name === chosen.agent);
 			if (!agent) ctx.ui?.notify?.(t(`${chosen.agent} não está instalado: não dá para retomar essa sessão.`, `${chosen.agent} no está instalado: no se puede retomar esa sesión.`, `${chosen.agent} is not installed: that session cannot be resumed.`), "warning");
 			else {
-				const last = readLast(); // o modelo e o esforço lembrados desse agente continuam valendo
+				if (chosen.busy && typeof ctx.ui?.select === "function") {
+						const same = t("Continuar a mesma conversa (não deixe aberta nos dois lugares)", "Continuar la misma conversación (no la dejes abierta en los dos lugares)", "Continue the same conversation (do not keep it open in both places)");
+						const copy = t("Abrir uma cópia (a original não muda)", "Abrir una copia (la original no cambia)", "Open a copy (the original stays as is)");
+						const picked = await ctx.ui.select(t("Esta sessão está aberta em outro lugar", "Esta sesión está abierta en otro lugar", "This session is open somewhere else"), [same, copy]);
+						chosen.fork = picked !== same; // Esc ou fechar = cópia, o caminho que não mistura mensagens
+					}
+					const last = readLast(); // o modelo e o esforço lembrados desse agente continuam valendo
 				const item = ((hooks.__pinkExternalKnown ?? []) as External[]).find((entry) => entry.agent === chosen.agent && entry.id === chosen.id);
 				const turns = item ? historyOf(item) : [];
 				// as últimas conversas na tela, no formato do /agente (owner 2026-12-04: "não carregou nada"); a resposta guarda o
