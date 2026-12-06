@@ -3,6 +3,10 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.60] - 2026-12-05
+
+- Turno que termina sem texto de resposta não fica mais em silêncio: o Pink mostra um aviso "O turno terminou sem resposta" com o motivo quando ele é conhecido (erro do provedor, limite de tokens de saída, parou depois de chamar ferramenta, só raciocinou). Turno com resposta e turno interrompido por você não mostram aviso. No subagente, o agente principal continua recebendo `Status: blocked` com o motivo (resposta vazia), como desde a 1.0.57.
+
 ## [1.0.59] - 2026-12-05
 
 - Pedido entre sessões tem estado: o `session_send` devolve um id e o pedido passa por na fila, rodando, concluído, falhou, interrompido ou cancelado. A ferramenta `session_request` consulta o estado (com o resultado ou o motivo) e `session_cancel` cancela o que ainda está na fila. Quando o pedido termina, a sessão que pediu recebe um aviso, sem abrir turno.

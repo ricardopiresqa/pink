@@ -52,6 +52,21 @@ export function shouldNotify({ on, focused, focusKnown, elapsed }) {
 	return focusKnown ? !focused : elapsed >= LONG_RUN_MS;
 }
 
+// Turno sem resposta (card 1dfwh7kja90, mecanismo 8 do OpenBot): a última mensagem do assistente da execução não tem texto.
+// Devolve o motivo (para o aviso) ou undefined quando houve resposta. Subagente não passa por aqui: o 1.0.57 devolve blocked.
+export function silentTurn(messages) {
+	const last = [...(Array.isArray(messages) ? messages : [])].reverse().find((message) => message?.role === "assistant");
+	if (!last) return undefined; // execução sem assistente (só mensagens de extensão): não é turno que falhou; erro de provedor vem como assistente com stopReason error
+	const parts = Array.isArray(last.content) ? last.content : [];
+	if (parts.some((part) => part?.type === "text" && String(part.text ?? "").trim())) return undefined;
+	if (last.stopReason === "aborted") return undefined; // interrompido pela pessoa: o motor já mostra
+	if (last.stopReason === "error") return `${t("erro do provedor", "error del proveedor", "provider error")}${last.errorMessage ? `: ${plain(last.errorMessage).slice(0, 300)}` : ""}`;
+	if (last.stopReason === "length") return t("o limite de tokens de saída acabou antes do texto", "el límite de tokens de salida se agotó antes del texto", "the output token limit ran out before the text");
+	if (parts.some((part) => part?.type === "toolCall")) return t("parou depois de chamar ferramenta, sem texto final", "se detuvo tras llamar a una herramienta, sin texto final", "stopped after a tool call, with no final text");
+	if (parts.some((part) => part?.type === "thinking")) return t("o modelo só raciocinou e terminou sem texto", "el modelo solo razonó y terminó sin texto", "the model only reasoned and finished without text");
+	return t("o modelo terminou sem texto", "el modelo terminó sin texto", "the model finished without text");
+}
+
 export function notifyExtension(pink, deps = {}) {
 	const { env = process.env, read = fs.readFileSync, write = fs.writeFileSync, mkdir = fs.mkdirSync, out = process.stdout, run = execFile, platform = process.platform, now = Date.now } = deps;
 	if (env.PINK_SUBAGENT) return;
@@ -91,8 +106,18 @@ export function notifyExtension(pink, deps = {}) {
 		if (!state.active || event?.aborted || !shouldNotify({ on, focused: state.focused, focusKnown: state.focusKnown, elapsed })) return;
 		send("Pink", t(`Terminou em ${path.basename(ctx?.cwd ?? process.cwd())}: pronto para o próximo pedido`, `Terminó en ${path.basename(ctx?.cwd ?? process.cwd())}: listo para el próximo pedido`, `Finished in ${path.basename(ctx?.cwd ?? process.cwd())}: ready for the next request`));
 	};
-	pink.on("agent_start", async () => started());
-	pink.on("agent_settled", async (event, ctx) => settled(event, ctx));
+	// motivo guardado no agent_end e mostrado só no agent_settled: a nova tentativa automática é agent_end + agent_start
+	let silent;
+	pink.on("agent_start", async () => { started(); silent = undefined; });
+	pink.on("agent_end", async (event) => { silent = silentTurn(event?.messages); });
+	pink.on("agent_settled", async (event, ctx) => {
+		const reason = event?.aborted ? undefined : silent;
+		silent = undefined;
+		settled(event, ctx);
+		try {
+			if (reason && ctx?.hasUI) ctx.ui?.notify?.(t(`O turno terminou sem resposta: ${reason}.`, `El turno terminó sin respuesta: ${reason}.`, `The turn ended with no answer: ${reason}.`), "warning");
+		} catch { /* tela fechando: o aviso não derruba o fim do turno */ }
+	});
 	// o /agente avisa pelo barramento (owner 2026-11-26: funciona como um modelo logado)
 	pink.events?.on?.("pink:agent_start", started);
 	pink.events?.on?.("pink:agent_settled", (data) => settled(data, data?.ctx));
