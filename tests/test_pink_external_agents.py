@@ -21,6 +21,8 @@ sys.path[:0] = [str(Path(__file__).resolve().parent)]
 
 from test_f50 import built, cli, package_dir  # noqa: E402, F401 - fixtures do pacote construido (cli: instalado com as dependências)
 
+ESC_COLOR = re.compile(r"\x1b\[[0-9;]*m")  # o brilho da etapa atual pinta letra por letra (shimmer): confere o texto sem as cores
+
 def KEEP(code: str) -> str:
     # remoteDb usa filho unref: o snippet precisa de um timer ativo até o fim, senão a consulta some
     return 'const __keep = setInterval(() => {}, 1000);\n' + code + '\nclearInterval(__keep);\n'
@@ -837,7 +839,7 @@ def test_agente_refuses_a_second_message_while_busy_picks_from_a_menu_and_turns_
     # owner 2026-11-29, como o Claude Code: embaixo da fila, como mandar já
     assert rows[2].strip() == "└ Na fila · ctrl+enter envia agora", rows
     # owner 2026-11-29: a etapa atual é a única linha animada e leva o tempo e os tokens; o "Trabalhando" saiu
-    assert "Interpretando solicitação" in rows[3] and "tokens)" in rows[3]
+    assert "Interpretando solicitação" in ESC_COLOR.sub("", rows[3]) and "tokens)" in ESC_COLOR.sub("", rows[3])
     assert rows[4] == ""  # linha vazia antes da caixa
     assert session["sendNowIdle"] is True and session["queueEnd"] is False  # a caixa sabe quando o agente trabalha (dicas esc/ctrl+enter)
     assert session["queued"] == ["devagar", "outra\n\ne mais"]  # a fila sai quando ele termina, numa mensagem só
@@ -869,7 +871,7 @@ def test_agente_shows_working_while_the_agent_answers_and_the_menu_goes_back_to_
     # o rastro de etapas vem antes do "Trabalhando" (ícone animado: confere o rótulo, o tempo e os tokens)
     assert key == "pink-agente-trabalhando" and placement == "aboveEditor" and line.endswith("|")  # o mesmo do Pink, com uma linha vazia antes da caixa
     rows = line.split("|")
-    assert re.search(r"Interpretando solicitação\.\.\. \(0s · ↓ 0 tokens\)", rows[0]) is not None
+    assert re.search(r"Interpretando solicitação\.\.\. \(0s · ↓ 0 tokens\)", ESC_COLOR.sub("", rows[0])) is not None
     assert "Trabalhando" not in line  # uma linha animada só (owner 2026-11-29)
     assert session["workingEnd"] == ["pink-agente-trabalhando", None, None]  # some quando a resposta chega
     assert session["back"] == ["continue", "Voltar ao Pink (desliga o claude)"]  # 1º item do menu com agente ligado
