@@ -3,6 +3,12 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.59] - 2026-12-05
+
+- Pedido entre sessões tem estado: o `session_send` devolve um id e o pedido passa por na fila, rodando, concluído, falhou, interrompido ou cancelado. A ferramenta `session_request` consulta o estado (com o resultado ou o motivo) e `session_cancel` cancela o que ainda está na fila. Quando o pedido termina, a sessão que pediu recebe um aviso, sem abrir turno.
+- Com `key`, reenviar o mesmo pedido à mesma sessão não roda de novo: devolve o estado ou o resultado que já existe.
+- Pedido que estava rodando e perdeu o sinal de vida (a outra sessão fechou ou caiu, ou ficou 30 minutos sem nenhuma atividade) passa a interrompido e quem pediu é avisado; `PINK_BUS_IDLE_MIN` muda o tempo. Registros de pedido saem depois de 24 horas.
+
 ## [1.0.58] - 2026-12-05
 
 - Modelo pequeno recebe menos ferramentas: com janela de contexto até 32768 (ou `PINK_TOOL_SEARCH=1`), o prompt leva só as essenciais (ler, comando, editar, escrever) e a `find_tools`, que devolve nome e assinatura das outras pelo termo e as carrega na hora. Ferramenta chamada com nome errado responde para usar a busca. Modelo grande fica como antes, e subagente também (já recebe a lista do agente); `PINK_TOOL_SEARCH=0` desliga e `PINK_TOOL_SEARCH_CTX` muda o limiar.
