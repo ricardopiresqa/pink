@@ -702,9 +702,12 @@ export default function (pink: any) {
 	pink.on?.("session_start", async (event: any, ctx: any) => {
 		// clique em MEUS AGENTES (pink-ui): no mux, abrir o agente só manda o sinal e acompanhar só abre uma janela, então
 		// nenhum dos dois precisa esperar a resposta terminar (owner 2026-12-04: o clique não abria com a principal ocupada)
+		// devolvem a promessa: ctx velho ("ctx is stale") rejeita e o pink-ui cai no comando, que usa o ctx atual (owner 2026-12-07:
+		// o clique num agente trabalhando não abria nada, o erro sumia no void)
 		(globalThis as any).__pinkAgentClick = {
-			open: process.env.PINK_MUX_CHILD === "1" ? (slug: string) => void open(ctx, slug) : undefined,
-			watch: (id: string, index: number) => void watch(ctx, id, index),
+			open: process.env.PINK_MUX_CHILD === "1" ? (slug: string) => open(ctx, slug) : undefined,
+			watch: (id: string, index: number) => watch(ctx, id, index),
+			watchIn: (other: any, id: string, index: number) => watch(other, id, index), // com o ctx de quem clicou
 		};
 		// membro chamado pelo líder (processo à parte): o --model dele pode não existir aqui; a reserva entra do mesmo jeito
 		const member = process.env.PINK_SUBAGENT_AGENT?.toLowerCase();
@@ -898,7 +901,7 @@ export default function (pink: any) {
 
 	// janela ao vivo de um subagente: atualiza sozinha; esc volta à conversa (nada muda de sessão)
 	const watch = async (ctx: any, id: string, index: number) => {
-		if (typeof ctx.ui?.custom !== "function" || (ctx.mode && ctx.mode !== "tui")) return;
+		if (typeof ctx.ui?.custom !== "function" || (ctx.mode && ctx.mode !== "tui")) return false;
 		await ctx.ui.custom((screen: any, theme: any, _keys: any, done: (value: any) => void) => {
 			const started = Date.now();
 			const timer = setInterval(() => screen?.requestRender?.(), 500);
@@ -936,7 +939,10 @@ export default function (pink: any) {
 		description: t("Vê ao vivo o que um subagente está fazendo; esc volta à conversa", "Ve en vivo lo que hace un subagente; esc vuelve a la conversación", "Watch live what a subagent is doing; esc goes back to the conversation"),
 		handler: async (args: string, ctx: any) => {
 			const [id, index] = String(args ?? "").trim().split(/\s+/);
-			if (id && index !== undefined) return watch(ctx, id, Number(index));
+			if (id && index !== undefined) {
+				if ((await watch(ctx, id, Number(index))) === false) ctx.ui?.notify?.(t("Não deu para abrir a janela do subagente nesta tela.", "No se pudo abrir la ventana del subagente en esta pantalla.", "Could not open the subagent window on this screen."), "warning");
+				return;
+			}
 			const running = globalThis.__pinkSubagentRunning?.() ?? [];
 			if (!running.length) return void ctx.ui?.notify?.(t("Nenhum subagente trabalhando agora.", "Ningún subagente trabajando ahora.", "No subagent is working right now."), "info");
 			const labels = running.map((item: any) => `${item.agent} · ${String(item.task ?? "").replace(/\s+/g, " ").slice(0, 60)}`);

@@ -1506,15 +1506,18 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 				const live = working?.live ?? (sub ? PINK.rightAgents?.[Number(sub.slice(4))]?.live : undefined);
 				const direct = globalThis.__pinkAgentClick;
 				if (live) {
-					if (direct?.watch) direct.watch(live.id, live.index);
-					else runCommand(`/acompanhar ${live.id} ${live.index}`);
+					// ctx velho rejeita calado (owner 2026-12-07: o clique não abria nada): tenta com o ctx desta tela, depois o comando
+					const command = () => runCommand(`/acompanhar ${live.id} ${live.index}`);
+					const again = () => (direct?.watchIn ? Promise.resolve().then(() => direct.watchIn(ctx, live.id, live.index)).then((ok) => ok === false && command(), command) : command());
+					if (direct?.watch) Promise.resolve().then(() => direct.watch(live.id, live.index)).then((ok) => ok === false && again(), again).catch(() => {});
+					else command();
 					return { handled: true };
 				}
 				if (event.y === hits.mcp) PINK.mcpOpen = !PINK.mcpOpen;
 				else if (event.y === hits.own) PINK.ownOpen = !PINK.ownOpen;
 				else if (own) {
 					const slug = PINK.own?.[Number(own.slice(4))]?.slug ?? "";
-					if (direct?.open && slug) direct.open(slug);
+					if (direct?.open && slug) Promise.resolve().then(() => direct.open(slug)).catch(() => runCommand(`/meus-agentes abrir ${slug}`)).catch(() => {});
 					else runCommand(`/meus-agentes abrir ${slug}`);
 				}
 				else if (event.y === hits.ownAdd) runCommand("/meus-agentes novo");

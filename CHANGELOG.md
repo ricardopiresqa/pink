@@ -3,6 +3,10 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.61] - 2026-12-07
+
+- Clique em MEUS AGENTES num agente que está trabalhando volta a abrir a janela ao vivo. Antes, com a sessão trocada ou recarregada, o atalho usava um contexto vencido e o erro sumia sem aviso; agora ele tenta de novo com a tela atual e, se ainda falhar, roda `/acompanhar`. O mesmo plano B vale para abrir a conversa de um agente.
+
 ## [1.0.60] - 2026-12-05
 
 - Turno que termina sem texto de resposta não fica mais em silêncio: o Pink mostra um aviso "O turno terminou sem resposta" com o motivo quando ele é conhecido (erro do provedor, limite de tokens de saída, parou depois de chamar ferramenta, só raciocinou). Turno com resposta e turno interrompido por você não mostram aviso. No subagente, o agente principal continua recebendo `Status: blocked` com o motivo (resposta vazia), como desde a 1.0.57.
