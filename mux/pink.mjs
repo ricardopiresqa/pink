@@ -290,6 +290,15 @@ export const waitsForYou = (session) => !session.exited && Boolean(session.atten
 const DONE_BG = "48;2;92;66;24"; // âmbar escuro: terminou
 const ASK_BG = "48;2;104;30;76"; // rosa escuro: pergunta ou permissão
 
+// título da aba do terminal: o mesmo círculo da lateral girando enquanto alguma sessão trabalha e, quando termina, o ✳
+// verde (emoji) até a pessoa voltar ao Pink (owner 2026-12-08)
+export const tabBusy = (sessions) => sessions.some((session) => !session.exited && isWorking(session));
+export function tabTitle(sessions, frame, folder, done = false) {
+	const name = String(folder ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, "");
+	const mark = tabBusy(sessions) ? `${SPIN[frame % SPIN.length]} ` : done ? "✳️ " : "";
+	return `${mark}Pink - ${name}`;
+}
+
 export function icon(session, frame) {
 	if (session.exited) return "×";
 	if (session.program?.state === "blocked") return "?";
@@ -796,6 +805,9 @@ async function main() {
 	};
 
 	let langChecked = 0;
+	let lastTab = "";
+	let tabWasBusy = false;
+	let tabDone = false; // terminou e a pessoa ainda não voltou (tecla, clique ou foco limpa)
 	const render = () => {
 		pending = undefined;
 		// /idioma numa sessão grava o arquivo: a lateral relê a cada meio segundo, como as sessões
@@ -835,6 +847,12 @@ async function main() {
 		if (view && !confirm) text += `\x1b[${view.caret.y + 1};${side + 2 + view.caret.x}H\x1b[?25h`;
 		else if (current && !view && !hidden && !confirm) text += `\x1b[${buffer.cursorY + 1};${side + 2 + buffer.cursorX}H\x1b[?25h`;
 		else text += "\x1b[?25l";
+		const busyNow = tabBusy(sessions);
+		if (busyNow) tabDone = false;
+		else if (tabWasBusy) tabDone = true;
+		tabWasBusy = busyNow;
+		const tab = tabTitle(sessions, frame, folder, tabDone);
+		if (tab !== lastTab) { text += `\x1b]0;${tab}\x07`; lastTab = tab; }
 		out.write(`${text}\x1b[?2026l`);
 	};
 	const schedule = () => {
@@ -959,7 +977,7 @@ async function main() {
 		for (const session of sessions) {
 			try { session.child.kill(); } catch { /* já saiu */ }
 		}
-		out.write(`${MOUSE_OFF}${FOCUS_OFF}\x1b[?2004l\x1b[?1l\x1b[0m\x1b[?25h\x1b[?1049l`);
+		out.write(`${MOUSE_OFF}${FOCUS_OFF}\x1b[?2004l\x1b[?1l\x1b[0m\x1b[?25h\x1b[?1049l\x1b]0;\x07`); // título vazio: a aba volta ao nome do shell
 		// a última sessão saiu com erro (provedor errado, configuração): a mensagem dela fica no terminal, como no Pink sem lateral
 		// shortcut: só a tela visível (scrollback 0); erro maior que a tela perde o começo
 		if (code && last) {
@@ -1162,7 +1180,7 @@ async function main() {
 	}
 	out.write(`\x1b[?1049h\x1b[2J\x1b[?25l${MOUSE_ON}${FOCUS_ON}`);
 	watchMux();
-	process.on("exit", () => finished || out.write(`${MOUSE_OFF}${FOCUS_OFF}\x1b[?2004l\x1b[?1l\x1b[?25h\x1b[?1049l`)); // finish já restaurou e pode ter escrito o erro
+	process.on("exit", () => finished || out.write(`${MOUSE_OFF}${FOCUS_OFF}\x1b[?2004l\x1b[?1l\x1b[?25h\x1b[?1049l\x1b]0;\x07`)); // finish já restaurou e pode ter escrito o erro
 	process.on("SIGTERM", () => { quittingAll = true; finish(143); });
 	process.on("SIGHUP", () => { quittingAll = true; finish(129); }); // janela do terminal fechada: guarda as abertas como "sair do Pink"
 	process.stdin.setRawMode(true);
@@ -1172,6 +1190,7 @@ async function main() {
 	let carry = "";
 	let carryTimer;
 	const onInput = (chunk) => {
+		if (tabDone) { tabDone = false; schedule(); }
 		clearTimeout(carryTimer);
 		let data = carry + chunk;
 		carry = "";

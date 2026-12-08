@@ -3,6 +3,10 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.68] - 2026-12-08
+
+- Aba do terminal: enquanto alguma sessão trabalha, o título mostra o mesmo círculo girando da lateral (`◜ Pink - pasta`); quando termina, mostra `✳️ Pink - pasta` até você voltar ao Pink (tecla, clique ou foco). Ao sair, a aba volta ao nome do shell.
+
 ## [1.0.67] - 2026-12-08
 
 - Permissões: regras por regex (`bash(/^git (push|reset)/)`, com flags) e por parâmetro da chamada (`mcp__thoth__board_move(status=concluido*)`, `web_fetch(url=/evil\.com/)`), em allow, ask e deny. Regex inválida torna a regra inválida (sem tela, nada roda até corrigir). `bash(command=padrão)` vale como `bash(padrão)`.
