@@ -4,7 +4,7 @@
   "package_json": {
     "set": {
       "name": "@thothdev/pink",
-      "version": "1.0.65",
+      "version": "1.0.66",
       "description": "Open-source AI coding agent for the terminal that also drives Claude Code, Codex, OpenCode and other agents, with parallel sessions, visible plan and changes, and real undo.",
       "keywords": ["ai", "ai-agent", "ai-coding", "coding-agent", "coding-assistant", "agentic-ai", "llm", "cli", "tui", "terminal", "developer-tools", "claude-code", "codex", "opencode", "gemini", "qwen", "mcp", "multi-agent"],
       "homepage": "https://pink.thothdev.ia.br",
@@ -104,6 +104,14 @@
     {
       "from": "extensions/pink-side.ts",
       "to": "extensions/pink-side.ts"
+    },
+    {
+      "from": "extensions/pink-diff-vivo.ts",
+      "to": "extensions/pink-diff-vivo.ts"
+    },
+    {
+      "from": "extensions/pink-automacao.ts",
+      "to": "extensions/pink-automacao.ts"
     },
     {
       "from": "extensions/pink-notify.ts",
@@ -2457,7 +2465,7 @@
       "id": "builtin-ui-extension",
       "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
       "find": "resolvedExtensionPaths=resolveCliPaths(cwd,parsed.extensions)",
-      "replace": "resolvedExtensionPaths=[path5.join(getPackageDir(),\"extensions\",\"pink-permissions.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-hooks.ts\"),...process.env.PINK_NO_BUILTIN_UI?[]:[path5.join(getPackageDir(),\"extensions\",\"pink-ui.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-recap.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-side.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-notify.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-natives.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-web.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-shell-bg.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-agente.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-memory.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-sessions-bus.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-loop.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-skills.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-context.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-goal.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-usage.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-worktree.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-lsp.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-rules.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-review.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-skill-propose.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-sandbox.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-tela.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-microfone.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-equipe.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-gateway.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-local-ai.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-tool-search.ts\")],path5.join(getPackageDir(),\"examples\",\"extensions\",\"subagent\",\"index.ts\"),path5.join(getPackageDir(),\"examples\",\"extensions\",\"questionnaire.ts\"),...(resolveCliPaths(cwd,parsed.extensions)??[])]",
+      "replace": "resolvedExtensionPaths=[path5.join(getPackageDir(),\"extensions\",\"pink-permissions.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-hooks.ts\"),...process.env.PINK_NO_BUILTIN_UI?[]:[path5.join(getPackageDir(),\"extensions\",\"pink-ui.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-recap.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-side.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-diff-vivo.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-automacao.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-notify.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-natives.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-web.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-shell-bg.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-agente.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-memory.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-sessions-bus.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-loop.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-skills.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-context.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-goal.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-usage.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-worktree.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-lsp.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-rules.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-review.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-skill-propose.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-sandbox.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-tela.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-microfone.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-equipe.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-gateway.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-local-ai.ts\"),path5.join(getPackageDir(),\"extensions\",\"pink-tool-search.ts\")],path5.join(getPackageDir(),\"examples\",\"extensions\",\"subagent\",\"index.ts\"),path5.join(getPackageDir(),\"examples\",\"extensions\",\"questionnaire.ts\"),...(resolveCliPaths(cwd,parsed.extensions)??[])]",
       "count": 1
     },
     {

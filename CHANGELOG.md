@@ -3,6 +3,15 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.66] - 2026-12-08
+
+- `/diff`: painel ao vivo com o que mudou na pasta, atualizado enquanto o agente trabalha.
+- `/automacao` (ou `/automation`): tarefas agendadas que rodam enquanto o Pink estiver aberto (intervalo mínimo de 5 minutos, até 20 automações; se o Pink estava fechado na hora, roda uma vez ao reabrir).
+- `/goal <condição> [--check "<comando>"]`: o agente continua até cumprir a meta; com `--check`, o comando decide.
+- `/usage`: consumo de tokens e custo da sessão.
+- `/worktree novo|status|sair`: trabalha num branch `pink/<nome>` isolado e volta com merge.
+- Hooks novos: UserPromptSubmit, PreCompact, Notification e SubagentStop.
+
 ## [1.0.65] - 2026-12-08
 
 - Resumo ao voltar: depois de 2 minutos ou mais fora do terminal ou da sessão, o Pink mostra uma nota com o que mudou (arquivos alterados, erros, subagentes e jobs que terminaram, se o agente terminou ou espera você). Não mostra nada se nada mudou. `/recap` mostra a qualquer hora. Só conta arquivos escritos pelas ferramentas de escrita e edição, não os alterados por comandos do shell.
