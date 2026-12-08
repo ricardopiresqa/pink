@@ -3,6 +3,12 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.65] - 2026-12-08
+
+- Resumo ao voltar: depois de 2 minutos ou mais fora do terminal ou da sessão, o Pink mostra uma nota com o que mudou (arquivos alterados, erros, subagentes e jobs que terminaram, se o agente terminou ou espera você). Não mostra nada se nada mudou. `/recap` mostra a qualquer hora. Só conta arquivos escritos pelas ferramentas de escrita e edição, não os alterados por comandos do shell.
+- `/side` e `/btw`: pergunta rápida em paralelo, que não entra no histórico nem interrompe o turno. A resposta aparece num painel que o esc fecha. Uma por vez, com limite de 60 s.
+- No mux, as sessões passam a receber o foco do terminal; uma sessão em segundo plano que termina avisa na hora, em vez de esperar 20 s.
+
 ## [1.0.64] - 2026-12-08
 
 - Agente com modelo `opencode/…` também recebe as skills marcadas (antes só a conversa direta e a equipe recebiam).

@@ -20,6 +20,8 @@ const ACTIVE_BG = "48;2;73;36;61";
 // cliques, roda e arrasto em SGR (a sessão rola e seleciona texto com eles); Shift+arrastar seleciona pelo terminal
 const MOUSE_ON = "\x1b[?1000h\x1b[?1002h\x1b[?1006h";
 const MOUSE_OFF = "\x1b[?1006l\x1b[?1002l\x1b[?1000l";
+// owner 2026-12-08: o foco da janela vai só para a sessão ativa (CSI I/O), como o terminal avisa; o resumo ao voltar lê isso
+const FOCUS_ON = "\x1b[?1004h", FOCUS_OFF = "\x1b[?1004l", FOCUS_IN = "\x1b[I", FOCUS_OUT = "\x1b[O";
 // no Windows o ConPTY consome o pedido de mouse do Pink e o terminal virtual nunca o vê: repassa sempre
 const ALWAYS_FORWARD_MOUSE = process.platform === "win32";
 const SUBCOMMANDS = new Set(["install", "uninstall", "remove", "update", "list", "auth", "mcp", "config"]);
@@ -847,11 +849,15 @@ async function main() {
 	};
 
 	const keys = {}; // estado da colagem entre pedaços (parseKeys)
+	let outerFocus = true; // a janela do terminal está com o foco
+	const sendFocus = (session, on) => { try { session.child.write(on ? FOCUS_IN : FOCUS_OUT); } catch { /* pty já fechado */ } };
 	const select = (index) => {
 		if (!sessions.length) return;
 		keys.pasting = false; // um fim de colagem perdido não pode desligar os cliques para sempre
+		const before = sessions[active];
 		active = (index + sessions.length) % sessions.length;
 		sessions[active].attention = false;
+		if (before && before !== sessions[active]) { sendFocus(before, false); if (outerFocus) sendFocus(sessions[active], true); } // o foco segue a sessão ativa
 		cache = [];
 		schedule();
 	};
@@ -953,7 +959,7 @@ async function main() {
 		for (const session of sessions) {
 			try { session.child.kill(); } catch { /* já saiu */ }
 		}
-		out.write(`${MOUSE_OFF}\x1b[?2004l\x1b[?1l\x1b[0m\x1b[?25h\x1b[?1049l`);
+		out.write(`${MOUSE_OFF}${FOCUS_OFF}\x1b[?2004l\x1b[?1l\x1b[0m\x1b[?25h\x1b[?1049l`);
 		// a última sessão saiu com erro (provedor errado, configuração): a mensagem dela fica no terminal, como no Pink sem lateral
 		// shortcut: só a tela visível (scrollback 0); erro maior que a tela perde o começo
 		if (code && last) {
@@ -1154,9 +1160,9 @@ async function main() {
 			if (!sessions.length) return runPlain();
 		}
 	}
-	out.write(`\x1b[?1049h\x1b[2J\x1b[?25l${MOUSE_ON}`);
+	out.write(`\x1b[?1049h\x1b[2J\x1b[?25l${MOUSE_ON}${FOCUS_ON}`);
 	watchMux();
-	process.on("exit", () => finished || out.write(`${MOUSE_OFF}\x1b[?2004l\x1b[?1l\x1b[?25h\x1b[?1049l`)); // finish já restaurou e pode ter escrito o erro
+	process.on("exit", () => finished || out.write(`${MOUSE_OFF}${FOCUS_OFF}\x1b[?2004l\x1b[?1l\x1b[?25h\x1b[?1049l`)); // finish já restaurou e pode ter escrito o erro
 	process.on("SIGTERM", () => { quittingAll = true; finish(143); });
 	process.on("SIGHUP", () => { quittingAll = true; finish(129); }); // janela do terminal fechada: guarda as abertas como "sair do Pink"
 	process.stdin.setRawMode(true);
@@ -1179,6 +1185,12 @@ async function main() {
 		handle(data);
 	};
 	const handle = (data) => {
+		if (data.includes(FOCUS_IN) || data.includes(FOCUS_OUT)) { // foco da janela: não é tecla, vai só como foco para a sessão ativa
+			outerFocus = data.lastIndexOf(FOCUS_IN) > data.lastIndexOf(FOCUS_OUT);
+			data = data.split(FOCUS_IN).join("").split(FOCUS_OUT).join("");
+			if (sessions[active]) sendFocus(sessions[active], outerFocus);
+			if (!data) return;
+		}
 		const parts = parseKeys(data, keys);
 		if (confirm) {
 			const mice = parts.filter((part) => part.mouse);
