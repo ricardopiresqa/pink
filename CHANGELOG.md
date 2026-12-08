@@ -3,6 +3,11 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.62] - 2026-12-08
+
+- A barra do topo mostra o medidor de contexto (tokens e % da janela) sempre que cabe, também com o Pink pela metade da tela; sem espaço, o medidor encolhe antes de sumir.
+- Clicar em um agente seu que está trabalhando em segundo plano não abre mais uma sessão vazia: mostra há quanto tempo ele trabalha e em quê. Passos ao vivo só existem para subagentes em primeiro plano.
+
 ## [1.0.61] - 2026-12-07
 
 - Clique em MEUS AGENTES num agente que está trabalhando volta a abrir a janela ao vivo. Antes, com a sessão trocada ou recarregada, o atalho usava um contexto vencido e o erro sumia sem aviso; agora ele tenta de novo com a tela atual e, se ainda falhar, roda `/acompanhar`. O mesmo plano B vale para abrir a conversa de um agente.

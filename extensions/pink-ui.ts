@@ -635,9 +635,17 @@ export function topBar({ theme, width, rows, data }) {
 	// o modo do agente (Build edita, Plano só lê); o Thoth é outro produto e não entra no topo
 	let right = theme.fg("accent", (AGENTS[data.agent]?.label ?? "Build").toUpperCase());
 	const ctx = data.context;
-	if (width >= TWO_COLUMNS && ctx?.tokens != null && ctx.window) {
+	if (ctx?.tokens != null && ctx.window) {
 		// o que havia de bom nos dois (owner 2026-11-29): o medidor do topo e, da antiga seção CONTEXTO, "tokens" em destaque e "de"
-		right += `${sep}${meter({ theme, percent: ctx.percent, cells: 14 })} ${theme.fg("accent", `${kTokens(ctx.tokens)} tokens`)}${theme.fg("muted", ` · ${Math.round(ctx.percent ?? 0)}% ${t("de", "de", "of")} ${kTokens(ctx.window)}`)}`;
+		// aparece sempre que cabe na linha (owner 2026-12-08: com o Pink na metade da tela sumia havendo espaço); sem espaço, o medidor encolhe
+		const info = `${theme.fg("accent", `${kTokens(ctx.tokens)} tokens`)}${theme.fg("muted", ` · ${Math.round(ctx.percent ?? 0)}% ${t("de", "de", "of")} ${kTokens(ctx.window)}`)}`;
+		for (const cells of [14, 6, 0]) {
+			const piece = `${sep}${cells ? `${meter({ theme, percent: ctx.percent, cells })} ` : ""}${info}`;
+			if (visible(` ${left}`) + visible(`${right}${piece} `) + 2 <= width) {
+				right += piece;
+				break;
+			}
+		}
 	}
 	const line = footerLine({ theme, width, left: ` ${left}`, right: `${right} ` });
 	return barRows(rows) > 1 ? [line, theme.fg("borderMuted", "─".repeat(width))] : [line];
@@ -1513,7 +1521,15 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 					else command();
 					return { handled: true };
 				}
-				if (event.y === hits.mcp) PINK.mcpOpen = !PINK.mcpOpen;
+				// trabalhando em segundo plano (sem passos ao vivo): não abre sessão vazia; mostra o que há (owner 2026-12-08)
+					const busy = mine ? PINK.rightAgents?.find((item) => (!item.mark || item.mark === "●") && String(item.agent ?? "").toLowerCase() === mine) : undefined;
+					if (busy) {
+						const task = String(busy.task ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+						const since = busy.clock ?? elapsedLabel(Date.now() - busy.started);
+						ctx.ui.notify?.(t(`${busy.agent} está trabalhando há ${since}: ${task || "sem descrição"}. Em segundo plano não há passos ao vivo; o resultado chega aqui quando ele terminar (/subagentes lista ou cancela).`, `${busy.agent} está trabajando desde hace ${since}: ${task || "sin descripción"}. En segundo plano no hay pasos en vivo; el resultado llega aquí al terminar (/subagentes lista o cancela).`, `${busy.agent} has been working for ${since}: ${task || "no description"}. Background work has no live steps; the result arrives here when it finishes (/subagentes lists or cancels).`), "info");
+						return { handled: true };
+					}
+					if (event.y === hits.mcp) PINK.mcpOpen = !PINK.mcpOpen;
 				else if (event.y === hits.own) PINK.ownOpen = !PINK.ownOpen;
 				else if (own) {
 					const slug = PINK.own?.[Number(own.slice(4))]?.slug ?? "";
