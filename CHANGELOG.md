@@ -3,6 +3,11 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.67] - 2026-12-08
+
+- Permissões: regras por regex (`bash(/^git (push|reset)/)`, com flags) e por parâmetro da chamada (`mcp__thoth__board_move(status=concluido*)`, `web_fetch(url=/evil\.com/)`), em allow, ask e deny. Regex inválida torna a regra inválida (sem tela, nada roda até corrigir). `bash(command=padrão)` vale como `bash(padrão)`.
+- Permissões: `git -C pasta push` é lido como `git push`, então uma regra de `git push` não é contornada por opção antes do subcomando.
+
 ## [1.0.66] - 2026-12-08
 
 - `/diff`: painel ao vivo com o que mudou na pasta, atualizado enquanto o agente trabalha.

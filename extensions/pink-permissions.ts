@@ -5,6 +5,8 @@
 //     { "allow": ["bash(npm test*)"], "ask": ["bash(git push*)"], "deny": ["read(.env*)", "bash(curl*)", "mcp__x"] }
 //   "ferramenta" (qualquer chamada dela) ou "ferramenta(padrão)": glob (* e **) sobre cada trecho do comando
 //   (bash/powershell, dividido em ; && || | & e quebra de linha) ou sobre o caminho (read/write/edit).
+//   Padrão /regex/flags também vale: "bash(/^git (push|reset)/)". Por parâmetro, em qualquer ferramenta que não seja
+//   shell: "mcp__thoth__board_move(status=concluido*)" ou "web_fetch(url=/evil\\.com/)" (glob ou /regex/ sobre o campo).
 //   Ordem: deny > ask > allow > padrão do Pink. deny/ask valem se QUALQUER trecho casar; allow só se TODOS casarem e o
 //   comando não tiver $( ) nem crase.
 // - Sem tela (-p, json, rpc), o que pede confirmação é recusado, com o motivo para o modelo.
@@ -36,6 +38,8 @@ export function segments(command) {
 			let tokens = s.split(/\s+/);
 			while (tokens.length > 1 && (/^(rtk|command|exec|nohup|time)$/i.test(tokens[0]) || /^\w+=/.test(tokens[0]))) tokens = tokens.slice(1);
 			tokens[0] = program(tokens[0]);
+			// git -C dir push vira "git push": regra de prefixo não é contornada por opção antes do subcomando
+			if (/^git$/i.test(tokens[0])) tokens = ["git", ...gitArgs(tokens)];
 			return tokens.join(" ");
 		});
 }
@@ -98,9 +102,22 @@ export function globToRegExp(glob, forPath) {
 	return new RegExp(`^${out}$`, "is");
 }
 
+// padrão /regex/flags (ex.: bash(/^git (push|reset)/)); regex inválida torna a regra inválida (fecha, não some)
+const REGEX_PATTERN = /^\/([\s\S]+)\/([a-z]*)$/;
+const regexOf = (pattern) => {
+	const m = REGEX_PATTERN.exec(pattern.trim());
+	if (!m) return undefined;
+	try { return new RegExp(m[1], m[2]); } catch { return null; }
+};
+
 export function parseRule(rule) {
 	const m = /^\s*([\w.:-]+)\s*(?:\(([\s\S]*)\))?\s*$/.exec(String(rule));
-	return m ? { tool: m[1].toLowerCase(), pattern: m[2] } : undefined;
+	if (!m) return undefined;
+	const raw = m[2]?.trim() ?? "";
+	// regra por parâmetro: ferramenta(campo=padrão); o regex vale no padrão depois do "="
+	const inner = /^\w+\s*=\s*([\s\S]*)$/.exec(raw)?.[1] ?? raw;
+	if (regexOf(inner) === null) return undefined;
+	return { tool: m[1].toLowerCase(), pattern: m[2] };
 }
 
 // o alvo da regra: o comando, ou o caminho relativo à pasta (barras normais, sem o @ de menção nem ponto/espaço final)
@@ -120,15 +137,27 @@ export function targetOf(toolName, input, cwd) {
 
 const patternMatches = (pattern, toolName, target) => {
 	const forPath = FILES.has(toolName);
+	const regex = regexOf(pattern);
+	if (regex) return regex.test(target);
 	const re = globToRegExp(pattern.trim(), forPath);
 	return re.test(target) || (forPath && re.test(target.split("/").pop() ?? ""));
 };
 
 // kind "allow" exige todos os trechos; "deny"/"ask" basta um
-export function matches(rule, toolName, target, kind = "deny") {
+// input: parâmetros da chamada; regra ferramenta(campo=padrão) olha esse campo (qualquer ferramenta que não seja shell)
+export function matches(rule, toolName, target, kind = "deny", input = undefined) {
 	const parsed = parseRule(rule);
 	if (!parsed || parsed.tool !== String(toolName).toLowerCase()) return false;
 	if (parsed.pattern === undefined || parsed.pattern.trim() === "*") return true;
+	// bash(command=padrão) = o mesmo que bash(padrão); sem isso o deny escrito assim ficaria inerte
+	if (SHELLS.has(toolName)) parsed.pattern = parsed.pattern.replace(/^\s*command\s*=\s*/, "");
+	if (!SHELLS.has(toolName) && input && typeof input === "object") {
+		const pm = /^\s*(\w+)\s*=\s*([\s\S]*)$/.exec(parsed.pattern);
+		if (pm && Object.hasOwn(input, pm[1])) {
+			const value = input[pm[1]];
+			return patternMatches(pm[2], "param", typeof value === "string" ? value : JSON.stringify(value) ?? "");
+		}
+	}
 	if (target === undefined) return false;
 	if (!SHELLS.has(toolName)) return patternMatches(parsed.pattern, toolName, target);
 	const parts = segments(target);
@@ -157,8 +186,8 @@ export function loadRules(files, read = fs.readFileSync) {
 }
 
 // decide: { action: "allow" | "ask" | "deny", why }
-export function decide(rules, toolName, target) {
-	const hit = (kind) => rules[kind].find((rule) => matches(rule, toolName, target, kind));
+export function decide(rules, toolName, target, input = undefined) {
+	const hit = (kind) => rules[kind].find((rule) => matches(rule, toolName, target, kind, input));
 	let rule;
 	if ((rule = hit("deny"))) return { action: "deny", why: t(`regra deny ${rule}`, `regla deny ${rule}`, `deny rule ${rule}`) };
 	if ((rule = hit("ask"))) return { action: "ask", why: t(`regra ask ${rule}`, `regla ask ${rule}`, `ask rule ${rule}`) };
@@ -215,10 +244,10 @@ export function permissions(pink, deps = {}) {
 		}
 		// "permitir tudo" (/modo tudo, /permissoes): só as regras deny que a pessoa escreveu ainda bloqueiam
 		if (globalThis.__pinkPermissionMode === "all") {
-			const rule = rules.deny.find((item) => matches(item, toolName, target, "deny"));
+			const rule = rules.deny.find((item) => matches(item, toolName, target, "deny", event?.input));
 			return rule ? { block: true, reason: t(`Bloqueado pelas permissões do Pink: regra deny ${rule}`, `Bloqueado por los permisos de Pink: regla deny ${rule}`, `Blocked by Pink permissions: deny rule ${rule}`) } : undefined;
 		}
-		let { action, why } = decide(rules, toolName, target);
+		let { action, why } = decide(rules, toolName, target, event?.input);
 		// modo "pergunta tudo" (alt+m, pink-ui): o que só lê segue livre; o resto confirma, mesmo com allow (deny continua valendo)
 		if (action === "allow" && globalThis.__pinkPermissionMode === "ask" && !readsOnly(pink, toolName)) {
 			action = "ask";
