@@ -65,8 +65,9 @@ def test_outro_nome_segue_abrindo_a_conversa_do_meu_agente(clique: dict) -> None
     assert clique["outroNome"]["typed"] == ["/meus-agentes abrir tradutor"]
 
 
-def test_sem_live_segue_abrindo_a_conversa(clique: dict) -> None:
-    assert clique["semLive"]["typed"] == ["/meus-agentes abrir revisor"]
+def test_sem_live_nao_abre_sessao_vazia(clique: dict) -> None:
+    # 1.0.62: trabalhando em segundo plano (sem passos ao vivo) só avisa; abrir a conversa mostrava uma sessão nova vazia
+    assert clique["semLive"]["typed"] == []
 
 
 def test_clique_em_sub_continua_como_antes(clique: dict) -> None:

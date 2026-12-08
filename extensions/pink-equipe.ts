@@ -58,13 +58,13 @@ export function renderAgentFile(agent: { name: string; purpose: string; model: s
 }
 
 // leitura simples do cabeçalho (só valores de uma linha); o corpo são as instruções
-export function parseAgentFile(text: string): { name?: string; description?: string; model?: string; color?: string; fallback?: string; body: string } {
+export function parseAgentFile(text: string): { name?: string; description?: string; model?: string; color?: string; fallback?: string; skills?: string; body: string } {
 	const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(String(text).replace(/^﻿/, ""));
 	if (!match) return { body: String(text) };
 	const out: any = { body: match[2].trim() };
 	for (const line of match[1].split(/\r?\n/)) {
 		const kv = /^([a-zA-Z]+):\s*(.*)$/.exec(line);
-		if (!kv || !["name", "description", "model", "color", "fallback"].includes(kv[1])) continue;
+		if (!kv || !["name", "description", "model", "color", "fallback", "skills"].includes(kv[1])) continue;
 		let value = kv[2].trim();
 		if (value.startsWith('"')) {
 			try {
@@ -78,9 +78,51 @@ export function parseAgentFile(text: string): { name?: string; description?: str
 	return out;
 }
 
-export type OwnAgent = { slug: string; file: string; name: string; description: string; model?: string; fallback?: string[]; color: string; body: string };
+export type OwnAgent = { slug: string; file: string; name: string; description: string; model?: string; fallback?: string[]; skills?: string[]; color: string; body: string };
 // "a/b, c/d" → ["a/b", "c/d"]: a reserva fica numa linha do cabeçalho, em ordem
 export const splitList = (value?: string) => String(value ?? "").split(",").map((item) => item.trim()).filter(Boolean);
+
+// -- skills do agente (owner 2026-12-08): as SKILL.md que o Pink já carregou; o agente segue as marcadas em todo pedido.
+// Só o nome vai para o cabeçalho; o arquivo sai do que o Pink carregou (nunca de um caminho digitado), então não há ".." nem link.
+export const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
+export const MAX_SKILLS = 5; // mesmo limite da reserva
+export const MAX_SKILLS_TEXT = 20 * 1024; // todo o texto de skills somado ao prompt em cada pedido
+const SKILL_FILE_MAX = 256 * 1024; // arquivo maior que isso não é skill de prompt
+
+// as skills instaladas no Pink (carregadas pelo loader): nome e arquivo SKILL.md de cada uma
+export function installedSkills(commands: any[] = []): { name: string; file: string }[] {
+	return commands
+		.filter((item) => item?.source === "skill" && String(item.name).startsWith("skill:"))
+		.map((item) => ({ name: String(item.name).slice(6).toLowerCase(), file: String(item.sourceInfo?.path ?? "") }))
+		.filter((item) => SKILL_NAME.test(item.name) && path.basename(item.file) === "SKILL.md" && !item.file.split(/[\\/]/).includes(".."));
+}
+
+// o texto das skills marcadas, dentro do limite; a que não existe, não se lê ou não cabe vai em "missing" (aviso, sem quebrar)
+export function skillsText(names: string[] = [], commands: any[] = []): { text: string; missing: string[] } {
+	const found = installedSkills(commands);
+	const parts: string[] = [];
+	const missing: string[] = [];
+	let left = MAX_SKILLS_TEXT;
+	for (const name of names.slice(0, MAX_SKILLS)) {
+		const skill = found.find((item) => item.name === String(name).trim().toLowerCase());
+		let body = "";
+		try {
+			if (skill && fs.statSync(skill.file).size <= SKILL_FILE_MAX) body = fs.readFileSync(skill.file, "utf8").trim();
+		} catch {
+			body = ""; // arquivo sumiu ou ilegível: vai no aviso
+		}
+		if (!skill || !body || left <= 0) {
+			missing.push(String(name));
+			continue;
+		}
+		const cut = body.length > left ? `${body.slice(0, left)}\n[…]` : body;
+		left -= cut.length;
+		// nada dentro da skill fecha o bloco antes da hora (mesma regra do corpo do agente)
+		parts.push(`<meu-skill name="${skill.name}">\n${cut.replace(/<\/?(meu-agente|meu-skill)/gi, (tag) => tag.replace("<", "‹"))}\n</meu-skill>`);
+	}
+	const text = parts.length ? `<skills-do-agente>\n${t("Siga estas skills sempre, em toda resposta, como parte das suas regras:", "Sigue estas skills siempre, en cada respuesta, como parte de tus reglas:", "Always follow these skills, in every answer, as part of your rules:")}\n${parts.join("\n")}\n</skills-do-agente>` : "";
+	return { text, missing };
+}
 
 export function listOwnAgents(dir = agentsDir()): OwnAgent[] {
 	let names: string[] = [];
@@ -99,7 +141,7 @@ export function listOwnAgents(dir = agentsDir()): OwnAgent[] {
 			// editado à mão: a mesma regra da tela (nada escondido, nem escape de terminal, nem quebra de linha) — Phaedra
 			if ([parsed.name, parsed.description].some((text) => HIDDEN.test(text) || /[\r\n]/.test(text))) continue;
 			const slug = file.slice(0, -3);
-			out.push({ slug, file: full, name: parsed.name, description: parsed.description, model: parsed.model, fallback: splitList(parsed.fallback), color: parsed.color && COLOR_NAMES.includes(parsed.color) ? parsed.color : COLOR_NAMES[out.length % COLOR_NAMES.length], body: parsed.body });
+			out.push({ slug, file: full, name: parsed.name, description: parsed.description, model: parsed.model, fallback: splitList(parsed.fallback), skills: splitList(parsed.skills).filter((item) => SKILL_NAME.test(item)).slice(0, MAX_SKILLS), color: parsed.color && COLOR_NAMES.includes(parsed.color) ? parsed.color : COLOR_NAMES[out.length % COLOR_NAMES.length], body: parsed.body });
 		} catch {
 			// arquivo ilegível: segue sem ele
 		}
@@ -282,7 +324,7 @@ export function failedEntry(context: any): { id: string; error: string } | undef
 	return id ? { id, error: String(last.errorMessage ?? "erro") } : undefined;
 }
 
-export function setField(file: string, key: "name" | "model" | "fallback", value: string): void {
+export function setField(file: string, key: "name" | "model" | "fallback" | "skills", value: string): void {
 	const current = fs.readFileSync(file, "utf8");
 	const line = `${key}: ${JSON.stringify(value)}`;
 	const re = new RegExp(`^${key}:.*$`, "m");
@@ -331,7 +373,7 @@ function writeTeams(teams: Record<string, Team>, file: string) {
 const reply = (text: string, isError = false) => ({ content: [{ type: "text", text }], details: undefined, isError });
 const noScreen = t("Sem tela para a pessoa aprovar: nada foi criado. Peça para ela usar /meus-agentes.", "Sin pantalla para que la persona apruebe: no se creó nada. Pide que use /meus-agentes.", "No screen for the person to approve: nothing was created. Ask them to use /meus-agentes.");
 
-export function agentTools(env = process.env) {
+export function agentTools(env = process.env, commands: () => any[] = () => []) {
 	const dir = () => agentsDir(env);
 	const findBy = (agents: OwnAgent[], key: string) => agents.find((item) => item.slug === slugify(key) || item.name.toLowerCase() === String(key).trim().toLowerCase());
 	return [
@@ -345,6 +387,7 @@ export function agentTools(env = process.env) {
 				model: Type.String({ description: "provider/id of an available model, e.g. openai-codex/gpt-6.1" }),
 				instructions: Type.Optional(Type.String({ description: "the agent's rules and way of working (markdown); no secrets" })),
 				fallback: Type.Optional(Type.Array(Type.String(), { description: "backup models in order (provider/id, available), used when the main model fails" })),
+				skills: Type.Optional(Type.Array(Type.String(), { description: `names of skills already installed in Pink that this agent must always follow (up to ${MAX_SKILLS})` })),
 			}),
 			async execute(_id: string, params: any, _signal?: AbortSignal, _onUpdate?: any, ctx?: any) {
 				const available = (ctx?.modelRegistry?.getAvailable?.() ?? []).map(modelRef).filter(Boolean);
@@ -354,14 +397,19 @@ export function agentTools(env = process.env) {
 				if (missing.length) return reply(`Reserva indisponível: ${missing.join(", ")}. Use um destes: ${available.slice(0, 40).join(", ")}`, true);
 				const error = validateAgent({ name: params?.name, purpose: params?.purpose, model: params?.model }, listOwnAgents(dir()).map((item) => item.slug));
 				if (error) return reply(error, true);
+				const installed = installedSkills(commands()).map((item) => item.name);
+				const skills = [...new Set<string>((Array.isArray(params?.skills) ? params.skills : []).map((item: any) => String(item).trim().toLowerCase()))].slice(0, MAX_SKILLS);
+				const unknown = skills.filter((name) => !installed.includes(name));
+				if (unknown.length) return reply(`Skill não instalada no Pink: ${unknown.join(", ")}. Instaladas: ${installed.slice(0, 40).join(", ") || "nenhuma"}`, true);
 				const instructions = String(params?.instructions ?? "").trim();
 				if (instructions.length > MAX_BODY || looksSecret(instructions)) return reply(t(`✗ Instruções com segredo ou acima de ${MAX_BODY} caracteres.`, `✗ Instrucciones con secreto o de más de ${MAX_BODY} caracteres.`, `✗ Instructions with a secret or over ${MAX_BODY} characters.`), true);
 				if (!ctx?.hasUI || typeof ctx?.ui?.confirm !== "function") return reply(noScreen, true);
-				const ok = await ctx.ui.confirm(t("Criar este agente?", "¿Crear este agente?", "Create this agent?"), `${params.name}\n${t("Para que serve", "Para qué sirve", "What it is for")}: ${params.purpose}\n${t("Modelo", "Modelo", "Model")}: ${params.model}${fallback.length ? `\n${t("Reserva", "Reserva", "Backup")}: ${fallback.join(" → ")}` : ""}${instructions ? `\n\n${instructions.slice(0, 1500)}${instructions.length > 1500 ? "\n…" : ""}` : ""}`);
+				const ok = await ctx.ui.confirm(t("Criar este agente?", "¿Crear este agente?", "Create this agent?"), `${params.name}\n${t("Para que serve", "Para qué sirve", "What it is for")}: ${params.purpose}\n${t("Modelo", "Modelo", "Model")}: ${params.model}${fallback.length ? `\n${t("Reserva", "Reserva", "Backup")}: ${fallback.join(" → ")}` : ""}${skills.length ? `\nSkills: ${skills.join(", ")}` : ""}${instructions ? `\n\n${instructions.slice(0, 1500)}${instructions.length > 1500 ? "\n…" : ""}` : ""}`);
 				if (!ok) return reply("A pessoa não aprovou: nada foi criado. Pergunte o que mudar.");
 				const saved = saveOwnAgent({ name: params.name, purpose: params.purpose, model: params.model }, dir());
 				if (!saved.ok) return reply(saved.error, true);
 				if (fallback.length) setField(saved.agent.file, "fallback", fallback.join(", "));
+				if (skills.length) setField(saved.agent.file, "skills", skills.join(", "));
 				if (instructions) {
 					const failed = setInstructions(saved.agent.file, instructions);
 					if (failed) return reply(`Agente criado, mas as instruções não foram gravadas: ${failed}`, true);
@@ -443,13 +491,13 @@ export function ownAgentsPrompt(agents: Pick<OwnAgent, "name" | "description">[]
 	)}\n</meus-agentes>`;
 }
 
-export function agentPrompt(systemPrompt: string, agent: Pick<OwnAgent, "name" | "description" | "body">): string {
+export function agentPrompt(systemPrompt: string, agent: Pick<OwnAgent, "name" | "description" | "body">, skills = ""): string {
 	const head = t(`Nesta conversa você atua como o agente "${agent.name}", criado pela pessoa. Para que serve: ${agent.description}`, `En esta conversación actúas como el agente "${agent.name}", creado por la persona. Para qué sirve: ${agent.description}`, `In this conversation you act as the agent "${agent.name}", created by the user. What it is for: ${agent.description}`);
 	// nada (cabeçalho ou corpo) fecha o bloco antes da hora, e o corpo não passa de MAX_BODY a cada pedido (Phaedra: LL-02 e LL-07)
 	const safe = (text: string) => text.replace(/<\/?meu-agente/gi, (tag) => tag.replace("<", "‹"));
 	const body = safe(agent.body);
 	const cut = body.length > MAX_BODY ? `${body.slice(0, MAX_BODY)}\n[…]` : body;
-	return `${systemPrompt}\n\n<meu-agente>\n${safe(head)}\n\n${cut}\n</meu-agente>`;
+	return `${systemPrompt}\n\n<meu-agente>\n${safe(head)}\n\n${cut}\n</meu-agente>${skills ? `\n\n${skills}` : ""}`;
 }
 
 // janela "Novo agente" no centro da tela (Renoir): Nome, Para que serve, Modelo de IA; tab/enter avançam, no modelo setas e
@@ -742,7 +790,7 @@ export default function (pink: any) {
 	});
 
 	// subagente não tem tela para a pessoa aprovar
-	if (!process.env.PINK_SUBAGENT) for (const tool of agentTools()) pink.registerTool?.(tool);
+	if (!process.env.PINK_SUBAGENT) for (const tool of agentTools(process.env, () => pink.getCommands?.() ?? [])) pink.registerTool?.(tool);
 
 	const rename = async (ctx: any, agent: OwnAgent) => {
 		const name = (await ctx.ui?.input?.(t(`Novo nome de ${agent.name}`, `Nuevo nombre de ${agent.name}`, `New name for ${agent.name}`), agent.name))?.trim();
@@ -787,6 +835,28 @@ export default function (pink: any) {
 		setField(agent.file, "fallback", chain.join(", "));
 		fresh();
 		ctx.ui?.notify?.(chain.length ? t(`Se ${agent.model ?? "o modelo"} falhar, ${agent.name} segue em ${chain.join(" → ")}.`, `Si ${agent.model ?? "el modelo"} falla, ${agent.name} sigue en ${chain.join(" → ")}.`, `If ${agent.model ?? "the model"} fails, ${agent.name} goes on with ${chain.join(" → ")}.`) : t(`${agent.name} usa a reserva do Pink principal.`, `${agent.name} usa la reserva de Pink principal.`, `${agent.name} uses main Pink's backup.`), "info");
+	};
+
+	// skills do agente: escolhidas uma a uma entre as instaladas no Pink até "Pronto" (o mesmo jeito da reserva)
+	const changeSkills = async (ctx: any, agent: OwnAgent) => {
+		const installed = installedSkills(pink.getCommands?.() ?? []).map((item) => item.name);
+		if (!installed.length) return void ctx.ui?.notify?.(t("Nenhuma skill instalada no Pink. Instale uma skill (pasta com SKILL.md em ~/.pink/agent/skills ou .pink/skills no projeto) e abra de novo.", "Ninguna skill instalada en Pink. Instala una skill (carpeta con SKILL.md en ~/.pink/agent/skills o .pink/skills en el proyecto) y vuelve a abrir.", "No skill installed in Pink. Install one (a folder with SKILL.md in ~/.pink/agent/skills or .pink/skills in the project) and open this again."), "warning");
+		const chosen: string[] = [];
+		const done = t("✓ Pronto", "✓ Listo", "✓ Done");
+		const none = t("✗ Nenhuma skill", "✗ Ninguna skill", "✗ No skill");
+		for (;;) {
+			const left = installed.filter((name) => !chosen.includes(name));
+			const head = chosen.length ? `${t("Skills", "Skills", "Skills")} ${agent.name}: ${chosen.join(", ")}` : `${t("Skills", "Skills", "Skills")} ${agent.name} (${t("hoje", "hoy", "now")}: ${(agent.skills ?? []).join(", ") || "—"})`;
+			const pick = await ctx.ui?.select?.(head, [...(chosen.length ? [done] : [none]), ...left]);
+			if (!pick) return;
+			if (pick === none) break;
+			if (pick === done) break;
+			chosen.push(pick);
+			if (!left.length || chosen.length >= MAX_SKILLS) break;
+		}
+		setField(agent.file, "skills", chosen.join(", "));
+		fresh();
+		ctx.ui?.notify?.(chosen.length ? t(`${agent.name} passa a seguir: ${chosen.join(", ")} (vale já na próxima mensagem).`, `${agent.name} pasa a seguir: ${chosen.join(", ")} (vale desde el próximo mensaje).`, `${agent.name} will now follow: ${chosen.join(", ")} (from the next message).`) : t(`${agent.name} sem skills próprias.`, `${agent.name} sin skills propias.`, `${agent.name} has no skills of its own.`), "info");
 	};
 
 	// a reserva de quem está respondendo: membro chamado pelo líder (processo à parte), sessão de um agente ou o Pink principal
@@ -857,12 +927,25 @@ export default function (pink: any) {
 		ctx.ui?.notify?.(t(`${agent.name} apagado.`, `${agent.name} borrado.`, `${agent.name} deleted.`), "info");
 	};
 
+	// texto das skills marcadas no agente; a que sumiu avisa uma vez por pedido e o agente segue sem ela
+	const skillsFor = (agent: OwnAgent, ctx: any): string => {
+		// "missing" também junta a skill que não coube no limite de tamanho; o aviso diz as duas coisas
+		const { text, missing } = skillsText(agent.skills ?? [], pink.getCommands?.() ?? []);
+		if (missing.length) ctx?.ui?.notify?.(t(`${agent.name}: skill não carregada, ausente ou grande demais (${missing.join(", ")}). Instale a skill no Pink ou tire da lista em MEUS AGENTES › Skills do agente.`, `${agent.name}: skill no encontrada (${missing.join(", ")}). Instala la skill en Pink o quítala de la lista en MIS AGENTES › Skills del agente.`, `${agent.name}: skill not found (${missing.join(", ")}). Install the skill in Pink or remove it from the list in MY AGENTS › Agent skills.`), "warning");
+		return text;
+	};
 	// instruções relidas a cada pedido: editar o arquivo vale na próxima mensagem
 	pink.on?.("before_agent_start", (event: any, ctx: any) => {
 		const branch = ctx.sessionManager?.getBranch?.() ?? [];
 		const slug = boundAgent(branch);
 		if (!slug) {
-			if (process.env.PINK_SUBAGENT) return undefined; // membro chamado pelo líder não chama os outros
+			if (process.env.PINK_SUBAGENT) {
+				// membro chamado pelo líder não chama os outros, mas segue as skills marcadas nele (owner 2026-12-08)
+				const named = process.env.PINK_SUBAGENT_AGENT?.toLowerCase();
+				const member = named ? own().find((item) => item.name.toLowerCase() === named) : undefined;
+				const loaded = member?.skills?.length ? skillsFor(member, ctx) : "";
+				return loaded ? { systemPrompt: `${event.systemPrompt}\n\n${loaded}` } : undefined;
+			}
 			const extra = ownAgentsPrompt(own());
 			return extra ? { systemPrompt: `${event.systemPrompt}\n\n${extra}` } : undefined;
 		}
@@ -870,7 +953,7 @@ export default function (pink: any) {
 		const agent = agents.find((item) => item.slug === slug);
 		if (!agent) return undefined;
 		const team = readTeams()[boundTeam(branch) ?? ""];
-		const prompt = agentPrompt(event.systemPrompt, agent);
+		const prompt = agentPrompt(event.systemPrompt, agent, agent.skills?.length ? skillsFor(agent, ctx) : "");
 		return { systemPrompt: team ? `${prompt}\n\n${teamPrompt(team, agents)}` : prompt };
 	});
 
@@ -997,7 +1080,9 @@ export default function (pink: any) {
 			const name = t("Renomear", "Renombrar", "Rename");
 			const drop = t("Apagar", "Borrar", "Delete");
 			const backup = t("Modelo reserva", "Modelo de reserva", "Backup model");
-			const next = await ctx.ui?.select?.(agent.name, [talk, rules, swap, backup, name, drop]);
+			const skills = t("Skills do agente", "Skills del agente", "Agent skills");
+				const next = await ctx.ui?.select?.(agent.name, [talk, rules, skills, swap, backup, name, drop]);
+				if (next === skills) return changeSkills(ctx, agent);
 			if (next === backup) return changeFallback(ctx, agent);
 			if (next === talk) return open(ctx, agent.slug);
 			if (next === rules) return edit(ctx, agent);

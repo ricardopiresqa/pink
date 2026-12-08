@@ -3,6 +3,10 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.63] - 2026-12-08
+
+- Skills por agente: em MEUS AGENTES, o agente ganhou a opção "Skills do agente". Você marca (até 5) as skills já instaladas no Pink, e o agente passa a seguir o texto delas em todo pedido, na conversa direta e quando o líder da equipe o chama. Skill ausente ou grande demais vira aviso, sem quebrar o agente. A ferramenta `agente_criar` também aceita `skills`.
+
 ## [1.0.62] - 2026-12-08
 
 - A barra do topo mostra o medidor de contexto (tokens e % da janela) sempre que cabe, também com o Pink pela metade da tela; sem espaço, o medidor encolhe antes de sumir.
