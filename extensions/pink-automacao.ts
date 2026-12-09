@@ -33,8 +33,9 @@ export function readAutomations(file = automationsFile()): { items: Automation[]
 	let raw: string;
 	try {
 		raw = fs.readFileSync(file, "utf8");
-	} catch {
-		return { items: [], invalid: [] };
+	} catch (error: any) {
+		// só "não existe" é lista vazia; sem permissão ou disco com erro, ninguém grava por cima do arquivo
+		return error?.code === "ENOENT" ? { items: [], invalid: [] } : { items: [], invalid: [], blocked: file };
 	}
 	try {
 		const list = JSON.parse(raw)?.automacoes;
@@ -157,11 +158,11 @@ export function createAutomations(pink: any, { now = Date.now, setTimer = setTim
 		blocked = read.blocked;
 		loaded = true;
 		if (read.broken) say(t(`A lista de automações estava corrompida; guardada em ${read.broken}.`, `La lista de automaciones estaba dañada; se guardó en ${read.broken}.`, `The automation list was corrupted; saved to ${read.broken}.`), "warning");
-		if (read.blocked) say(t(`A lista de automações está corrompida e não consegui movê-la. Corrija ou apague ${read.blocked}; até lá nada é gravado.`, `La lista de automaciones está dañada y no pude moverla. Corrige o borra ${read.blocked}; hasta entonces no se guarda nada.`, `The automation list is corrupted and could not be moved. Fix or delete ${read.blocked}; nothing is saved until then.`), "error");
+		if (read.blocked) say(t(`Não consegui ler a lista de automações (sem permissão ou corrompida): ${read.blocked}. Corrija o arquivo; até lá nada é gravado.`, `No pude leer la lista de automaciones (sin permiso o dañada): ${read.blocked}. Corrige el archivo; hasta entonces no se guarda nada.`, `Could not read the automation list (no permission or corrupted): ${read.blocked}. Fix the file; nothing is saved until then.`), "error");
 		if (read.invalid.length) say(t(`Automações inválidas ignoradas (seguem no arquivo): ${read.invalid.map((item: any) => item?.id ?? "?").join(", ")}.`, `Automaciones no válidas ignoradas (siguen en el archivo): ${read.invalid.map((item: any) => item?.id ?? "?").join(", ")}.`, `Invalid automations ignored (kept in the file): ${read.invalid.map((item: any) => item?.id ?? "?").join(", ")}.`), "warning");
 	};
 	const persist = () => {
-		if (blocked) return say(t(`Não gravei as automações: ${blocked} está corrompido. Corrija ou apague o arquivo e reabra o Pink.`, `No guardé las automaciones: ${blocked} está dañado. Corrige o borra el archivo y reabre Pink.`, `Did not save the automations: ${blocked} is corrupted. Fix or delete the file and reopen Pink.`), "error");
+		if (blocked) return say(t(`Não gravei as automações: não consigo ler ${blocked} (sem permissão ou corrompido). Corrija o arquivo e reabra o Pink.`, `No guardé las automaciones: no puedo leer ${blocked} (sin permiso o dañado). Corrige el archivo y reabre Pink.`, `Did not save the automations: cannot read ${blocked} (no permission or corrupted). Fix the file and reopen Pink.`), "error");
 		try {
 			saveAutomations(items, file, invalid);
 		} catch (error: any) {
@@ -217,7 +218,16 @@ export function createAutomations(pink: any, { now = Date.now, setTimer = setTim
 	const runDue = () => {
 		if (busy || ctx?.isIdle?.() === false || ctx?.hasPendingMessages?.()) return;
 		const at = now();
-		const due = items.find((item) => (runNow.has(item.id) || (item.enabled && item.nextRun <= at)) && sameFolder(item.cwd, here()));
+		const pick = () => items.find((item) => (runNow.has(item.id) || (item.enabled && item.nextRun <= at)) && sameFolder(item.cwd, here()));
+		if (!pick()) return;
+		// outra janela do Pink na mesma pasta pode já ter rodado (e gravado o próximo horário): relê antes de disparar
+		// shortcut: duas janelas no mesmo milissegundo ainda podem disparar juntas; trava de arquivo se virar problema
+		const read = readAutomations(file);
+		if (!read.blocked && !read.broken) {
+			items = read.items;
+			invalid = read.invalid;
+		}
+		const due = pick();
 		if (due) fire(due, at);
 	};
 	const tick = () => {

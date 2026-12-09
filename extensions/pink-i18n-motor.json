@@ -1,5 +1,5 @@
 {
- "_sobre": "Textos do motor (Pi) traduzidos no build por tools/i18n_motor.py (card 1dfwh7kj793). strings: chave = texto em inglês ({0}, {1}... no lugar das expressões); files = ocorrências esperadas por chunk do bundle (o build falha se mudar). allow: texto visível que fica em inglês, com o motivo.",
+ "_sobre": "Textos do motor (upstream) traduzidos no build por tools/i18n_motor.py (card 1dfwh7kj793). strings: chave = texto em inglês ({0}, {1}... no lugar das expressões); files = ocorrências esperadas por chunk do bundle (o build falha se mudar). allow: texto visível que fica em inglês, com o motivo.",
  "strings": {
   "A bash command is already running. Press Esc to cancel it first.": {
    "kind": "plain",

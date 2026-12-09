@@ -81,6 +81,7 @@ export function createGoal(pink: any, { now = Date.now, setTimer = setTimeout, c
 	let goal: Goal | undefined;
 	let timer: any;
 	let watchdog: any;
+	let deadline: any; // limite de tempo da meta vale também para uma rodada travada, não só entre rodadas
 	let ctx: any;
 	const later = (fn: () => void, ms: number) => {
 		const handle = setTimer(fn, ms);
@@ -106,7 +107,8 @@ export function createGoal(pink: any, { now = Date.now, setTimer = setTimeout, c
 	const stop = (why?: string, level = "info") => {
 		if (timer) clearTimer(timer);
 		if (watchdog) clearTimer(watchdog);
-		timer = watchdog = undefined;
+		if (deadline) clearTimer(deadline);
+		timer = watchdog = deadline = undefined;
 		const had = goal;
 		goal = undefined;
 		show();
@@ -135,6 +137,17 @@ export function createGoal(pink: any, { now = Date.now, setTimer = setTimeout, c
 			watchdog = undefined;
 			if (goal === g && g.running && g.round === round && ctx?.isIdle?.() && !ctx?.hasPendingMessages?.()) stop(t("a rodada não começou (modelo ou chave?)", "la ronda no empezó (¿modelo o clave?)", "the round did not start (model or key?)"), "warning");
 		}, START_CHECK_MS);
+		if (deadline) clearTimer(deadline);
+		deadline = later(() => {
+			deadline = undefined;
+			if (goal !== g || !g.running || g.round !== round) return;
+			try {
+				ctx?.abort?.();
+			} catch {
+				/* sessão saindo */
+			}
+			stop(t(`limite de ${g.maxMinutes} min no meio da rodada; /goal de novo para continuar`, `límite de ${g.maxMinutes} min en medio de la ronda; /goal otra vez para continuar`, `limit of ${g.maxMinutes} min in the middle of a round; use /goal again to continue`), "warning");
+		}, Math.max(1000, g.startedAt + g.maxMinutes * 60000 - now()));
 	};
 	const fire = () => {
 		timer = undefined;

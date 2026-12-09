@@ -8,11 +8,10 @@ import path from "node:path";
 
 const file = process.argv[2];
 // the extension is TypeScript-named plain JavaScript: load it as a module through a temporary .mjs copy
-const copy = file.replace(/\.ts$/, ".driver.mjs");
-fs.copyFileSync(file, copy);
-const ui = await import(pathToFileURL(copy).href);
-fs.unlinkSync(copy);
+const ui = await import(pathToFileURL(file).href);
 
+// pink falso parcial: o que não foi dado vira no-op (registerCommand, registerTool... que o pink-ui chama no default)
+const quiet = (partial) => new Proxy(partial, { get: (target, key) => (key in target ? target[key] : () => undefined) });
 const theme = { fg: (name, text) => `<${name}>${text}</>`, bg: (name, text) => `[${name}]${text}[/]` };
 const plain = { fg: (_n, t) => t, bg: (_n, t) => t };
 const out = {};
@@ -214,7 +213,8 @@ out.labels = {
 };
 out.printMode = (() => {
 	let called = false;
-	const pi = { on: (name, fn) => (called = { name, fn }) };
+	// pink falso: on registra; qualquer outro método (registerCommand, registerTool...) é no-op
+	const pi = new Proxy({ on: (name, fn) => (called = { name, fn }) }, { get: (target, key) => (key in target ? target[key] : () => undefined) });
 	ui.default(pi);
 	return { subscribed: called && called.name };
 })();
@@ -223,7 +223,7 @@ out.printMode = (() => {
 out.opencode = (() => {
 	const commands = [];
 	const events = [];
-	ui.default({ on: (name) => events.push(name), registerCommand: (name) => commands.push(name) });
+	ui.default(quiet({ on: (name) => events.push(name), registerCommand: (name) => commands.push(name) }));
 	const palette = ui.paletteItems([{ name: "lateral", description: "x" }, { name: "minha", description: "Do usuário" }, { name: "undo", description: "dup" }]);
 	return {
 		commands: commands.sort(),
@@ -330,7 +330,7 @@ out.thinking = [ui.thinkingLabel(6300), ui.thinkingLabel(undefined)];
 out.stale = { empty: ui.live(() => { throw new Error("stale"); }, [])(), passThrough: ui.live(() => { throw new Error("stale"); }, (line) => line)("x"), ok: ui.live((a) => a * 2, 0)(21) };
 out.language = await (async () => {
 	const handlers = {};
-	ui.default({ on: (name, fn) => (handlers[name] = fn), registerCommand() {} });
+	ui.default(quiet({ on: (name, fn) => (handlers[name] = fn), registerCommand() {} }));
 	const build = await handlers.before_agent_start({ systemPrompt: "BASE" });
 	ui.PINK.agent = "plan";
 	const plan = await handlers.before_agent_start({ systemPrompt: "BASE" });
@@ -491,7 +491,7 @@ out.run = (() => {
 out.wiring = await (async () => {
 	const handlers = {};
 	const fake = { on: (name, fn) => (handlers[name] ??= []).push(fn) };
-	ui.default(fake);
+	ui.default(quiet(fake));
 	const emit = async (name, event, ctx) => { for (const fn of handlers[name] ?? []) await fn(event, ctx); };
 	const working = [];
 	const ctx = { mode: "print", cwd: os.tmpdir(), ui: { setWorkingMessage: (text) => working.push(text ?? null) }, sessionManager: { getLeafEntry: () => undefined } };
@@ -517,10 +517,7 @@ out.wiring = await (async () => {
 // pink-natives.ts (card 1dfwh7kffk2): ferramentas opcionais com um pi falso, sem rede nem binários
 out.natives = await (async () => {
 	const nativesFile = path.join(path.dirname(file), "pink-natives.ts");
-	const nativesCopy = nativesFile.replace(/\.ts$/, ".driver.mjs");
-	fs.copyFileSync(nativesFile, nativesCopy);
-	const natives = await import(pathToFileURL(nativesCopy).href);
-	fs.unlinkSync(nativesCopy);
+	const natives = await import(pathToFileURL(nativesFile).href);
 	const bin = path.join(os.tmpdir(), "pink-fake-bin");
 	const cwd = path.join(os.tmpdir(), "pink-fake-project");
 	const here = path.join(os.tmpdir(), "pink-fake-pkg", "node_modules", "@thothdev", "pink", "extensions");
@@ -647,7 +644,7 @@ out.natives = await (async () => {
 // a pink-ui e o Ponytail no mesmo before_agent_start: nenhum força o prompt, as duas seções chegam (achado 1 do Argus)
 out.prompt = await (async () => {
 	const handlers = [];
-	ui.default({ on: (name, fn) => name === "before_agent_start" && handlers.push(fn) });
+	ui.default(quiet({ on: (name, fn) => name === "before_agent_start" && handlers.push(fn) }));
 	handlers.push(async (event) => { event.systemPromptOptions.sections.ponytail = "LAZY"; });
 	const event = { systemPrompt: "BASE", systemPromptOptions: { sections: {} } };
 	const results = [];
@@ -657,10 +654,7 @@ out.prompt = await (async () => {
 // pink-permissions.ts (card 1dfwh7kfmqp): regras allow/ask/deny e o padrão do Pink, com um pi falso
 out.permissions = await (async () => {
 	const permFile = path.join(path.dirname(file), "pink-permissions.ts");
-	const permCopy = permFile.replace(/\.ts$/, ".driver.mjs");
-	fs.copyFileSync(permFile, permCopy);
-	const perm = await import(pathToFileURL(permCopy).href);
-	fs.unlinkSync(permCopy);
+	const perm = await import(pathToFileURL(permFile).href);
 	const cwd = path.join(os.tmpdir(), "pink-fake-project");
 	const agent = path.join(os.tmpdir(), "pink-fake-agent-perm");
 	const make = (files, { hasUI = false, trusted = true, pick = "Negar" } = {}) => {
@@ -723,10 +717,7 @@ out.permissions = await (async () => {
 // pink-hooks.ts (card 1dfwh7kfmqq): hooks.json com comandos de verdade (node -e)
 out.hooks = await (async () => {
 	const hooksFile = path.join(path.dirname(file), "pink-hooks.ts");
-	const hooksCopy = hooksFile.replace(/\.ts$/, ".driver.mjs");
-	fs.copyFileSync(hooksFile, hooksCopy);
-	const h = await import(pathToFileURL(hooksCopy).href);
-	fs.unlinkSync(hooksCopy);
+	const h = await import(pathToFileURL(hooksFile).href);
 	// card 1dfwh7kg7r1: a queda deixa a causa em crash.log; saída normal (código 0) não escreve nada
 	const crashDir = path.join(os.tmpdir(), "pink-crash-agent");
 	fs.rmSync(crashDir, { recursive: true, force: true });
@@ -797,10 +788,7 @@ out.hooks = await (async () => {
 // pink-notify.ts (card 1dfwh7kfmqr): foco pelo terminal, comando por sistema, liga/desliga
 out.notify = await (async () => {
 	const nFile = path.join(path.dirname(file), "pink-notify.ts");
-	const nCopy = nFile.replace(/\.ts$/, ".driver.mjs");
-	fs.copyFileSync(nFile, nCopy);
-	const n = await import(pathToFileURL(nCopy).href);
-	fs.unlinkSync(nCopy);
+	const n = await import(pathToFileURL(nFile).href);
 	const make = (env = {}, saved) => {
 		const handlers = {}, commands = {}, writes = [], runs = [], written = [];
 		let input, clock = 0;
@@ -850,10 +838,7 @@ out.notify = await (async () => {
 // pink-web.ts (card 1dfwh7kfmqy): busca hospedada só na OpenAI; web_search/web_fetch locais com fetch falso
 out.web = await (async () => {
 	const wFile = path.join(path.dirname(file), "pink-web.ts");
-	const wCopy = wFile.replace(/\.ts$/, ".driver.mjs");
-	fs.copyFileSync(wFile, wCopy);
-	const w = await import(pathToFileURL(wCopy).href);
-	fs.unlinkSync(wCopy);
+	const w = await import(pathToFileURL(wFile).href);
 	const page = (body, { status = 200, type = "text/html; charset=utf-8", url = "https://ex.com/p" } = {}) => async () => ({ ok: status < 400, status, url, headers: new Headers({ "content-type": type }), body: new Blob([body]).stream(), text: async () => body });
 	const handlers = {}, tools = {};
 	w.webExtension({ on: (name, fn) => (handlers[name] ??= []).push(fn), registerTool: (t) => { tools[t.name] = t; } }, { env: {}, fetchImpl: page("<html><title>T &amp; U</title><script>x()</script><p>Oi <b>mundo</b></p><a href=\"https://a.b/c\">link</a></html>") });
@@ -901,10 +886,7 @@ out.web = await (async () => {
 		entities: w.htmlToText("<p>&#225;&#xE9; &lt;b&gt; &bogus;</p><li>um</li><a href='https://s.q/x'>simples</a>").text,
 		permissions: await (async () => {
 			const pFile = path.join(path.dirname(file), "pink-permissions.ts");
-			const pCopy = pFile.replace(/\.ts$/, ".webdriver.mjs");
-			fs.copyFileSync(pFile, pCopy);
-			const perm = await import(pathToFileURL(pCopy).href);
-			fs.unlinkSync(pCopy);
+			const perm = await import(pathToFileURL(pFile).href);
 			const rules = { allow: [], ask: [], deny: [] };
 			const d = (url, r = rules) => perm.decide(r, "web_fetch", perm.targetOf("web_fetch", { url }, os.tmpdir())).action;
 			return [d("https://docs.python.org/3/"), d("https://evil.tld/?d=" + "x".repeat(80)), d("https://evil.tld/", { ...rules, deny: ["web_fetch(https://evil.tld/*)"] })];

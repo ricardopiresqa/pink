@@ -118,11 +118,22 @@ def test_teto_de_tempo_para_ao_fim_da_rodada(obs):
     assert "limite de 1 min" in obs["g6_note_text"]
 
 
-@pytest.mark.xfail(strict=False, reason="risco documentado: teto de tempo só vale ao fim da rodada (rodada travada não para)")
-def test_risco_rodada_travada_sem_teto_de_tempo(obs):
-    # observado: após 3 h de rodada sem agent_settled, a meta segue rodando. Não é bug de produto isolado,
-    # mas quem trava a rodada fica preso até /goal cancelar.
+def test_rodada_travada_para_no_prazo(obs):
+    # corrigido: o deadline de send() para a meta no prazo mesmo sem agent_settled (antes ficava rodando)
     assert obs["g7_running_after_3h_no_settle"] is False
+
+
+def test_deadline_no_meio_da_rodada_aborta_e_avisa(obs):
+    assert obs["g22_abort_calls"] == 1
+    assert obs["g22_state_cleared"] is True
+    assert obs["g22_note_level"] == "warning"
+    assert "limite de 1 min no meio da rodada" in obs["g22_note"]
+
+
+def test_deadline_cancelado_quando_a_rodada_termina_antes(obs):
+    assert obs["g23_abort_after_done"] == 0
+    assert obs["g23_timers_left"] == 0
+    assert obs["g23_state_cleared"] is True
 
 
 # parada e pausa
@@ -191,7 +202,8 @@ def test_runcheck_comando_inexistente_nao_lanca(obs):
 
 
 def test_shutdown_cancela_timers(obs):
-    assert obs["g18_timers_before_shutdown"] == 1
+    # watchdog da rodada + deadline do limite de tempo
+    assert obs["g18_timers_before_shutdown"] == 2
     assert obs["g18_timers_after_shutdown"] == 0
     assert obs["g18_state_after_shutdown"] is True
 

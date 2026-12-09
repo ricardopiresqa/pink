@@ -3,6 +3,13 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.69] - 2026-12-09
+
+- `/goal`: o limite de minutos agora corta também uma rodada travada no meio (antes só valia entre rodadas).
+- `/automacao`: arquivo sem permissão de leitura não é mais tratado como lista vazia (nada é gravado por cima); antes de disparar, relê o arquivo para não repetir o que outra janela do Pink na mesma pasta já rodou; mensagem diz "sem permissão ou corrompida" em vez de só "corrompida".
+- Aba do terminal: fechar ou derrubar uma sessão que trabalhava não mostra mais o ✳️; o relógio do círculo para quando a sessão encerra.
+- Testes: os drivers do f50 e do layout carregam o `.ts` direto (os 42 erros antigos sumiram) e as expectativas foram atualizadas.
+
 ## [1.0.68] - 2026-12-08
 
 - Aba do terminal: enquanto alguma sessão trabalha, o título mostra o mesmo círculo girando da lateral (`◜ Pink - pasta`); quando termina, mostra `✳️ Pink - pasta` até você voltar ao Pink (tecla, clique ou foco). Ao sair, a aba volta ao nome do shell.

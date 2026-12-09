@@ -4,10 +4,7 @@ import { pathToFileURL } from "node:url";
 import fs from "node:fs";
 
 const file = process.argv[2];
-const copy = file.replace(/\.ts$/, ".layout.driver.mjs");
-fs.copyFileSync(file, copy);
-const ui = await import(pathToFileURL(copy).href);
-fs.unlinkSync(copy);
+const ui = await import(pathToFileURL(file).href);
 
 const plain = { fg: (_n, text) => text, bg: (_n, text) => text };
 const out = { noColorSet: process.env.NO_COLOR !== undefined };

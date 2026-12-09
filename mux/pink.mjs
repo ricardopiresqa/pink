@@ -806,7 +806,7 @@ async function main() {
 
 	let langChecked = 0;
 	let lastTab = "";
-	let tabWasBusy = false;
+	let tabWasWorking = [];
 	let tabDone = false; // terminou e a pessoa ainda não voltou (tecla, clique ou foco limpa)
 	const render = () => {
 		pending = undefined;
@@ -847,10 +847,11 @@ async function main() {
 		if (view && !confirm) text += `\x1b[${view.caret.y + 1};${side + 2 + view.caret.x}H\x1b[?25h`;
 		else if (current && !view && !hidden && !confirm) text += `\x1b[${buffer.cursorY + 1};${side + 2 + buffer.cursorX}H\x1b[?25h`;
 		else text += "\x1b[?25l";
-		const busyNow = tabBusy(sessions);
-		if (busyNow) tabDone = false;
-		else if (tabWasBusy) tabDone = true;
-		tabWasBusy = busyNow;
+		// ✳ só quando uma sessão que trabalhava terminou viva; fechar ou cair no meio do trabalho não é "concluiu"
+		const workingNow = sessions.filter((session) => !session.exited && isWorking(session));
+		if (workingNow.length) tabDone = false;
+		else if (tabWasWorking.some((session) => !session.exited && sessions.includes(session))) tabDone = true;
+		tabWasWorking = workingNow;
 		const tab = tabTitle(sessions, frame, folder, tabDone);
 		if (tab !== lastTab) { text += `\x1b]0;${tab}\x07`; lastTab = tab; }
 		out.write(`${text}\x1b[?2026l`);
@@ -859,7 +860,7 @@ async function main() {
 		pending ??= setTimeout(render, 16);
 	};
 	// o relógio gira o círculo e faz piscar o card que espera a pessoa; para sozinho quando nenhum dos dois falta
-	const needsClock = () => sessions.some((session, index) => isWorking(session) || (index !== active && waitsForYou(session)));
+	const needsClock = () => sessions.some((session, index) => (!session.exited && isWorking(session)) || (index !== active && waitsForYou(session)));
 	const tick = () => {
 		const busy = needsClock();
 		if (busy && !spinner) spinner = setInterval(() => { frame++; schedule(); if (!needsClock()) tick(); }, 150);

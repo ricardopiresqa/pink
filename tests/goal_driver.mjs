@@ -273,6 +273,33 @@ out.parse_single_quote = parseGoal("x --check 'npm test'").check ?? null;
 	out.g21_abort_calls_on_esc = r.aborts;
 }
 
+// 17. deadline no meio da rodada: agente travado (sem agent_settled) passa do limite de minutos; aborta e para
+{
+	const r = rig();
+	const g = make(r);
+	g.start('x --check "c" --minutes 1', r.ctx); // rodada 1 começa
+	r.idle = false; // o watchdog não interfere
+	r.advance(MIN);
+	out.g22_abort_calls = r.aborts;
+	out.g22_state_cleared = g.state() === undefined;
+	out.g22_note = lastNote(r).text ?? null;
+	out.g22_note_level = lastNote(r).level ?? null;
+}
+
+// 18. rodada que termina antes do prazo: o deadline é cancelado, nada dispara depois
+{
+	const r = rig();
+	const g = make(r, async () => ({ code: 0, tail: "ok" }));
+	g.start('x --check "c" --minutes 1', r.ctx);
+	g.settled(false);
+	await flush();
+	const before = r.aborts;
+	r.advance(2 * MIN);
+	out.g23_abort_after_done = r.aborts - before;
+	out.g23_timers_left = r.timers.length;
+	out.g23_state_cleared = g.state() === undefined;
+}
+
 // 15. runCheck real: código de saída e cauda; comando inexistente não lança
 out.runcheck_zero = (await runCheck('node -e "process.exit(0)"', base)).code;
 const boom = await runCheck('node -e "console.log(\'boom-linha\'); process.exit(3)"', base);

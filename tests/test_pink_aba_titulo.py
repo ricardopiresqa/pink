@@ -23,7 +23,8 @@ Funcionalidade: ✳️ de terminou
   Cenário: sem done, o padrão é "Pink - <pasta>"
   Cenário: tabBusy segue a mesma regra do círculo (encerrada e vazio não contam)
   Cenário: transição ocupado→parado liga o ✳️, voltar a trabalhar desliga, qualquer entrada (onInput) desliga e redesenha
-  Cenário (observado): a última sessão trabalhando que encerra também mostra ✳️ (dúvida de produto)
+  Cenário: fechar ou cair trabalhando não liga o ✳️; só terminar viva liga
+  Cenário: o relógio do giro ignora sessão encerrada
 
 Funcionalidade: escrita do título
 
@@ -124,12 +125,17 @@ def test_tabbusy_mesma_regra_do_circulo(obs):
 
 
 def test_transicoes_do_done_na_render(source):
-    # ocupado→parado liga; voltar a trabalhar desliga
-    assert "const busyNow = tabBusy(sessions);" in source
-    assert "if (busyNow) tabDone = false;" in source
-    assert "else if (tabWasBusy) tabDone = true;" in source
-    assert "tabWasBusy = busyNow;" in source
+    # ocupado→parado liga (só se uma sessão que trabalhava terminou viva); voltar a trabalhar desliga
+    assert "const workingNow = sessions.filter((session) => !session.exited && isWorking(session));" in source
+    assert "if (workingNow.length) tabDone = false;" in source
+    assert "else if (tabWasWorking.some((session) => !session.exited && sessions.includes(session))) tabDone = true;" in source
+    assert "tabWasWorking = workingNow;" in source
     assert "const tab = tabTitle(sessions, frame, folder, tabDone);" in source
+
+
+def test_needsclock_ignora_sessao_encerrada(source):
+    # corrigido: relógio do giro não roda por sessão encerrada que ficou com working ligado
+    assert "const needsClock = () => sessions.some((session, index) => (!session.exited && isWorking(session)) ||" in source
 
 
 def test_entrada_limpa_done_e_redesenha(source):
@@ -138,9 +144,9 @@ def test_entrada_limpa_done_e_redesenha(source):
     assert 'process.stdin.on("data", onInput);' in source
 
 
-def test_observado_ultima_sessao_que_encerra_mostra_check(obs):
-    # observado, não é bug de código: encerrar a última sessão que trabalhava mostra ✳️ (ver a dúvida de produto)
-    assert obs["done_exited_only_title"] == "✳️ Pink - projeto"
+def test_fechar_ou_cair_trabalhando_nao_liga_o_check(source):
+    # corrigido: só liga se uma sessão que trabalhava terminou viva e ainda está em sessions (a condição está no render)
+    assert "!session.exited && sessions.includes(session)" in source
 
 
 # escrita do título
