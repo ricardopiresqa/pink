@@ -3,6 +3,11 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.70] - 2026-12-09
+
+- Log de quedas: quando uma sessão cai sozinha, o `crash.log` (`~/.pink/agent`) guarda, além do código, as últimas 15 linhas da tela dela.
+- Erro fatal do Node (memória esgotada) no Pink ou nas sessões deixa o relatório do Node em `~/.pink/agent`, para descobrir a causa da queda.
+
 ## [1.0.69] - 2026-12-09
 
 - `/goal`: o limite de minutos agora corta também uma rodada travada no meio (antes só valia entre rodadas).

@@ -178,11 +178,24 @@ export function crashRestarts(code, signal, previous = [], now = Date.now()) {
 	const recent = previous.filter((at) => now - at < 600_000);
 	return recent.length < 3 ? [...recent, now] : undefined;
 }
-export function logChildExit(session, exitCode, signal, env = process.env, write = appendFileSync) {
+// últimas linhas com texto da tela da sessão (owner 2026-12-09: só o código não dizia a causa das quedas); sem controles
+// shortcut: só o que o terminal virtual já leu quando o processo saiu; a última escrita antes da queda pode faltar
+export function screenTail(buffer, count = 15) {
+	const lines = [];
+	try {
+		for (let y = buffer.length - 1; y >= 0 && lines.length < count; y--) {
+			const text = buffer.getLine(y)?.translateToString(true).replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trimEnd();
+			if (text) lines.unshift(text);
+		}
+	} catch { /* terminal já descartado */ }
+	return lines;
+}
+export function logChildExit(session, exitCode, signal, env = process.env, write = appendFileSync, tail = []) {
 	try {
 		const dir = env.PINK_CODING_AGENT_DIR || path.join(homedir(), ".pink", "agent");
 		mkdirSync(dir, { recursive: true });
-		write(path.join(dir, "crash.log"), `${new Date().toISOString()} mux: sessão ${session.cwd} saiu sozinha · código ${exitCodeText(exitCode)}${signal ? ` · sinal ${signal}` : ""} · ${Math.round((Date.now() - session.started) / 1000)}s aberta\n`);
+		const screen = tail.length ? `${tail.map((line) => `    | ${line}`).join("\n")}\n` : "";
+		write(path.join(dir, "crash.log"), `${new Date().toISOString()} mux: sessão ${session.cwd} saiu sozinha · código ${exitCodeText(exitCode)}${signal ? ` · sinal ${signal}` : ""} · ${Math.round((Date.now() - session.started) / 1000)}s aberta${tail.length ? " · últimas linhas da tela:" : ""}\n${screen}`);
 	} catch { /* sem disco, sem registro */ }
 }
 
@@ -938,7 +951,7 @@ async function main() {
 		child.onData((data) => term.write(data, () => { if (isActive()) schedule(); }));
 		child.onExit(({ exitCode, signal }) => {
 			session.exited = true;
-			if (!session.closing && exitCode !== 0) logChildExit(session, exitCode, signal);
+			if (!session.closing && exitCode !== 0) logChildExit(session, exitCode, signal, undefined, undefined, screenTail(term.buffer.active));
 			const index = sessions.indexOf(session);
 			if (index < 0) return;
 			const crashes = !session.closing && !quittingAll && !finished && session.file && existsSync(session.file) ? crashRestarts(exitCode, signal, session.crashes) : undefined;
@@ -1311,7 +1324,12 @@ const supervised = invoked && process.env.PINK_MUX_SUPERVISED !== "1" && wantsMu
 if (relaunch || supervised) {
 	// PINK_NODE vai junto: o filho já está no node certo e não consulta o registro de novo
 	const env = { ...process.env, ...(relaunch ? { PINK_NODE: relaunch } : {}), ...(supervised ? { PINK_MUX_SUPERVISED: "1" } : {}) };
-	const run = (args, crashed = false) => spawnSync(relaunch || process.execPath, [...process.execArgv, process.argv[1], ...args], { stdio: "inherit", env: crashed ? { ...env, PINK_MUX_CRASHED: "1" } : env }).status ?? 1;
+	// erro fatal do V8 (memória esgotada, 0x80000003) deixa o relatório do Node na pasta do agente; o mux repassa os mesmos
+	// argumentos às sessões, então elas também deixam
+	const reportDir = process.env.PINK_CODING_AGENT_DIR || path.join(homedir(), ".pink", "agent");
+	const has = (flag) => process.execArgv.some((arg) => arg.startsWith(flag));
+	const report = has("--report-on-fatalerror") ? [] : ["--report-on-fatalerror", ...(has("--report-directory") ? [] : [`--report-directory=${reportDir}`])];
+	const run = (args, crashed = false) => spawnSync(relaunch || process.execPath, [...process.execArgv, ...report, process.argv[1], ...args], { stdio: "inherit", env: crashed ? { ...env, PINK_MUX_CRASHED: "1" } : env }).status ?? 1;
 	process.on("SIGINT", () => {}); // o Ctrl+C é do mux, não deste processo
 	process.exit(supervised ? supervise(process.argv.slice(2), run, (text) => logMux(text, process.env)) : run(process.argv.slice(2)));
 } else if (invoked) await main();
