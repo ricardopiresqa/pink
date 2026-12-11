@@ -951,7 +951,7 @@ async function main() {
 		child.onData((data) => term.write(data, () => { if (isActive()) schedule(); }));
 		child.onExit(({ exitCode, signal }) => {
 			session.exited = true;
-			if (!session.closing && exitCode !== 0) logChildExit(session, exitCode, signal, undefined, undefined, screenTail(term.buffer.active));
+			if (!session.closing && exitCode !== 0) logChildExit(session, exitCode, signal, undefined, undefined, screenTail(term.buffer.active, 60)); // 60: o erro fatal do V8 põe a linha da causa acima da pilha nativa (~25 linhas)
 			const index = sessions.indexOf(session);
 			if (index < 0) return;
 			const crashes = !session.closing && !quittingAll && !finished && session.file && existsSync(session.file) ? crashRestarts(exitCode, signal, session.crashes) : undefined;
