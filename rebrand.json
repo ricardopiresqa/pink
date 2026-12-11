@@ -4,7 +4,7 @@
   "package_json": {
     "set": {
       "name": "@thothdev/pink",
-      "version": "1.0.73",
+      "version": "1.0.88",
       "description": "Open-source AI coding agent for the terminal that also drives Claude Code, Codex, OpenCode and other agents, with parallel sessions, visible plan and changes, and real undo.",
       "keywords": ["ai", "ai-agent", "ai-coding", "coding-agent", "coding-assistant", "agentic-ai", "llm", "cli", "tui", "terminal", "developer-tools", "claude-code", "codex", "opencode", "gemini", "qwen", "mcp", "multi-agent"],
       "homepage": "https://pink.thothdev.ia.br",
@@ -2120,6 +2120,41 @@
       "file": "dist/modes/interactive/tui-renderer.js",
       "find": "await copyToClipboard(text);",
       "replace": "await copyToClipboard(globalThis.__pinkCopyText ? globalThis.__pinkCopyText(text) : text);",
+      "count": 1
+    },
+    {
+      "id": "queued-messages-hint",
+      "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
+      "find": "let text=theme.fg(\"dim\",`Steering: ${message}`);",
+      "replace": "let text=theme.fg(\"dim\",globalThis.__pinkQueue?`> ${message}`:`Steering: ${message}`);",
+      "count": 1
+    },
+    {
+      "id": "queued-followup-hint",
+      "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
+      "find": "let text=theme.fg(\"dim\",`Follow-up: ${message}`);",
+      "replace": "let text=theme.fg(\"dim\",globalThis.__pinkQueue?`> ${message}${globalThis.__pinkQueue.followUp}`:`Follow-up: ${message}`);",
+      "count": 1
+    },
+    {
+      "id": "queued-dequeue-hint",
+      "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
+      "find": "hintText=theme.fg(\"dim\",`\\u21B3 ${dequeueHint} to edit all queued messages`);",
+      "replace": "hintText=theme.fg(\"dim\",globalThis.__pinkQueue?globalThis.__pinkQueue.hint(dequeueHint):`\\u21B3 ${dequeueHint} to edit all queued messages`);",
+      "count": 1
+    },
+    {
+      "id": "paste-image-path-marker",
+      "file": "dist/bundle/chunks/chunk-T726RZZU.js",
+      "find": "char.charCodeAt(0)>=32).join(\"\");if(/^[/~.]/.test(filteredText)){",
+      "replace": "char.charCodeAt(0)>=32).join(\"\");filteredText=globalThis.__pinkPasteImage?.(filteredText)??filteredText;if(/^[/~.]/.test(filteredText)){",
+      "count": 1
+    },
+    {
+      "id": "copy-selection-clean-text-bundle",
+      "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
+      "find": "copySelection:async text=>{try{return await copyToClipboard(text),!0}",
+      "replace": "copySelection:async text=>{try{return await copyToClipboard(globalThis.__pinkCopyText?globalThis.__pinkCopyText(text):text),!0}",
       "count": 1
     },
     {

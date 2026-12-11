@@ -1069,7 +1069,7 @@ def test_the_agent_uses_the_screen_of_the_pink_that_opened_it(package_dir: Path,
     done = subprocess.run(["node", "--input-type=module", "-e", KEEP(MCP_DRIVER), url, str(fake), agente], capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
     out = json.loads(done.stdout.strip().splitlines()[-1])
-    assert out["tela"]["tools"] == ["pink_tarefa", "pink_tela"]
+    assert out["tela"]["tools"] == ["pink_tarefa", "pink_tela", "pink_pergunta", "pink_permissao"]  # pink_pergunta (1.0.75): as opções clicáveis também vêm pelo pipe da tela
     assert out["tela"]["list"] == {"content": [{"type": "text", "text": "fez list_windows {} ui=true"}, {"type": "image", "data": "QUJD", "mimeType": "image/png"}], "isError": False}
     assert out["tela"]["click"] == "fez click {\"pid\":1,\"x\":2,\"y\":3} ui=true"  # a confirmação é do execute da tela, na janela do Pink
     assert out["telaOff"]["isError"] is True and "desligada" in out["telaOff"]["content"][0]["text"]

@@ -208,7 +208,7 @@ function modelName({ theme, model, thinking, agent, permission, external }) {
 	const mode =agent !== "build" ? "" : permission === "ask" ? t(" (pergunta tudo)", " (pregunta todo)", " (ask everything)") : permission === "all" ? t(" (permite tudo)", " (permite todo)", " (allows everything)") : "";
 	const who = AGENTS[agent] ? `${theme.fg("accent", `${AGENTS[agent].label}${mode}`)}${theme.fg("muted", " · ")}` : "";
 	// /agente ligado (card 1dfwh7kgfjr): o Build fica; no lugar do modelo do Pink, o agente instalado e o modelo dele
-	if (external?.name) return `${who}${external.name}${theme.fg("muted", ` · ${external.model ?? t("modelo padrão", "modelo predeterminado", "default model")}${external.effort ? ` · ${external.effort}` : ""}`)}`;
+	if (external?.name) return `${who}${external.name}${theme.fg("muted", ` · ${externalModelName(external.model) ?? t("modelo padrão", "modelo predeterminado", "default model")}${external.effort ? ` · ${external.effort}` : ""}`)}`;
 	if (!model) return `${who}${theme.fg("muted", t("sem modelo", "sin modelo", "no model"))}`;
 	const name = model.name || model.id;
 	const provider = model.provider && model.provider !== model.id && model.provider !== name ? theme.fg("muted", ` · ${model.provider}`) : "";
@@ -654,8 +654,37 @@ export function topBar({ theme, width, rows, data }) {
 export const SHORTCUTS = [["ctrl+p", t("comandos", "comandos", "commands")], ["ctrl+c", t("limpar", "limpiar", "clear")], ["/hotkeys", t("ajuda", "ayuda", "help")]]; // os atalhos reais do Pink
 
 // com o /agente ligado, a barra mostra o agente e o modelo dele, não o modelo do Pink
+const IMAGE_MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
+// texto colado que é só o caminho (com ou sem aspas) de uma imagem que existe; senão undefined
+export function pastedImagePath(text: string) {
+	const file = String(text).trim().replace(/^(["'])(.*)\1$/, "$2");
+	if (!/^[A-Za-z]:[\\/][^\n"<>|?*]*\.(?:png|jpe?g|gif|webp)$/i.test(file)) return undefined;
+	try {
+		const stat = fs.statSync(file);
+		return stat.isFile() && stat.size <= 20 * 1024 * 1024 ? file : undefined;
+	} catch {
+		return undefined;
+	}
+}
+// caminhos de imagem existentes no texto (com ou sem aspas) viram [Image #n] + anexo; undefined quando não há nenhum
+export function imagesFromPaths(text: string, already = 0) {
+	const images: { type: "image"; data: string; mimeType: string }[] = [];
+	const out = text.replace(/(["'])([A-Za-z]:[\\/][^"'\n]*?\.(?:png|jpe?g|gif|webp))\1|(?<![\w"'])([A-Za-z]:[\\/][^\n"'<>|?*]*?\.(?:png|jpe?g|gif|webp))(?![\w.])/gi, (whole, _quote, quoted, bare) => {
+		const file = String(quoted ?? bare);
+		try {
+			const stat = fs.statSync(file);
+			if (!stat.isFile() || stat.size > 20 * 1024 * 1024) return whole;
+			images.push({ type: "image", data: fs.readFileSync(file).toString("base64"), mimeType: IMAGE_MIME[path.extname(file).slice(1).toLowerCase()] });
+			return `[Image #${already + images.length}]`;
+		} catch {
+			return whole;
+		}
+	});
+	return images.length ? { text: out, images } : undefined;
+}
+
 export function externalModel(external = Reflect.get(globalThis, "__pinkExternalAgent")) {
-	return external?.name ? [external.name, external.model && shortModel(external.model)].filter(Boolean).join(" · ") : undefined;
+	return external?.name ? [external.name, externalModelName(external.model)].filter(Boolean).join(" · ") : undefined;
 }
 
 export function bottomBar({ theme, width, rows, data }) {
@@ -1250,6 +1279,27 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 	// o /agente roda fora do ciclo do Pink e avisa pelo barramento: o resto reage como a um modelo logado (owner 2026-11-26)
 	pink.events?.on?.("pink:agent_start", runStarted);
 	pink.on("input", leaveHome);
+	// caminho de imagem colado vira anexo "[Image #1]", como no Claude Code (owner 2026-12-11); com agente externo o caminho segue como texto
+	// colar um caminho de imagem mostra "[Image #n]" no campo (o editor chama este gancho, patch paste-image-path-marker)
+	const pasted = new Map<number, string>();
+	let pastedCount = 0;
+	globalThis.__pinkPasteImage = (text: string) => {
+		const file = pastedImagePath(text);
+		if (!file) return undefined;
+		pasted.set(++pastedCount, file);
+		return `[Image #${pastedCount}]`;
+	};
+	pink.on("input", (event: any) => {
+		if (event?.source === "extension") return { action: "continue" };
+		let text = String(event?.text ?? "");
+		// o marcador volta a ser o caminho; com agente externo o caminho segue como texto, senão vira anexo logo abaixo
+		if (pasted.size) text = text.replace(/\[Image #(\d+)\]/g, (whole, n) => (pasted.has(Number(n)) ? `"${pasted.get(Number(n))}"` : whole));
+		pasted.clear(), (pastedCount = 0);
+		if (Reflect.get(globalThis, "__pinkExternalAgent")) return text === event?.text ? { action: "continue" } : { action: "transform", text, images: event?.images };
+		const found = imagesFromPaths(text, event?.images?.length ?? 0);
+		if (found) return { action: "transform", text: found.text, images: [...(event.images ?? []), ...found.images] };
+		return text === event?.text ? { action: "continue" } : { action: "transform", text, images: event?.images };
+	});
 	// sessão de outro agente aberta pelo /resume: já tem conversa, abre como sessão em andamento (owner 2026-12-04)
 	globalThis.__pinkLeaveHome = leaveHome;
 	void pink.exec?.("git", ["branch", "--show-current"], { cwd: ctx.cwd }).then((result) => {
@@ -1903,6 +1953,13 @@ export function thinkingLabel(ms) {
 export const LANGUAGE_PROMPT = `\n\n# Idioma (Pink)\nResponda no idioma em que o usuário escreve. Quando não der para saber (mensagem curta, só código), responda ${t("em português do Brasil", "en español", "in English")}.`;
 
 // rodapé de cada resposta, como o do OpenCode: "Pink · thoth · 20.5s · 45.6 tok/s" (tempo e velocidade só quando medidos)
+// modelo de agente externo: o apelido e o ID completo do mesmo modelo mostram o mesmo nome ("sonnet" e "claude-sonnet-5-5" -> "sonnet")
+export function externalModelName(id) {
+	if (!id) return undefined;
+	const name = shortModel(id);
+	return name.match(/^claude-(opus|sonnet|haiku)(?![a-z])/i)?.[1].toLowerCase() ?? name;
+}
+
 export function shortModel(id) {
 	return String(id ?? "").split("/").at(-1).replace(/-\d{8}$/, "");
 }

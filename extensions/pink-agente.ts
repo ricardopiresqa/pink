@@ -10,7 +10,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { closeKept, externalAgents, listModels, pinkExtras, remoteDb, runExternal, subagentEnd, warmKept } from "../examples/extensions/subagent/external.ts";
+import { closeKept, externalAgents, listModels, pinkExtras, remoteDb, runExternal, setKeptModel, subagentEnd, viaAgent, warmKept } from "../examples/extensions/subagent/external.ts";
 import { deleteExternal, freshModified, historyOf, inUse, LABELS, listExternal, parseExternal, sessionInfo, type External } from "./pink-sessoes-externas.ts";
 import { bulleted, elapsedLabel, fit, runLabel, shortModel, stallNote, streamedTokens, thinkingLabel, cleanLine as clean, tailLine, thinkingNow, stripThothRules, thothConfigured, toolSummary, userBarLines, BAR, workingLabel, clearDone, showDone, stageLines, trailOf, framedAsk, outputTail, tailRows, exitFailed, QUEUE_HINT, agentMark } from "./pink-ui.ts";
 
@@ -47,6 +47,79 @@ function readJson(file: string) {
 // pink_tela (owner 2026-11-24): o agente instalado usa a tela DESTE Pink, a que a pessoa ligou com /tela ligar, pelo MCP
 // do Pink. Pipe local com uma chave aleatória (o nome do pipe outros usuários conseguem listar; a chave só vai nos argumentos
 // do MCP, que só o próprio usuário lê). Cada pedido passa pelo execute da tela: desligada recusa, agir pede confirmação aqui.
+// pink_pergunta (owner 2026-12-11: "era pra vc ter colocado as respostas clicáveis"): o claude -p não tem o AskUserQuestion,
+// então a pergunta com opções vem pelo mesmo pipe e a pessoa escolhe na janela do Pink; "Outra resposta" abre o texto livre
+export const PERGUNTA = "__pergunta";
+// aprovação delegada (owner 2026-12-11: "funcionar como um agente nativo logado, encadear"): o claude -p não tem quem
+// responda "posso rodar isto?" e recusava tudo. Com --permission-prompt-tool ele pergunta aqui, na janela do Pink, e segue
+export const PERMISSAO = "__permissao";
+// as perguntas do próprio agente (AskUserQuestion do Claude Code, owner 2026-12-11: "no /agente as perguntas clicáveis não
+// aparecem"): no -p ele pede aprovação da ferramenta e só segue com as respostas em updatedInput.answers. Aqui a pessoa
+// escolhe na janela do Pink e as respostas voltam no formato dele ({ "texto da pergunta": "rótulo" }, vários separados por vírgula)
+export async function askQuestions(ctx: any, input: any) {
+	const questions = (Array.isArray(input?.questions) ? input.questions : []).slice(0, 4);
+	if (!questions.length || !ctx?.hasUI || typeof ctx.ui?.select !== "function") return undefined;
+	const other = t("Outra resposta (escrever)", "Otra respuesta (escribir)", "Other answer (type it)");
+	const done = t("Concluir", "Terminar", "Done");
+	const answers: Record<string, string> = {};
+	for (const item of questions) {
+		const question = String(item?.question ?? "").trim();
+		const labels = (Array.isArray(item?.options) ? item.options : []).map((option: any) => String(option?.label ?? "").trim()).filter(Boolean);
+		if (!question) return undefined;
+		const header = item?.header ? `${String(item.header)}: ${question}` : question;
+		if (!labels.length) {
+			// pergunta aberta (sem opções, como as do Codex): a pessoa escreve a resposta
+			const typed = String((await ctx.ui.input?.(header, "")) ?? "").trim();
+			if (!typed) return null;
+			answers[question] = typed;
+			continue;
+		}
+		const picked: string[] = [];
+		for (;;) {
+			const choice = await ctx.ui.select(item?.multiSelect && picked.length ? `${header} (${picked.join(", ")})` : header, [...labels.filter((label: string) => !picked.includes(label)), other, ...(item?.multiSelect && picked.length ? [done] : [])]);
+			if (!choice) return null; // a pessoa fechou a pergunta
+			if (choice === done) break;
+			if (choice === other) {
+				const typed = String((await ctx.ui.input?.(question, "")) ?? "").trim();
+				if (!typed) return null;
+				picked.push(typed);
+			} else picked.push(String(choice));
+			if (!item?.multiSelect) break;
+		}
+		answers[question] = picked.join(", ");
+	}
+	return answers;
+}
+export async function permission(args: any, ctx?: any) {
+	const reply = (value: unknown) => ({ content: [{ type: "text", text: JSON.stringify(value) }], isError: false });
+	const tool = String(args?.tool_name ?? "ferramenta");
+	const input = args?.input && typeof args.input === "object" ? args.input : {};
+	if (tool === "AskUserQuestion") {
+		const answers = await askQuestions(ctx, input);
+		if (answers === undefined) return reply({ behavior: "deny", message: "Sem janela do Pink para a pessoa responder: faça a pergunta em texto, com as opções numeradas." });
+		if (answers === null) return reply({ behavior: "deny", message: "A pessoa fechou a pergunta sem responder. Não siga como se ela tivesse aceitado." });
+		return reply({ behavior: "allow", updatedInput: { ...input, answers } });
+	}
+	const confirm = (globalThis as any).__pinkExternalAsk;
+	if (!confirm) return reply({ behavior: "deny", message: "Sem janela do Pink para a pessoa aprovar; peça a ela o /permissoes ou rode no terminal." });
+	const main = [input.command, input.file_path, input.path, input.url, input.pattern, input.prompt, input.description].find((value) => typeof value === "string" && value.trim());
+	const body = String(main ?? JSON.stringify(input)).slice(0, 1500);
+	const ok = await confirm(t(`O agente quer usar ${tool}`, `El agente quiere usar ${tool}`, `The agent wants to use ${tool}`), body);
+	return reply(ok ? { behavior: "allow", updatedInput: input } : { behavior: "deny", message: "A pessoa negou esta ação no Pink. Não tente de novo do mesmo jeito; pergunte o que ela prefere." });
+}
+export async function ask(ctx: any, args: any) {
+	const reply = (text: string, isError = false) => ({ content: [{ type: "text", text }], isError });
+	const question = String(args?.pergunta ?? "").trim();
+	const options = (Array.isArray(args?.opcoes) ? args.opcoes : []).map((item: any) => String(item ?? "").trim()).filter(Boolean).slice(0, 6);
+	if (!question || !options.length) return reply("Informe a pergunta e as opções.", true);
+	if (!ctx?.hasUI || typeof ctx.ui?.select !== "function") return reply("Sem tela no Pink para a pessoa responder: faça a pergunta em texto, com as opções numeradas.", true);
+	const other = t("Outra resposta (escrever)", "Otra respuesta (escribir)", "Other answer (type it)");
+	const picked = await ctx.ui.select(question, [...options, other]);
+	if (!picked) return reply("A pessoa fechou a pergunta sem responder. Não siga como se ela tivesse aceitado.");
+	if (picked !== other) return reply(`A pessoa escolheu: ${picked}`);
+	const typed = String((await ctx.ui.input?.(question, "")) ?? "").trim();
+	return reply(typed ? `A pessoa respondeu: ${typed}` : "A pessoa fechou a pergunta sem responder. Não siga como se ela tivesse aceitado.");
+}
 export function telaBridge(getCtx: () => any, tela: () => any = () => Reflect.get(globalThis, "__pinkTela")) {
 	const key = crypto.randomUUID();
 	const id = crypto.randomUUID();
@@ -55,6 +128,8 @@ export function telaBridge(getCtx: () => any, tela: () => any = () => Reflect.ge
 	const answer = async (request: any) => {
 		const given = Buffer.from(String(request?.key ?? ""));
 		if (given.length !== key.length || !crypto.timingSafeEqual(given, Buffer.from(key))) return fail("Chave errada.");
+		if (request?.action === PERGUNTA) return ask(getCtx(), request.args);
+		if (request?.action === PERMISSAO) return permission(request.args, getCtx());
 		const screen = tela();
 		if (!screen?.execute) return fail(t("A tela do Pink não está disponível neste Pink.", "La pantalla de Pink no está disponible en este Pink.", "Pink's screen is not available in this Pink."));
 		const args = request.args && typeof request.args === "object" && !Array.isArray(request.args) ? request.args : {};
@@ -547,8 +622,10 @@ export async function pick(ctx: any, title: string, options: string[], load: () 
 
 export default function (pink: any, list: typeof externalAgents = externalAgents, run: typeof runExternal = runExternal, models: typeof listModels = listModels, extras: (tela?: { pipe: string; key: string }) => any = (tela) => gatherExtras(pink, undefined, tela), load: () => Promise<any[]> = loadTui, bridge: typeof telaBridge = telaBridge, warm: typeof warmKept = run === runExternal ? warmKept : () => undefined) {
 	let screen: ReturnType<typeof telaBridge> | undefined; // pink_tela: aberto no primeiro /agente, fechado ao sair do Pink
+	// as perguntas que o próprio agente faz (Codex: item/tool/requestUserInput) aparecem na janela do Pink
+	(globalThis as any).__pinkAskQuestions = (input: any) => askQuestions(screenCtx, input);
 	let screenCtx: any; // a janela deste Pink, onde a tela pede confirmação
-	let active: { agent: any; resume: any; controller?: AbortController; queue?: string[]; live?: any; handoff?: string[] } | undefined;
+	let active: { agent: any; resume: any; controller?: AbortController; queue?: string[]; live?: any; handoff?: string[]; pendingSwitch?: () => Promise<void> } | undefined;
 	let ticker: ReturnType<typeof setInterval> | undefined;
 	let lastUi: any;
 	(globalThis as any).__pinkAgentPanel = (entries: any[]) => active && agentPanel(entries, active.agent.name, active.agent.model, active.controller ? active.live : undefined, active.resume?.id, screenCtx?.cwd);
@@ -935,6 +1012,19 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		if (resumeAfter && active === current) return void send(resumeText(text), ctx, true);
 		// trocaram o modelo do Pink no meio: o que o agente fez já está na sessão; o novo modelo continua o pedido
 		if (current.handoff) return void pink.sendUserMessage?.(handoffText(name, [text, ...current.handoff]));
+		// troca de agente ou modelo pedida no meio (activate): agora que terminou, troca; a fila segue para o novo
+		if (active === current && current.pendingSwitch) {
+			const go = current.pendingSwitch;
+			const queued = current.queue ?? [];
+			current.pendingSwitch = undefined;
+			current.queue = [];
+			showQueue(ctx.ui);
+			await go();
+			if (!queued.length) return;
+			if (active && active !== current) await send(queued.join("\n\n"), ctx);
+			else if (!active) pink.sendUserMessage?.(queued.join("\n\n")); // voltou ao modelo do Pink: a fila vai para ele
+			return;
+		}
 		// a fila sai agora, numa mensagem só (como o Claude Code junta o que você digitou enquanto ele trabalhava)
 		if (active === current && current.queue?.length) {
 			const next = current.queue.join("\n\n");
@@ -1038,7 +1128,26 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 
 	// liga o agente (o /agente, o /model com agente e a volta ao último usado ao abrir o Pink)
 	// from: sessão de outro agente escolhida no /resume (pink-sessoes-externas); fork: ela está aberta em outro lugar agora
-	const activate = async (agent: any, model: string, effort: string, ctx: any, restored = false, from?: { id: string; fork?: boolean }) => {
+	const activate = async (agent: any, model: string, effort: string, ctx: any, restored = false, from?: { id: string; fork?: boolean }): Promise<void> => {
+		// troca no meio de uma execução (owner 2026-12-11): não cancela. Mesmo agente com o claude aberto troca o modelo ao vivo;
+		// o resto (outro agente, codex, opencode) troca quando a resposta atual terminar
+		if (active && !from && !restored) {
+			const current = active;
+			if (current.agent.name === agent.name) {
+				const next = { ...current.agent, model: model || undefined, effort: effort || undefined };
+				if (setKeptModel(current.resume, next)) {
+					current.agent = next;
+					if (!next.persona) writeLast({ agent: agent.name, ...(model ? { model } : {}), ...(effort ? { effort } : {}) });
+					(globalThis as any).__pinkExternalAgent = { name: next.name, model: next.model, effort: next.effort };
+					ctx.ui?.setStatus?.(STATUS, `${t("agente", "agente", "agent")}: ${label(next)}`);
+					return void ctx.ui?.notify?.(t(`Modelo trocado para ${label(next)}. ${current.controller ? "A execução continua, já com ele." : ""}`, `Modelo cambiado a ${label(next)}. ${current.controller ? "La ejecución sigue, ya con él." : ""}`, `Model switched to ${label(next)}. ${current.controller ? "The run goes on with it." : ""}`).trim(), "info");
+				}
+			}
+			if (current.controller) {
+				current.pendingSwitch = () => activate(agent, model, effort, ctx, restored, from);
+				return void ctx.ui?.notify?.(t(`A execução atual continua; troco para ${label({ ...agent, model })} quando ela terminar.`, `La ejecución actual sigue; cambio a ${label({ ...agent, model })} cuando termine.`, `The current run goes on; switching to ${label({ ...agent, model })} when it ends.`), "info");
+			}
+		}
 		// o modelo do Pink estava respondendo: para agora e o agente continua o pedido (só um trabalha; owner 2026-11-26)
 		const busyAsk = ctx.isIdle?.() === false ? [...(ctx.sessionManager?.getBranch?.() ?? [])].reverse().find((entry: any) => entry?.type === "message" && entry.message?.role === "user") : undefined;
 		if (busyAsk) {
@@ -1068,9 +1177,12 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 	// configurados"; o Pink não tem o Zen): a sessão dele conversa pelo opencode, com o modelo, a reserva e as instruções dele.
 	// pink-equipe chama ao abrir ou reabrir a sessão do agente; false = opencode não instalado, o Pink segue com o dele
 	(globalThis as any).__pinkAgentPersona = async (ctx: any, persona: { name: string; model: string; fallback?: string[]; body: string }) => {
-		const opencode = list().find((item: any) => item.name === "opencode");
-		if (!opencode) return false;
-		await activate({ ...opencode, persona, fallback: persona.fallback ?? [] }, persona.model, "", ctx);
+		// opencode/x, claude/x ou codex/x: o programa instalado com o login dele (owner 2026-12-11); a reserva fica no mesmo programa
+		const via = viaAgent(persona.model);
+		const program = via && list().find((item: any) => item.name === via.bin);
+		if (!program) return false;
+		const fallback = (persona.fallback ?? []).map((ref) => (via.bin === "opencode" ? (ref.includes("/") ? { bin: "opencode", model: ref } : undefined) : viaAgent(ref))).filter((item) => item?.bin === via.bin).map((item) => item!.model);
+		await activate({ ...program, persona, fallback }, via.model, "", ctx);
 		return true;
 	};
 
@@ -1189,23 +1301,26 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		if (event?.source === "restore") return; // o motor de hoje não emite; se passar a emitir, restaurar não é escolha da pessoa
 		writeLast(undefined); // um modelo logado foi o último usado: o motor já o grava como padrão (rebrand.json, remember-model-*)
 		(globalThis as any).__pinkLink = undefined; // estado da conexão era do modelo anterior
+		backToPink(ctx);
+	});
+	// volta ao modelo do Pink; com o agente trabalhando, ele termina primeiro (owner 2026-12-11: trocar não cancela) e a fila
+	// vai para o modelo do Pink
+	const backToPink = (ctx: any) => {
 		if (!active) return;
 		const current = active;
 		const was = current.agent.name;
-		if (current.controller) current.handoff = [...(current.queue ?? [])];
+		const done = () => ctx?.ui?.notify?.(t(`Voltou ao Pink (${was} desligado).`, `Volviste a Pink (${was} apagado).`, `Back to Pink (${was} off).`), "info");
+		if (current.controller) {
+			current.pendingSwitch = async () => (stop(ctx), done());
+			return void ctx?.ui?.notify?.(t(`${was} termina o que está fazendo e depois o Pink assume.`, `${was} termina lo que está haciendo y luego Pink sigue.`, `${was} finishes the current run, then Pink takes over.`), "info");
+		}
 		stop(ctx);
-		ctx?.ui?.notify?.(t(`Voltou ao Pink (${was} desligado).`, `Volviste a Pink (${was} apagado).`, `Back to Pink (${was} off).`), "info");
-	});
+		done();
+	};
 
 	// o seletor /model avisa a escolha da pessoa mesmo quando é o modelo que já estava (aí o motor não emite model_select e o
 	// agente externo continuava ligado: o rótulo dizia "opencode · deepseek" com "Model: thoth" no topo)
-	(globalThis as any).__pinkModelPicked = () => {
-		if (!active) return;
-		const was = active.agent.name;
-		if (active.controller) active.handoff = [...(active.queue ?? [])];
-		stop(menuCtx);
-		menuCtx?.ui?.notify?.(t(`Voltou ao Pink (${was} desligado).`, `Volviste a Pink (${was} apagado).`, `Back to Pink (${was} off).`), "info");
-	};
+	(globalThis as any).__pinkModelPicked = () => backToPink(menuCtx);
 
 	// abrir o Pink com o agente do último uso: só ao abrir o Pink na tela (não no pink -p, no RPC, num /new ou /resume, nem
 	// com --model na linha de comando, que é uma escolha explícita)

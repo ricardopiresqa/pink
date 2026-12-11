@@ -411,6 +411,8 @@ export function sidebar({ sessions, active, width, rows, frame = 0, confirm, fol
 	const firstAgent = order.find((index) => sessions[index].agent);
 	const groupRows = firstAgent === undefined ? 0 : 2;
 	const tall = !compact && order.length * 3 + groupRows <= rows - lines.length - 2 - bottomRows;
+	// com altura de sobra o card ganha uma linha de respiro em cima e outra embaixo (owner 2026-12-11)
+	const roomy = tall && order.length * 5 + groupRows <= rows - lines.length - 2 - bottomRows;
 	order.forEach((index) => {
 		const session = sessions[index];
 		if (index === firstAgent) lines.push(paint(`1;${PINK}`, compact ? " Ag" : t(" SESSÕES DE AGENTES", " SESIONES DE AGENTES", " AGENT SESSIONS")), plain(""));
@@ -437,12 +439,18 @@ export function sidebar({ sessions, active, width, rows, frame = 0, confirm, fol
 		const bg = `${on ? ACTIVE_BG : flash ?? CARD_BG};`;
 		const clock = Number.isFinite(session.started) ? ` ${new Date(session.started).toTimeString().slice(0, 5)}` : "";
 		const corner = `${clock} × `; // o × nas 3 últimas colunas, o horário logo antes
+		const breathe = () => {
+			hit(`select:${index}`);
+			lines.push(`${bar}\x1b[${bg.slice(0, -1)}m${fit("", width - 1)}\x1b[0m`); // bg termina em ";": sem cortar, o "m" vazio vira reset e apaga o fundo
+		};
+		if (roomy) breathe();
 		const nameRow = fit(` ${mark} ${name}`, width - 1 - corner.length).replace(mark, markText(bg));
 		hit(`select:${index}`, 0, width - 3);
 		hit(`close:${index}`, width - 3);
 		lines.push(`${bar}\x1b[${bg}${tone}1m${nameRow}\x1b[0m\x1b[${bg}2m${corner}\x1b[0m`);
 		hit(`select:${index}`);
 		lines.push(`${bar}\x1b[${bg}2m${fit(`   ${status(session, where)}`, width - 1)}\x1b[0m`);
+		if (roomy) breathe();
 		lines.push(plain(""));
 	});
 	if (!tall) lines.push(plain(""));
@@ -1329,7 +1337,10 @@ if (relaunch || supervised) {
 	const reportDir = process.env.PINK_CODING_AGENT_DIR || path.join(homedir(), ".pink", "agent");
 	const has = (flag) => process.execArgv.some((arg) => arg.startsWith(flag));
 	const report = has("--report-on-fatalerror") ? [] : ["--report-on-fatalerror", ...(has("--report-directory") ? [] : [`--report-directory=${reportDir}`])];
-	const run = (args, crashed = false) => spawnSync(relaunch || process.execPath, [...process.execArgv, ...report, process.argv[1], ...args], { stdio: "inherit", env: crashed ? { ...env, PINK_MUX_CRASHED: "1" } : env }).status ?? 1;
+	// 2026-12-11: 'Fatal error in , line 0 / unreachable code' (V8, Node 24) derrubava sessoes abertas por `pink` (sem o pink24);
+	// o mux liga --no-maglev e --max-opt=1 sozinho, em qualquer launcher (PINK_V8_GUARD=0 desliga)
+	const guard = process.env.PINK_V8_GUARD === "0" || Number(process.versions.node.split(".")[0]) < 22 ? [] : ["--no-maglev", "--max-opt=1"].filter((flag) => !has(flag.split("=")[0]));
+	const run = (args, crashed = false) => spawnSync(relaunch || process.execPath, [...process.execArgv, ...guard, ...report, process.argv[1], ...args], { stdio: "inherit", env: crashed ? { ...env, PINK_MUX_CRASHED: "1" } : env }).status ?? 1;
 	process.on("SIGINT", () => {}); // o Ctrl+C é do mux, não deste processo
 	process.exit(supervised ? supervise(process.argv.slice(2), run, (text) => logMux(text, process.env)) : run(process.argv.slice(2)));
 } else if (invoked) await main();

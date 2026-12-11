@@ -165,19 +165,28 @@ export async function limitError(result: any, sessionId: string | undefined, sin
 
 // agente criado no Pink com modelo opencode/… (owner 2026-11-29: "os agentes tem que usar os modelos que foram
 // configurados"): o Pink não tem o Zen, o opencode tem. Roda pelo opencode (ACP), com o modelo, a reserva e as instruções dele
+// owner 2026-12-11: também "claude/<modelo>" (Claude Code) e "codex/<modelo>" (Codex), com o login e a cota deles, sem /login no
+// Pink. O opencode quer o modelo com o provedor (opencode/x); claude e codex, só o nome (sonnet, gpt-6.1-terra)
+export function viaAgent(ref: unknown): { bin: string; model: string } | undefined {
+	const found = /^(opencode|claude|codex)\/(.+)$/.exec(String(ref ?? "").trim());
+	return found ? { bin: found[1], model: found[1] === "opencode" ? found[0] : found[2] } : undefined;
+}
 export function asOpencode(agent: any, env: NodeJS.ProcessEnv = process.env, read = (file: string) => fs.readFileSync(file, "utf8")): ExternalAgent | undefined {
-	if (!agent || agent.external || !/^opencode\//.test(String(agent.model ?? ""))) return undefined;
-	const command = findOnPath("opencode", env);
-	if (!command) return undefined;
+	const via = agent && !agent.external ? viaAgent(agent.model) : undefined;
+	const spec = via && SPECS.find((item) => item.name === via.bin);
+	const command = spec && findOnPath(spec.bin, env);
+	if (!via || !spec || !command) return undefined;
 	let fallback: string[] = [];
 	try {
 		const line = read(agent.filePath).match(/^fallback:\s*"?([^"\r\n]*)"?/m)?.[1] ?? "";
-		fallback = line.split(",").map((ref) => ref.trim()).filter((ref) => ref.includes("/") && ref !== agent.model);
+		// shortcut: a reserva roda no mesmo programa; reserva de outro (claude -> codex) fica de fora até alguém pedir
+		const refs = line.split(",").map((ref) => ref.trim());
+		fallback = via.bin === "opencode" ? refs.filter((ref) => ref.includes("/") && ref !== via.model) : refs.map((ref) => viaAgent(ref)).filter((item) => item?.bin === via.bin && item.model !== via.model).map((item) => item!.model);
 	} catch {
 		/* sem arquivo: sem reserva */
 	}
 	const body = String(agent.systemPrompt ?? "").trim();
-	return { name: String(agent.name), description: String(agent.description ?? ""), systemPrompt: body, source: "builtin", filePath: command, external: "acp", command, args: ["acp"], model: agent.model, fallback, extras: { mcp: {}, instructions: body } };
+	return { name: String(agent.name), description: String(agent.description ?? ""), systemPrompt: body, source: "builtin", filePath: command, external: spec.kind, command, args: spec.args, model: via.model, fallback, extras: { mcp: {}, instructions: body } };
 }
 
 // MCP no formato do mcp.json do Pink (o mesmo do Claude): stdio {command, args, env} ou http {type, url, headers}
@@ -198,6 +207,7 @@ export function pinkExtras({ mcp = {}, rules = "", skills = [], server }: { mcp?
 	if (rules.trim()) parts.push("## Regras do Pink (AGENTS.md)", rules.trim().slice(0, 20000));
 	if (skills.length) parts.push("## Skills do Pink", "Quando o assunto da tarefa bater com uma destas, leia o SKILL.md dela antes de agir e siga-o:", ...skills.map((skill) => `- ${skill.name}: ${(skill.description ?? "").replace(/\s+/g, " ").slice(0, 200)}${skill.path ? ` (${skill.path})` : ""}`));
 	if (server) parts.push("## Ferramentas do Pink", "O MCP \"pink\" tem a ferramenta pink_tarefa: entrega uma tarefa ao Pink, que tem o que só ele tem (a memória do Pink, os subagentes e os MCPs dele). Use quando a tarefa precisar disso.");
+	if (server?.args?.includes("--tela")) parts.push("Pergunta à pessoa cuja resposta cabe em opções (commit e push, qual card, aprovo ou não): use a ferramenta pink_pergunta do MCP \"pink\", que mostra as opções clicáveis na janela do Pink. Prefira sempre a pink_pergunta ao AskUserQuestion; nunca liste as opções só em texto.");
 	if (server?.args?.includes("--tela")) parts.push("Para ver ou controlar a tela do PC use a ferramenta pink_tela do MCP \"pink\" (não o pink_tarefa): ela usa a tela que a pessoa ligou com /tela ligar no Pink, e cada clique ou digitação pede a confirmação dela lá. Se responder que a tela está desligada, peça à pessoa para rodar /tela ligar no Pink e tente de novo depois.");
 	return { mcp: servers, instructions: parts.join("\n\n") };
 }
@@ -725,6 +735,159 @@ async function runAcpKept(agent: ExternalAgent, task: string, cwd: string, signa
 	return result;
 }
 
+// claude: MCPs e regras do Pink por arquivo (os cabeçalhos podem ter chave: nunca na linha de comando); a pasta sai quando o
+// processo fecha. stream: a entrada fica aberta (--input-format stream-json), para o processo durar entre as mensagens
+export function claudeLaunch(agent: ExternalAgent, resume?: Resume, stream = false): { scratch?: string; args: string[] } {
+	let scratch: string | undefined;
+	const extra: string[] = [];
+	if (agent.extras) {
+		scratch = fs.mkdtempSync(path.join(os.tmpdir(), "pink-agente-"));
+		const mcpFile = path.join(scratch, "mcp.json");
+		const rulesFile = path.join(scratch, "regras.md");
+		fs.writeFileSync(mcpFile, JSON.stringify({ mcpServers: agent.extras.mcp }), { mode: 0o600 });
+		fs.writeFileSync(rulesFile, agent.extras.instructions, { mode: 0o600 });
+		if (Object.keys(agent.extras.mcp).length) extra.push("--mcp-config", mcpFile);
+		// no -p o claude recusa ferramenta não liberada; libera só a do Pink (os outros MCPs seguem as permissões do claude)
+		if (agent.extras.mcp.pink) extra.push("--allowedTools", "mcp__pink__pink_tarefa,mcp__pink__pink_tela,mcp__pink__pink_pergunta,mcp__pink__pink_permissao"); // a tela confirma cada ação no Pink
+		// o que pede aprovação é perguntado na janela do Pink, como no Claude nativo, em vez de recusado (só com a janela: --tela)
+		if ((agent.extras.mcp.pink as any)?.args?.includes?.("--tela")) extra.push("--permission-prompt-tool", "mcp__pink__pink_permissao"); // também no "permitir tudo": a pergunta do agente (AskUserQuestion) sempre passa por aqui
+		extra.push("--append-system-prompt-file", rulesFile);
+	}
+	// "permitir tudo" no Pink: sem isto o claude -p recusa em silêncio a ferramenta que não foi liberada
+	if ((globalThis as any).__pinkPermissionMode === "all") extra.push("--permission-mode", "bypassPermissions");
+	const args = [...agent.args, ...(stream ? ["--input-format", "stream-json"] : []), "--include-partial-messages", ...(agent.model ? ["--model", agent.model] : []), ...(agent.effort ? ["--effort", agent.effort] : []), ...extra, ...(resume?.id ? ["--resume", resume.id, ...(resume.fork ? ["--fork-session"] : [])] : [])];
+	return { scratch, args };
+}
+
+// claude mantido aberto no /agente (owner 2026-12-11: "a sessão do sekhmet caiu"): com um claude -p por mensagem o processo
+// saía no fim da resposta e levava junto os workers em segundo plano. Agora fica aberto entre as mensagens, como no terminal;
+// a resposta que ele dá sozinho (um worker terminou) chega pelo resume.late. Fecha com closeKept (off, troca, saída do Pink).
+type ClaudeTurn = { result: any; emit: () => void; done: () => void };
+type ClaudeConn = { claude: true; child: any; exited: Promise<number>; key: string; turn?: ClaudeTurn; late?: any; lateTimer?: any; lateBuffer?: any };
+const claudeKey = (agent: ExternalAgent) => JSON.stringify([agent.command, agent.model, agent.effort, agent.extras, (globalThis as any).__pinkPermissionMode === "all"]);
+export const userLine = (text: string) => `${JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "text", text }] } })}\n`;
+
+export function openClaude(agent: ExternalAgent, cwd: string, start: typeof spawn, resume: Resume): ClaudeConn {
+	const live = resume.live as any;
+	const key = claudeKey(agent);
+	if (live?.claude && live.key === key && live.child.exitCode == null && !live.child.killed) return live;
+	closeKept(resume); // outro modelo, esforço ou permissão: recomeça e retoma a conversa pelo id
+	const { scratch, args } = claudeLaunch(agent, resume, true);
+	const child = spawnAgent(agent, args, cwd, start);
+	const conn: ClaudeConn = { claude: true, child, key, exited: Promise.resolve(0) };
+	conn.exited = new Promise<number>((resolve) => {
+		child.on("close", (code: number | null) => {
+			if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
+			if ((resume.live as any) === conn) resume.live = undefined;
+			conn.turn?.done();
+			resolve(code ?? 0);
+		});
+		child.on("error", (error: any) => {
+			if (conn.turn) conn.turn.result.stderr += String(error?.message ?? error);
+			conn.turn?.done();
+			resolve(1);
+		});
+	});
+	child.stderr?.on?.("data", (data: any) => {
+		const target = conn.turn?.result;
+		if (target && target.stderr.length < 8000) target.stderr += String(data);
+	});
+	let buffer = "";
+	child.stdout.setEncoding?.("utf8");
+	child.stdout.on("data", (chunk: string) => {
+		buffer += chunk;
+		for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
+			const line = buffer.slice(0, end);
+			buffer = buffer.slice(end + 1);
+			let event: any;
+			try {
+				event = JSON.parse(line);
+			} catch {
+				continue; // linha que não é JSON
+			}
+			if (event?.type === "system" && event.subtype === "init" && typeof event.session_id === "string") {
+				resume.id = event.session_id;
+				resume.fork = false; // a cópia já existe: as próximas mensagens seguem nela
+			}
+			if (event?.type === "control_response") continue;
+			const turn = conn.turn;
+			// sem turno aberto: o agente respondeu sozinho (worker terminou); vira uma resposta à parte na conversa
+			const target = turn?.result ?? (conn.late ??= resume.late?.fresh());
+			if (!target) continue;
+			applyClaudeEvent(event, target, turn?.emit ?? (() => undefined));
+			if (event?.type !== "result") continue;
+			if (turn) turn.done();
+			else {
+				resume.late?.deliver(conn.late);
+				conn.late = undefined;
+			}
+		}
+	});
+	resume.live = conn as any;
+	return conn;
+}
+
+// troca de modelo com o claude aberto (owner 2026-12-11: "a execução deveria continuar e mudar para o modelo que troquei"):
+// set_model no processo vivo, sem reiniciar. A resposta em curso segue e os passos seguintes já usam o modelo novo; os
+// workers não caem. O esforço não tem troca ao vivo: vale quando o processo abrir de novo. false = não há claude aberto
+export function setKeptModel(resume: Resume | undefined, agent: ExternalAgent): boolean {
+	const live = resume?.live as any;
+	if (!live || live.child.exitCode != null || live.child.killed) return false;
+	// codex: modelo e esforço vão em cada turn/start; a próxima mensagem já usa os novos
+	if (live.codex) return true;
+	// ACP (opencode, cline...): troca na sessão aberta; sem modelo escolhido (padrão do agente) não há o que mandar
+	if (!live.claude) {
+		if (!agent.model || !live.sessionId) return false;
+		const set = live.modelOption ? live.client.request("session/set_config_option", { sessionId: live.sessionId, configId: live.modelOption, value: agent.model }) : live.client.request("session/set_model", { sessionId: live.sessionId, modelId: agent.model });
+		Promise.resolve(set).then((answer: any) => !answer?.error && (live.model = agent.model), () => undefined);
+		return true;
+	}
+	try {
+		live.child.stdin.write(`${JSON.stringify({ type: "control_request", request_id: `pink-${Date.now()}`, request: { subtype: "set_model", ...(agent.model ? { model: agent.model } : {}) } })}\n`);
+	} catch {
+		return false;
+	}
+	live.key = claudeKey(agent);
+	return true;
+}
+
+async function runClaudeKept(agent: ExternalAgent, task: string, cwd: string, signal: AbortSignal | undefined, result: any, emit: () => void, start: typeof spawn, resume: Resume): Promise<any> {
+	const conn = openClaude(agent, cwd, start, resume);
+	// resposta sozinha ainda chegando quando a pessoa manda outra: o que veio dela fica nesta
+	if (conn.late) (result.messages.unshift(...conn.late.messages), (conn.late = undefined));
+	let aborted = false;
+	const finished = new Promise<void>((resolve) => (conn.turn = { result, emit, done: resolve }));
+	const stop = () => {
+		aborted = true;
+		// Esc: interrompe só a resposta (os workers seguem, como no terminal); preso, fecha o processo depois de 8 s
+		try {
+			conn.child.stdin.write(`${JSON.stringify({ type: "control_request", request_id: `pink-${Date.now()}`, request: { subtype: "interrupt" } })}\n`);
+		} catch {
+			/* já saiu */
+		}
+		const timer = setTimeout(() => (closeKept(resume, true), conn.turn?.done()), 8000);
+		timer.unref?.();
+		finished.then(() => clearTimeout(timer));
+	};
+	if (signal?.aborted) stop();
+	else signal?.addEventListener?.("abort", stop, { once: true });
+	try {
+		conn.child.stdin.write(userLine(task));
+		await finished;
+	} finally {
+		signal?.removeEventListener?.("abort", stop);
+		if (conn.turn?.result === result) conn.turn = undefined;
+	}
+	result.exitCode = conn.child.exitCode ?? 0;
+	if (aborted && signal?.aborted) throw new Error("Subagent was aborted");
+	if (!result.stopReason) {
+		closeKept(resume); // saiu sem fechar o turno: recomeça limpo na próxima
+		result.stopReason = "error";
+		result.errorMessage = result.errorMessage || `${agent.name} saiu com código ${result.exitCode}.${loginHint(agent.name, result.stderr)}`;
+	}
+	return result;
+}
+
 export async function runExternal(agent: ExternalAgent, task: string, cwd: string, signal: AbortSignal | undefined, result: any, emit: () => void, start: typeof spawn = spawn, ask: () => Ask | undefined = asker, resume?: Resume): Promise<any> {
 	// com reserva: o modelo que falhar (ou que o agente recusar) passa a tarefa ao próximo; o que respondeu fica para as
 	// próximas mensagens. shortcut: a falha conta pelo erro do turno; limite grátis que vem como texto normal não troca
@@ -759,23 +922,9 @@ export async function runExternal(agent: ExternalAgent, task: string, cwd: strin
 	if (resume?.keep && agent.external !== "claude" && agent.external !== "codex") {
 		return runAcpKept(agent, task, cwd, signal, result, emit, start, ask, resume);
 	}
-	// claude: MCPs e regras do Pink por arquivo (os cabeçalhos podem ter chave: nunca na linha de comando); apagados no fim
-	let scratch: string | undefined;
-	const extra: string[] = [];
-	if (agent.external === "claude" && agent.extras) {
-		scratch = fs.mkdtempSync(path.join(os.tmpdir(), "pink-agente-"));
-		const mcpFile = path.join(scratch, "mcp.json");
-		const rulesFile = path.join(scratch, "regras.md");
-		fs.writeFileSync(mcpFile, JSON.stringify({ mcpServers: agent.extras.mcp }), { mode: 0o600 });
-		fs.writeFileSync(rulesFile, agent.extras.instructions, { mode: 0o600 });
-		if (Object.keys(agent.extras.mcp).length) extra.push("--mcp-config", mcpFile);
-		// no -p o claude recusa ferramenta não liberada; libera só a do Pink (os outros MCPs seguem as permissões do claude)
-		if (agent.extras.mcp.pink) extra.push("--allowedTools", "mcp__pink__pink_tarefa,mcp__pink__pink_tela"); // a tela confirma cada ação no Pink
-		extra.push("--append-system-prompt-file", rulesFile);
-	}
-	// "permitir tudo" no Pink: sem isto o claude -p recusa em silêncio a ferramenta que não foi liberada
-	if (agent.external === "claude" && (globalThis as any).__pinkPermissionMode === "all") extra.push("--permission-mode", "bypassPermissions");
-	const args = agent.external === "claude" ? [...agent.args, "--include-partial-messages", ...(agent.model ? ["--model", agent.model] : []), ...(agent.effort ? ["--effort", agent.effort] : []), ...extra, ...(resume?.id ? ["--resume", resume.id, ...(resume.fork ? ["--fork-session"] : [])] : [])] : agent.args;
+	if (resume?.keep && agent.external === "claude") return runClaudeKept(agent, task, cwd, signal, result, emit, start, resume);
+	if (resume?.keep && agent.external === "codex") return runCodexKept(agent, task, cwd, signal, result, emit, start, ask, resume);
+	const { scratch, args } = agent.external === "claude" ? claudeLaunch(agent, resume) : { scratch: undefined, args: agent.args };
 	const child = spawnAgent(agent, args, cwd, start);
 	if (scratch) {
 		const dir = scratch;
@@ -845,15 +994,29 @@ const failed = (result: any, name: string, message: string) => {
 	return 1;
 };
 
-async function runCodex(child: any, task: string, cwd: string, result: any, emit: () => void, ask: () => Ask | undefined, exited: Promise<number>, resume?: { id?: string }, model?: string, extras?: Extras, effort?: string): Promise<number> {
-	let done: (code: number) => void = () => {};
-	const finished = new Promise<number>((resolve) => (done = resolve));
-	let main: string | undefined; // a conversa pedida; os subagentes do Codex rodam em outras
-	const client = rpc(
+// Codex: a ligação (processo, cliente JSON-RPC, conversa) separada da mensagem, para servir uma mensagem só (subagente) ou
+// ficar aberta entre as mensagens no /agente (owner 2026-12-11: "as correções devem ser pra qualquer agente"). O que chega
+// sem mensagem aberta (um subagente do Codex terminou e ele respondeu) vira uma resposta à parte pelo resume.late
+type CodexTurn = { result: any; emit: () => void; ask: () => Ask | undefined; done: (code: number) => void };
+type CodexConn = { codex: true; child: any; exited: Promise<number>; client: ReturnType<typeof rpc>; key?: string; main?: string; model?: string; turnId?: string; turn?: CodexTurn; late?: any; ready?: Promise<string | undefined>; lateTimer?: any; lateBuffer?: any };
+
+function codexConn(child: any, exited: Promise<number>, resume?: Resume): CodexConn {
+	const conn = { codex: true, child, exited } as CodexConn;
+	const late = () => (resume as any)?.late;
+	const finish = (code: number) => {
+		if (conn.turn) return conn.turn.done(code);
+		if (conn.late) late()?.deliver(conn.late);
+		conn.late = undefined;
+	};
+	conn.client = rpc(
 		child,
 		"codex",
 		(method, params) => {
-			const mine = !main || !params?.threadId || params.threadId === main; // o que chega dos subagentes não vira "ao vivo"
+			const mine = !conn.main || !params?.threadId || params.threadId === conn.main; // o que chega dos subagentes não vira "ao vivo"
+			if (method === "turn/started" && mine && params?.turn?.id) conn.turnId = String(params.turn.id);
+			const result = conn.turn?.result ?? (conn.late ??= late()?.fresh());
+			if (!result) return;
+			const emit = conn.turn?.emit ?? (() => undefined);
 			if (method === "item/completed") {
 				if (mine) result.partial = undefined;
 				applyCodexItem(params?.item, result, emit);
@@ -864,21 +1027,21 @@ async function runCodex(child: any, task: string, cwd: string, result: any, emit
 			else if (method === "error" && params?.error?.message) result.errorMessage = String(params.error.message);
 			else if (method === "turn/completed") {
 				// o fim de um subagente fecha a linha dele, não o pedido
-				if (main && params?.threadId && params.threadId !== main) return void (subagentEnd(result, String(params.threadId), params.turn?.status === "failed") && emit());
+				if (conn.main && params?.threadId && params.threadId !== conn.main) return void (subagentEnd(result, String(params.threadId), params.turn?.status === "failed") && emit());
 				const turn = params?.turn ?? {};
-				if (turn.status === "failed" || turn.status === "interrupted") done(failed(result, "codex", String(turn.error?.message ?? result.errorMessage ?? turn.status)));
+				if (turn.status === "failed" || turn.status === "interrupted") finish(failed(result, "codex", String(turn.error?.message ?? result.errorMessage ?? turn.status)));
 				else {
 					result.stopReason = "stop";
 					result.usage.turns += 1;
 					const last = (turn.items ?? []).filter((item: any) => item?.type === "agentMessage").at(-1);
 					if (last?.text) finalText(result, last.text);
 					emit();
-					done(0);
+					finish(0);
 				}
 			}
 		},
 		async (method, params) => {
-			const confirm = ask();
+			const confirm = (conn.turn?.ask ?? late()?.ask ?? (() => undefined))();
 			if (method === "item/commandExecution/requestApproval") {
 				const ok = confirm ? await confirm("O Codex quer rodar um comando", [params?.command, params?.cwd && `em ${params.cwd}`, params?.reason].filter(Boolean).join("\n")) : false;
 				return { decision: ok ? "accept" : "decline" };
@@ -893,22 +1056,104 @@ async function runCodex(child: any, task: string, cwd: string, result: any, emit
 				const ok = params?.serverName === "pink" || (confirm ? await confirm(`O Codex quer usar o MCP ${params?.serverName ?? ""}`, String(params?.message ?? "")) : false);
 				return { action: ok ? "accept" : "decline", content: ok ? {} : null, _meta: null };
 			}
-			return undefined; // o resto (pergunta ao usuário, login) o Pink não trata: o Codex recebe erro
+			if (method === "item/tool/requestUserInput") {
+				// a pergunta do próprio Codex, com opções: aparece clicável na janela do Pink (pink-agente.ts)
+				const questions: any[] = Array.isArray(params?.questions) ? params.questions : [];
+				const show = (globalThis as any).__pinkAskQuestions;
+				const answered = show ? await show({ questions: questions.map((item) => ({ header: item.header, question: item.question, options: (item.options ?? []).map((option: any) => ({ label: option.label, description: option.description })), multiSelect: false })) }) : undefined;
+				if (!answered) return { answers: {} }; // sem janela ou a pessoa fechou: o Codex segue sem resposta
+				return { answers: Object.fromEntries(questions.map((item) => [item.id, { answers: answered[item.question.trim()] ? [answered[item.question.trim()]] : [] }])) };
+			}
+			return undefined; // o resto (login) o Pink não trata: o Codex recebe erro
 		},
 	);
-	const init = await client.request("initialize", { clientInfo: { name: "pink", version: "1" } });
-	if (init.error) return failed(result, "codex", String(init.error.message ?? "initialize falhou"));
-	client.notify("initialized");
+	return conn;
+}
+
+async function codexSetup(conn: CodexConn, cwd: string, resume: Resume | undefined, model?: string, extras?: Extras): Promise<string | undefined> {
+	const init = await conn.client.request("initialize", { clientInfo: { name: "pink", version: "1" } });
+	if (init.error) return String(init.error.message ?? "initialize falhou");
+	conn.client.notify("initialized");
 	const pinkSide = extras ? { developerInstructions: extras.instructions, ...(Object.keys(extras.mcp).length ? { config: codexMcpConfig(extras.mcp) } : {}) } : {};
 	const options = { cwd, approvalPolicy: "on-request", sandbox: "workspace-write", ...(model ? { model } : {}), ...pinkSide };
-	const thread = await client.request(resume?.id ? "thread/resume" : "thread/start", resume?.id ? { threadId: resume.id, ...options } : options);
-	if (thread.error) return failed(result, "codex", String(thread.error.message ?? "thread/start falhou"));
-	if (typeof thread.result?.model === "string") result.model = thread.result.model;
+	const thread = await conn.client.request(resume?.id ? "thread/resume" : "thread/start", resume?.id ? { threadId: resume.id, ...options } : options);
+	if (thread.error) return String(thread.error.message ?? "thread/start falhou");
+	conn.model = typeof thread.result?.model === "string" ? thread.result.model : model;
 	if (resume && thread.result?.thread?.id) resume.id = thread.result.thread.id;
-	main = thread.result?.thread?.id;
-	const turn = await client.request("turn/start", { threadId: thread.result?.thread?.id, input: [{ type: "text", text: task, text_elements: [] }], ...(effort ? { effort } : {}) });
-	if (turn.error) return failed(result, "codex", String(turn.error.message ?? "turn/start falhou"));
-	return Promise.race([finished, exited.then((code) => (result.stopReason ? code : failed(result, "codex", result.errorMessage || `o codex saiu (código ${code}) antes de terminar.${result.stderr ? `\n${result.stderr.slice(-400)}` : ""}`)))]);
+	conn.main = thread.result?.thread?.id;
+	return undefined;
+}
+
+// uma mensagem na ligação: o modelo e o esforço vão em cada turn/start, então trocar de modelo não reabre o processo
+async function codexTurn(conn: CodexConn, task: string, cwd: string, result: any, emit: () => void, ask: () => Ask | undefined, resume?: Resume, model?: string, extras?: Extras, effort?: string): Promise<number> {
+	const error = await (conn.ready ??= codexSetup(conn, cwd, resume, model, extras));
+	if (error) {
+		conn.ready = undefined;
+		return failed(result, "codex", error);
+	}
+	if (conn.late) (result.messages.unshift(...conn.late.messages), (conn.late = undefined)); // resposta sozinha pela metade: fica nesta
+	const switched = model && model !== conn.model ? model : undefined;
+	const finished = new Promise<number>((resolve) => (conn.turn = { result, emit, ask, done: resolve }));
+	try {
+		const turn = await conn.client.request("turn/start", { threadId: conn.main, input: [{ type: "text", text: task, text_elements: [] }], ...(switched ? { model: switched } : {}), ...(effort ? { effort } : {}) });
+		if (turn.error) return failed(result, "codex", String(turn.error.message ?? "turn/start falhou"));
+		if (switched) conn.model = switched;
+		if (conn.model) result.model = conn.model;
+		if (turn.result?.turn?.id) conn.turnId = String(turn.result.turn.id);
+		return await Promise.race([finished, conn.exited.then((code) => (result.stopReason ? code : failed(result, "codex", result.errorMessage || `o codex saiu (código ${code}) antes de terminar.${result.stderr ? `\n${result.stderr.slice(-400)}` : ""}`)))]);
+	} finally {
+		if (conn.turn?.result === result) conn.turn = undefined;
+	}
+}
+
+async function runCodex(child: any, task: string, cwd: string, result: any, emit: () => void, ask: () => Ask | undefined, exited: Promise<number>, resume?: { id?: string }, model?: string, extras?: Extras, effort?: string): Promise<number> {
+	return codexTurn(codexConn(child, exited), task, cwd, result, emit, ask, resume, model, extras, effort);
+}
+
+// Codex mantido aberto no /agente: o mesmo processo e a mesma conversa do começo ao fim; Esc interrompe só a resposta
+async function runCodexKept(agent: ExternalAgent, task: string, cwd: string, signal: AbortSignal | undefined, result: any, emit: () => void, start: typeof spawn, ask: () => Ask | undefined, resume: Resume): Promise<any> {
+	let conn = resume.live as any as CodexConn | undefined;
+	const key = JSON.stringify([agent.command, agent.extras]);
+	if (!(conn?.codex && conn.key === key && conn.child.exitCode == null && !conn.child.killed)) {
+		closeKept(resume);
+		const child = spawnAgent(agent, agent.args, cwd, start);
+		const exited = new Promise<number>((resolve) => {
+			child.on("close", (code: number | null) => resolve(code ?? 0));
+			child.on("error", (error: any) => {
+				if (opened.turn) opened.turn.result.stderr += String(error?.message ?? error);
+				resolve(1);
+			});
+		});
+		const opened = codexConn(child, exited, resume);
+		opened.key = key;
+		child.stderr?.on?.("data", (data: any) => {
+			const target = opened.turn?.result;
+			if (target && target.stderr.length < 8000) target.stderr += String(data);
+		});
+		exited.then(() => {
+			if ((resume.live as any) === opened) resume.live = undefined;
+		});
+		conn = opened;
+		resume.live = opened as any;
+	}
+	const live = conn;
+	let aborted = false;
+	const stop = () => {
+		aborted = true;
+		if (live.main && live.turnId) void live.client.request("turn/interrupt", { threadId: live.main, turnId: live.turnId });
+		const timer = setTimeout(() => (closeKept(resume, true), live.turn?.done(1)), 8000); // preso: fecha e a próxima abre de novo pelo id
+		timer.unref?.();
+	};
+	if (signal?.aborted) stop();
+	else signal?.addEventListener?.("abort", stop, { once: true });
+	try {
+		result.exitCode = await codexTurn(live, task, cwd, result, emit, ask, resume, agent.model, agent.extras, agent.effort);
+	} finally {
+		signal?.removeEventListener?.("abort", stop);
+	}
+	if (aborted && signal?.aborted) throw new Error("Subagent was aborted");
+	if (result.stopReason === "error" && live.child.exitCode != null) closeKept(resume);
+	return result;
 }
 
 // a ligação com um agente ACP: o processo, a sessão aberta e a mensagem em andamento (turn), para servir várias mensagens
@@ -1037,6 +1282,7 @@ async function acpSetup(conn: AcpConn, name: string, cwd: string, resume?: { id?
 	// sem escolha, o rodapé mostra o modelo que o agente usa de fato (ex.: opencode/big-pickle), não o nome do agente
 	const current = config.find((item: any) => item?.category === "model")?.currentValue;
 	if (!model && typeof current === "string" && current) conn.model = current;
+	(conn as any).modelOption = config.find((item: any) => item?.category === "model")?.id; // a troca ao vivo (setKeptModel) usa o mesmo caminho
 	if (model && sessionId) {
 		const option = config.find((item: any) => item?.category === "model");
 		const set = option ? await client.request("session/set_config_option", { sessionId, configId: option.id, value: model }) : await client.request("session/set_model", { sessionId, modelId: model });

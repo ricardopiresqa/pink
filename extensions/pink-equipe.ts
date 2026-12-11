@@ -688,7 +688,7 @@ export default function (pink: any) {
 	const applyAgentModel = async (ctx: any, agent: OwnAgent, set: (target: any) => any) => {
 		if (!agent?.model) return;
 		// modelo do opencode (Zen): a conversa vai pelo opencode, com a reserva lá (pink-agente)
-		if (agent.model.startsWith("opencode/") && (await (globalThis as any).__pinkAgentPersona?.(ctx, { name: agent.name, model: agent.model, fallback: agent.fallback, body: `${agent.body}${agent.skills?.length ? `\n\n${skillsFor(agent, ctx)}` : ""}` }))) return agent.model;
+		if (/^(opencode|claude|codex)\//.test(agent.model) && (await (globalThis as any).__pinkAgentPersona?.(ctx, { name: agent.name, model: agent.model, fallback: agent.fallback, body: `${agent.body}${agent.skills?.length ? `\n\n${skillsFor(agent, ctx)}` : ""}` }))) return agent.model;
 		for (const ref of [agent.model, ...(agent.fallback ?? [])]) {
 			const target = findModel(ctx, ref);
 			if (!target) continue;
@@ -768,7 +768,7 @@ export default function (pink: any) {
 		if (!asked && !member && ["startup", "resume"].includes(event?.reason)) {
 			const slug = boundAgent(ctx?.sessionManager?.getBranch?.() ?? []);
 			const agent = slug ? own().find((item) => item.slug === slug) : undefined;
-			if (agent?.model?.startsWith("opencode/")) await applyAgentModel(ctx, agent, (target: any) => pink.setModel?.(target));
+			if (/^(opencode|claude|codex)\//.test(agent?.model ?? "")) await applyAgentModel(ctx, agent, (target: any) => pink.setModel?.(target));
 		}
 		if (!asked || event?.reason !== "startup") {
 			const branch = ctx?.sessionManager?.getBranch?.() ?? [];

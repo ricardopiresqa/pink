@@ -3,6 +3,68 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.88] - 2026-12-11
+
+- Colar o caminho de uma imagem (com ou sem aspas) no campo mostra "[Image #1]" na hora, como no Claude Code; ao enviar, a imagem vai anexada ao modelo. Com um agente externo (/agente) o marcador volta a ser o caminho do arquivo, que o agente lê.
+
+## [1.0.87] - 2026-12-11
+
+- Lateral de sessões: as linhas de respiro em cima e embaixo de cada cartão agora levam a cor de fundo do cartão (na 1.0.86 ficavam sem cor e o cartão parecia só de 2 linhas).
+
+## [1.0.86] - 2026-12-11
+
+- Lateral de sessões: com altura de sobra, cada cartão ganha uma linha de respiro em cima e outra embaixo (4 linhas por sessão em vez de 2). Sem altura, volta ao cartão de 2 linhas e depois ao de 1.
+
+## [1.0.85] - 2026-12-11
+
+- Agente externo (/agente): o modelo aparece com o mesmo nome qualquer que seja a forma de escolher. "sonnet" e "claude-sonnet-5-5" mostram "claude · sonnet · medium" (idem opus e haiku).
+
+## [1.0.84] - 2026-12-11
+
+- Caminho de imagem colado na mensagem (com ou sem aspas, png, jpg, gif ou webp) vira anexo "[Image #1]", como no Claude Code: a imagem vai ao modelo e a mensagem mostra o marcador em vez do caminho. Com um agente externo ligado (/agente) o caminho segue como texto.
+
+## [1.0.83] - 2026-12-11
+
+- Queda 'Fatal error in , line 0 / unreachable code' (bug do V8 no Node 24): o mux agora liga sozinho o --no-maglev e o --max-opt=1 nas sessões, qualquer que seja o comando que abriu o Pink (antes só o pink24 tinha). PINK_V8_GUARD=0 desliga.
+- Codex: a resposta de uma pergunta com espaço no começo ou no fim do texto não se perde mais.
+
+## [1.0.82] - 2026-12-11
+
+- /agente: as perguntas que o próprio agente faz (AskUserQuestion do Claude Code, request_user_input do Codex) aparecem clicáveis na janela do Pink, com "Outra resposta" para escrever, e a resposta volta ao agente. Antes ele recebia só um aprovado e seguia sem resposta.
+
+## [1.0.81] - 2026-12-11
+
+- Aprovação delegada: chave errada, pipe fora do ar ou resposta que não é uma decisão viram negação com erro, nunca aprovação. O agente passa a preferir a pergunta clicável do Pink ao AskUserQuestion.
+
+## [1.0.80] - 2026-12-11
+
+- /agente com o Claude Code: o que pede aprovação (editar arquivo, rodar comando, ler fora da pasta) agora é perguntado na janela do Pink, como no Claude Code nativo, em vez de recusado ("This PowerShell command contains multiple operations... requires approval"). Comandos encadeados (a && b) são aprovados de uma vez e a cadeia segue. "Permitir tudo" (/permissoes) continua valendo e não pergunta nada.
+
+## [1.0.79] - 2026-12-11
+
+- /agente com qualquer agente: o Codex também fica aberto entre as mensagens (mesmo processo e mesma conversa do começo ao fim), e o que ele responde sozinho aparece na conversa. Trocar o modelo não reabre o processo em nenhum: Claude Code e OpenCode trocam na hora, o Codex na próxima mensagem. Voltar ao modelo do Pink com o agente trabalhando não cancela: ele termina e o Pink assume, com a fila.
+
+## [1.0.78] - 2026-12-11
+
+- /agente: trocar o modelo no meio de uma execução não cancela mais. No Claude Code a troca é feita na hora, no mesmo processo (os workers seguem). Nos outros agentes, ou ao trocar de agente, a troca acontece quando a resposta atual termina, e as mensagens na fila vão para o novo.
+
+## [1.0.77] - 2026-12-11
+
+- /agente com o Claude Code: o processo fica aberto entre as mensagens, como no terminal. Antes cada mensagem abria um Claude Code novo, que fechava no fim da resposta e derrubava os workers em segundo plano ("a sessão reiniciou"). O que o agente responde sozinho, quando um worker termina, aparece na conversa. Esc interrompe só a resposta, sem matar os workers.
+
+## [1.0.76] - 2026-12-11
+
+- Mensagem na fila com o modelo do Pink mostra "> mensagem" e "└ Na fila", como no /agente, em vez de "Steering: ... / Alt+Q to edit all queued messages". A correção antiga só valia para uma cópia do motor que o Pink não usa.
+- Arrastar para copiar sem a barra (1.0.72) passa a valer de verdade: estava na mesma cópia sem uso.
+
+## [1.0.75] - 2026-12-11
+
+- /agente: as perguntas do agente (Claude Code, Codex) com opções aparecem clicáveis na janela do Pink (ferramenta pink_pergunta), com "Outra resposta" para escrever. Antes o Claude Code no Pink não tinha como perguntar com opções e listava em texto.
+
+## [1.0.74] - 2026-12-11
+
+- Meus agentes rodam pelo Claude Code e pelo Codex instalados, com o login e a cota deles, sem /login no Pink: modelo "claude/sonnet", "claude/haiku" ou "codex/gpt-6.1-terra" no agente. Vale como subagente e na conversa direta; a reserva segue no mesmo programa.
+
 ## [1.0.73] - 2026-12-11
 
 - Log de quedas: guarda as últimas 60 linhas da tela (eram 15). O erro fatal do motor do Node escreve a causa acima de umas 25 linhas de pilha, e com 15 ela ficava de fora.

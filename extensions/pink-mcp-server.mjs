@@ -28,6 +28,20 @@ const TELA_TOOL = {
 	inputSchema: { type: "object", properties: { action: { type: "string", description: "The action, e.g. list_windows, get_window_state, click." }, args: { type: "object", description: "Arguments for the action, e.g. {\"pid\":844,\"window_id\":10725,\"x\":100,\"y\":200}." } }, required: ["action"] },
 };
 
+// pink_pergunta: pergunta com opções clicáveis na janela do Pink (o claude -p não tem AskUserQuestion); mesmo pipe da tela
+const PERGUNTA_TOOL = {
+	name: "pink_pergunta",
+	description: "Ask the person a question with clickable options in Pink's window and wait for the answer. Use it whenever the answer fits options (commit/push, which card, approve or not), instead of listing options in text. 2 to 4 options, the recommended one first with \"(Recomendado)\"; Pink adds an \"other answer\" option. Returns the person's choice or typed answer.",
+	inputSchema: { type: "object", properties: { pergunta: { type: "string", description: "The question, in the person's language." }, opcoes: { type: "array", items: { type: "string" }, description: "2 to 4 short options, recommended first." } }, required: ["pergunta", "opcoes"] },
+};
+
+// pink_permissao: quem aprova as ferramentas do claude -p (--permission-prompt-tool). Devolve {behavior, updatedInput|message}
+const PERMISSAO_TOOL = {
+	name: "pink_permissao",
+	description: "Internal: Claude Code calls this to ask the person, in Pink's window, whether a tool call may run. Not for the model to call.",
+	inputSchema: { type: "object", properties: { tool_name: { type: "string" }, input: { type: "object" }, tool_use_id: { type: "string" } }, required: ["tool_name", "input"] },
+};
+
 export function telaBridge(pipe, key, connect = net.connect) {
 	return (action, args) =>
 		new Promise((resolve) => {
@@ -80,7 +94,28 @@ export function runPink(task, cwd, start = spawn) {
 export async function handle(msg, run = runPink, tela = defaultTela) {
 	if (msg.method === "initialize") return { protocolVersion: msg.params?.protocolVersion ?? "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "pink", version: "1" } };
 	if (msg.method === "ping") return {};
-	if (msg.method === "tools/list") return { tools: tela ? [TOOL, TELA_TOOL] : [TOOL] };
+	if (msg.method === "tools/list") return { tools: tela ? [TOOL, TELA_TOOL, PERGUNTA_TOOL, PERMISSAO_TOOL] : [TOOL] };
+	if (msg.method === "tools/call" && tela && msg.params?.name === PERMISSAO_TOOL.name) {
+		const args = msg.params?.arguments ?? {};
+		const done = await tela("__permissao", { tool_name: args.tool_name, input: args.input });
+		const text = (Array.isArray(done?.content) ? done.content : []).map((part) => String(part?.text ?? "")).join("");
+		// só vale uma decisão em JSON; chave errada, pipe fora ou resposta estranha viram negação (nunca aprova por engano)
+		let decision;
+		try {
+			const parsed = JSON.parse(text);
+			if (parsed?.behavior === "allow" || parsed?.behavior === "deny") decision = parsed;
+		} catch {
+			/* texto que não é decisão */
+		}
+		if (!decision || done?.isError) return { content: [{ type: "text", text: JSON.stringify({ behavior: "deny", message: text || "Sem resposta do Pink." }) }], isError: true };
+		return { content: [{ type: "text", text: JSON.stringify(decision) }], isError: false };
+	}
+	if (msg.method === "tools/call" && tela && msg.params?.name === PERGUNTA_TOOL.name) {
+		const args = msg.params?.arguments ?? {};
+		const done = await tela("__pergunta", { pergunta: args.pergunta, opcoes: args.opcoes });
+		const text = (Array.isArray(done?.content) ? done.content : []).map((part) => String(part?.text ?? "")).join("\n");
+		return { content: [{ type: "text", text: text || "(sem resposta)" }], isError: Boolean(done?.isError) };
+	}
 	if (msg.method === "tools/call" && tela && msg.params?.name === TELA_TOOL.name) {
 		const args = msg.params?.arguments ?? {};
 		if (typeof args.action !== "string" || !args.action) return { content: [{ type: "text", text: "Informe a ação (action)." }], isError: true };
