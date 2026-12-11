@@ -288,6 +288,9 @@ export type Turn = { ask: string; answer: string };
 const HISTORY_BYTES = 32 * 1024 * 1024; // ~150 ms no arquivo de 1,3 GB: só o fim
 const TURN_TEXT = 4000;
 const said = (content: unknown) => textOf(content).replace(/<user_input[^>]*>|<\/user_input>/g, "").trim();
+// texto de uma linha grande (acima de 200 KB) fica com o começo e "…": o par pedido/resposta não some (owner 2026-12-11)
+const BIG_TEXT = 200_000;
+const big = (text: string) => (text.length > BIG_TEXT ? `${text.slice(0, TURN_TEXT - 1)}…` : text);
 function turnsFrom(steps: { role: "user" | "assistant"; text: string }[], max: number): Turn[] {
 	const out: Turn[] = [];
 	for (const step of steps) {
@@ -302,6 +305,88 @@ const userAsk = (content: unknown) => {
 	if (!text || text.startsWith("<")) return "";
 	return /^\s*# Pink\b/.test(text) ? asked(text) : text;
 };
+// OpenCode guarda a conversa num banco (2.x: session_message com user/assistant; 1.x: message + part): lido fora do processo
+// (remoteDb), por isso assíncrono. Mesmo formato dos outros agentes: pedido e resposta em texto.
+export async function opencodeHistory(file: string, id: string, max = 15, open: Db): Promise<Turn[]> {
+	let db: ReturnType<Db> | undefined;
+	try {
+		if (!file || !fs.existsSync(file)) return [];
+		db = open(file);
+		const has = async (table: string) => (await db!.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = ?").all(table)).length > 0;
+		const json = (text: unknown) => {
+			try {
+				return JSON.parse(String(text));
+			} catch {
+				return undefined;
+			}
+		};
+		// content pode vir como texto puro ou como partes; ausente ou de outro formato vira vazio (não derruba o histórico)
+		const textParts = (content: unknown) => (Array.isArray(content) ? content.filter((part: any) => part?.type === "text") : content);
+		const steps: { role: "user" | "assistant"; text: string }[] = [];
+		if (await has("session_message")) {
+				const rows = await db.prepare("SELECT type, data FROM session_message WHERE session_id = ? AND type IN ('user', 'assistant') ORDER BY seq DESC LIMIT 600").all(id);
+				for (const row of rows.reverse()) {
+					const data = json(row.data);
+					if (row.type === "user") steps.push({ role: "user", text: big(userAsk(data?.text)) });
+					else steps.push({ role: "assistant", text: big(said(textParts(data?.content))) });
+				}
+			} else if (await has("message")) {
+				// uma consulta só (sem uma ida ao banco por mensagem); só as partes de texto entram no JOIN: ferramentas e arquivos ficam de fora
+				const rows = await db.prepare("SELECT m.id AS id, m.data AS mdata, p.data AS pdata FROM (SELECT id, data, time_created FROM message WHERE session_id = ? ORDER BY time_created DESC LIMIT 80) m LEFT JOIN part p ON p.message_id = m.id AND json_extract(p.data, '$.type') = 'text' ORDER BY m.time_created, m.id, p.time_created, p.id").all(id);
+				const byMessage = new Map<string, { role: unknown; parts: string[] }>();
+				for (const row of rows) {
+					const entry = byMessage.get(String(row.id)) ?? { role: json(row.mdata)?.role, parts: [] as string[] };
+					const part = json(row.pdata);
+					if (part?.type === "text" && !part.synthetic) entry.parts.push(big(String(part.text ?? "")));
+					byMessage.set(String(row.id), entry);
+				}
+				for (const { role, parts } of byMessage.values()) {
+					if (role !== "user" && role !== "assistant") continue;
+					const text = parts.join("\n\n");
+					steps.push({ role, text: role === "user" ? userAsk(text) : said(text) });
+				}
+			}
+		return turnsFrom(steps, max);
+	} catch {
+		return []; // banco trancado, versão sem a tabela ou Node sem node:sqlite: a sessão abre sem o histórico
+	} finally {
+		try {
+			(db as any)?.close?.();
+		} catch {}
+	}
+}
+// o histórico de qualquer agente, no mesmo formato (o OpenCode vem do banco)
+export async function historyOfAny(item: External, max = 15, opencode?: { file: string; open: Db }): Promise<Turn[]> {
+	return item.agent === "opencode" ? (opencode ? opencodeHistory(opencode.file, item.id, max, opencode.open) : []) : historyOf(item, max);
+}
+// reabrir uma sessão do Pink que usa um agente (owner 2026-12-11): o que foi dito no próprio agente (CLI, Desktop, outro
+// Pink) depois do último pedido que o Pink gravou volta para a tela. Sem nenhum pedido em comum não há como alinhar:
+// não copia nada (melhor faltar texto do que duplicar a conversa).
+const sameAsk = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 160);
+// alinha pela SEQUÊNCIA: o último pedido gravado tem que cair num turno do agente. Pedidos repetidos ("continue" duas vezes)
+// batem em mais de um turno: vence o candidato mais antigo que mantém TODOS os gravados em ordem (o que já está na tela não
+// volta). Sem candidato que case em ordem, vale o mais novo que bate com o último gravado.
+export function missingTurns(turns: Turn[], recordedAsks: string[]): Turn[] {
+	const asks = recordedAsks.map(sameAsk).filter(Boolean);
+	if (!asks.length) return [];
+	const last = asks[asks.length - 1];
+	const candidates = turns.flatMap((turn, index) => (sameAsk(turn.ask) === last ? [index] : []));
+	if (!candidates.length) return [];
+	// de trás para frente: os gravados precisam caber em turns[0..at], na ordem, terminando em at
+	const keeps = (at: number) => {
+		let k = asks.length - 1;
+		for (let j = at; j >= 0 && k >= 0; j--) if (sameAsk(turns[j].ask) === asks[k]) k--;
+		return k < 0;
+	};
+	const at = candidates.length === 1 ? candidates[0] : (candidates.find(keeps) ?? candidates[candidates.length - 1]);
+	return turns.slice(at + 1);
+}
+
+// o último pedido gravado aparece entre os turnos do agente? Se não, não há como alinhar: quem chama avisa, em vez de nada
+export function lastAskFound(turns: Turn[], recordedAsks: string[]): boolean {
+	const asks = recordedAsks.map(sameAsk).filter(Boolean);
+	return !asks.length || turns.some((turn) => sameAsk(turn.ask) === asks[asks.length - 1]);
+}
 export function historyOf(item: External, max = 15): Turn[] {
 	try {
 		if (item.agent === "claude" && item.file) {

@@ -248,7 +248,7 @@ def test_criterio_7_build_gera_o_pacote(built: dict) -> None:
 
 def test_criterio_7_oito_patches_sessoes_externas_estao_no_pacote_gerado() -> None:
     spec = json.loads((ROOT / "rebrand.json").read_text(encoding="utf-8"))
-    assert spec["package_json"]["set"]["version"] == "1.0.60"  # round 4: a versão subiu com o idioma (1.0.56: IA local; 1.0.57: subagente blocked; 1.0.58: busca de ferramentas; 1.0.59: pedidos com estado; 1.0.60: turno sem resposta)
+    version = spec["package_json"]["set"]["version"]  # não fixa a versão: o rebrand.json é a fonte e sobe a cada release
     package = ROOT / "out" / "work" / "package"
     assert package.is_dir(), "rode python -X utf8 build_pink.py antes"
     ext = [item for item in spec["replacements"] if item["id"].startswith("sessoes-externas-")]
@@ -256,6 +256,7 @@ def test_criterio_7_oito_patches_sessoes_externas_estao_no_pacote_gerado() -> No
     for item in ext:
         text = (package / item["file"]).read_text(encoding="utf-8")
         assert text.count(item["replace"]) == item["count"], item["id"]
+    assert json.loads((package / "package.json").read_text(encoding="utf-8"))["version"] == version, "pacote com outra versão: rebuild"
     assert filecmp.cmp(package / "extensions" / "pink-sessoes-externas.ts", ROOT / "extensions" / "pink-sessoes-externas.ts", shallow=False), "pacote desatualizado: rebuild"
 
 
@@ -268,3 +269,24 @@ def test_os_drivers_usam_a_casa_falsa() -> None:
     for script in (DRIVER, BUILT_DRIVER):
         text = script.read_text(encoding="utf-8")
         assert "process.env.USERPROFILE = home" in text and "process.env.HOME = home" in text
+
+def test_reabrir_traz_so_o_que_foi_dito_no_agente_depois_do_ultimo_pedido_gravado(fontes: dict) -> None:
+    assert fontes["syncNovos"] == ["pergunta 3", "pergunta 4"]
+    assert fontes["syncNada"] == []
+    # sem pedido em comum não há como alinhar: não copia nada (evita duplicar a conversa)
+    assert fontes["syncSemReferencia"] == []
+    assert fontes["syncSemGravado"] == []
+
+def test_historico_do_opencode_vem_do_banco_nos_dois_formatos(fontes: dict) -> None:
+    esperado = [{"ask": "pergunta A", "answer": "resposta A"}, {"ask": "pergunta B", "answer": "resposta B"}]
+    assert fontes["ocV2"] == esperado
+    assert fontes["ocV1"] == [{"ask": "pergunta L", "answer": "resposta L"}]
+    assert fontes["ocC"] == [{"ask": "pergunta C", "answer": "resposta C"}]  # content em texto puro e linha quebrada não derrubam
+    assert fontes["ocLimite"] is False  # sem corte por tamanho na consulta: a linha grande fica com "…" (test_pink_revisao_final)
+
+
+def test_sincronizar_repetidos_alinha_pela_sequencia(fontes: dict) -> None:
+    assert fontes["syncRepetidos"] == ["pergunta X"]  # o 2º "continue" é o gravado; o X é o que falta
+    assert fontes["syncRepetidosUmGravado"] == ["pergunta Y", "continue"]  # o "continue" direto no agente volta
+    assert fontes["syncIgualAoUltimo"] == []
+    assert fontes["ocBroken"] == [] and fontes["ocSemArquivo"] == []

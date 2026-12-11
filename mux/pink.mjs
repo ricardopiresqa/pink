@@ -225,9 +225,9 @@ export function onSignal(session, signal, isActive) {
 		const was = session.working;
 		session.working = false;
 		// subagente ou comando ainda em 2º plano: a sessão segue trabalhando; o aviso vem quando o último terminar
-		if (was && !isActive && !isWorking(session)) session.attention = true;
+		if (was && !isActive && !isWorking(session)) (session.attention = true), (session.surfaced = Date.now());
 	}
-	if (signal === "bell" && !isActive) session.attention = true;
+	if (signal === "bell" && !isActive) (session.attention = true), (session.surfaced = Date.now());
 	return session;
 }
 
@@ -299,6 +299,17 @@ export function parseProgramStatus(data) {
 // trabalhando pelo progresso (OSC 9;4) ou pelo estado do programa (OSC 7501): qualquer um dos dois basta
 export const isWorking = (session) => Boolean(session.working || session.program?.state === "working" || (!session.exited && (session.subagents ?? 0) + (session.jobs ?? 0) > 0));
 // terminou ou perguntou e a pessoa ainda não viu: o card pisca até ela abrir a sessão (owner 2026-12-04)
+// fila (owner 2026-12-11): a sessão que terminou, perguntou ou deu erro sobe para o topo do grupo, a mais recente em cima; as
+// outras ficam onde estavam. Ao ver a sessão o aviso some e ela volta ao lugar de antes.
+// blocked ou error já vistos (markSeen) não sobem de novo até o estado mudar; a lateral continua mostrando o estado (icon)
+const alerted = (session) => (session.program?.state === "blocked" || session.program?.state === "error") && session.program.state !== session.seenState;
+export const surfacedAt = (session) => (session.attention || alerted(session)) && !session.exited ? session.surfaced ?? 1 : 0;
+// ver a sessão: o aviso some e a sessão volta ao lugar de antes na fila (surfacedAt)
+export const markSeen = (session) => {
+	session.seenState = session.program?.state; // o estado que está na tela não sobe de novo (surfacedAt)
+	session.attention = false;
+	session.surfaced = undefined;
+};
 export const waitsForYou = (session) => !session.exited && Boolean(session.attention || session.program?.state === "blocked");
 const DONE_BG = "48;2;92;66;24"; // âmbar escuro: terminou
 const ASK_BG = "48;2;104;30;76"; // rosa escuro: pergunta ou permissão
@@ -352,7 +363,7 @@ export function openOwnerSignal(data) {
 export function onBackground(session, background, isActive) {
 	const before = isWorking(session);
 	session[background.kind] = background.count;
-	if (before && !isWorking(session) && !isActive) session.attention = true;
+	if (before && !isWorking(session) && !isActive) (session.attention = true), (session.surfaced = Date.now());
 	return session;
 }
 export function backgroundSignal(data) {
@@ -407,7 +418,7 @@ export function sidebar({ sessions, active, width, rows, frame = 0, confirm, fol
 	// cada sessão de agente pertence à principal que a abriu: só aparece com ela (ou com uma irmã) ativa; sem dona na lista, sempre
 	const main = sessions[active]?.agent ? sessions[active].owner : sessions[active];
 	const visible = (session) => !session.agent || !session.owner || !sessions.includes(session.owner) || session.owner === main;
-	const order = [...sessions.keys()].filter((index) => visible(sessions[index])).sort((a, b) => Number(Boolean(sessions[a].agent)) - Number(Boolean(sessions[b].agent)));
+	const order = [...sessions.keys()].filter((index) => visible(sessions[index])).sort((a, b) => Number(Boolean(sessions[a].agent)) - Number(Boolean(sessions[b].agent)) || surfacedAt(sessions[b]) - surfacedAt(sessions[a]));
 	const firstAgent = order.find((index) => sessions[index].agent);
 	const groupRows = firstAgent === undefined ? 0 : 2;
 	const tall = !compact && order.length * 3 + groupRows <= rows - lines.length - 2 - bottomRows;
@@ -896,7 +907,7 @@ async function main() {
 		keys.pasting = false; // um fim de colagem perdido não pode desligar os cliques para sempre
 		const before = sessions[active];
 		active = (index + sessions.length) % sessions.length;
-		sessions[active].attention = false;
+		markSeen(sessions[active]); // ver a sessão tira o aviso e a posição que ele deu no topo
 		if (before && before !== sessions[active]) { sendFocus(before, false); if (outerFocus) sendFocus(sessions[active], true); } // o foco segue a sessão ativa
 		cache = [];
 		schedule();
@@ -918,6 +929,9 @@ async function main() {
 		term.parser.registerOscHandler(7501, (data) => {
 			const program = parseProgramStatus(data);
 			if (program) {
+				const changed = session.program?.state !== program.state;
+				if (changed) session.seenState = isActive() ? program.state : undefined; // estado novo: visto se a sessão está aberta
+				if (changed && ["blocked", "error"].includes(program.state) && !isActive()) session.surfaced = Date.now(); // sobe na lista (fila: a mais recente em cima)
 				session.program = program.state === "clear" ? undefined : program;
 				tick(); // liga ou desliga o giro
 				schedule();

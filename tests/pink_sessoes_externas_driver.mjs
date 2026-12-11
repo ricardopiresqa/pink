@@ -255,6 +255,46 @@ out.hOpencode = mod.historyOf(hitem("opencode", undefined, "oc-1"));
 out.hMissing = { claude: mod.historyOf(hitem("claude", path.join(hist, "nao-existe.jsonl"))), cline: mod.historyOf(hitem("cline", path.join(hist, "cl-nao"), "cl-nao")) };
 write(path.join(hist, "ruim.jsonl"), "{ruim\n{tambem");
 out.hBroken = mod.historyOf(hitem("claude", path.join(hist, "ruim.jsonl")));
+// OpenCode: histórico do banco (2.x session_message e 1.x message+part), com um banco falso
+{
+	const rowsV2 = [
+		{ type: "assistant", data: JSON.stringify({ content: [{ type: "reasoning", text: "x" }, { type: "text", text: "resposta B" }] }) },
+		{ type: "user", data: JSON.stringify({ text: "pergunta B", files: [] }) },
+		{ type: "assistant", data: JSON.stringify({ content: [{ type: "tool", name: "bash" }, { type: "text", text: "resposta A" }] }) },
+		{ type: "user", data: JSON.stringify({ text: "pergunta A" }) },
+	];
+	const fake = (handlers) => () => ({ prepare: (sql) => ({ all: async (...params) => handlers(sql, params) }), close() {} });
+	const file = path.join(hist, "oc.db");
+	write(file, "x");
+	out.ocV2 = await mod.opencodeHistory(file, "oc-1", 15, fake((sql) => (/sqlite_master/.test(sql) ? [{ ok: 1 }] : rowsV2)));
+	out.ocV1 = await mod.opencodeHistory(file, "oc-1", 15, fake((sql, params) => {
+		if (/sqlite_master/.test(sql)) return params[0] === "message" ? [{ ok: 1 }] : [];
+		if (/LEFT JOIN part/.test(sql)) return [{ id: "m1", mdata: JSON.stringify({ role: "user" }), pdata: JSON.stringify({ type: "text", text: "pergunta L" }) }, { id: "m1", mdata: JSON.stringify({ role: "user" }), pdata: JSON.stringify({ type: "text", text: "ruido", synthetic: true }) }, { id: "m2", mdata: JSON.stringify({ role: "assistant" }), pdata: JSON.stringify({ type: "text", text: "resposta L" }) }];
+	}));
+	out.ocBroken = await mod.opencodeHistory(file, "oc-1", 15, () => { throw new Error("trancado"); });
+	out.ocSemArquivo = await mod.opencodeHistory(path.join(hist, "nao.db"), "oc-1", 15, fake(() => []));
+		// content como texto puro e uma linha quebrada (o que sobra de uma linha gigante) não derrubam o histórico
+		const seen = [];
+		const rowsC = [
+			{ type: "assistant", data: JSON.stringify({ content: "resposta C" }) },
+			{ type: "user", data: "{truncado" },
+			{ type: "user", data: JSON.stringify({ text: "pergunta C" }) },
+		];
+		out.ocC = await mod.opencodeHistory(file, "oc-1", 15, fake((sql) => { seen.push(sql); return /sqlite_master/.test(sql) ? [{ ok: 1 }] : rowsC; }));
+		out.ocLimite = seen.some((sql) => /length\(data\) <= 200000/.test(sql));  // o corte por tamanho saiu da consulta (T3)
+}// sincronizar ao reabrir: só o que veio depois do último pedido que o Pink gravou
+{
+	const tu = (n) => ({ ask: `pergunta ${n}`, answer: `resposta ${n}` });
+	out.syncNovos = mod.missingTurns([tu(1), tu(2), tu(3), tu(4)], ["pergunta 1", "pergunta   2"]).map((x) => x.ask);
+	out.syncNada = mod.missingTurns([tu(1), tu(2)], ["pergunta 1", "pergunta 2"]);
+	out.syncSemReferencia = mod.missingTurns([tu(1), tu(2)], ["outra coisa"]);
+	out.syncSemGravado = mod.missingTurns([tu(1)], []);
+		// pedidos repetidos ("continue" duas vezes): o alinhamento vai pela sequência gravada, não por um pedido solto
+		const c = (n, a) => ({ ask: "continue", answer: a ?? `r${n}` });
+		out.syncRepetidos = mod.missingTurns([c(1), c(2), { ask: "pergunta X", answer: "rX" }], ["continue", "continue"]).map((x) => x.ask);
+		out.syncRepetidosUmGravado = mod.missingTurns([{ ask: "continue", answer: "a1" }, { ask: "pergunta Y", answer: "a2" }, { ask: "continue", answer: "a3" }], ["continue"]).map((x) => x.ask);
+		out.syncIgualAoUltimo = mod.missingTurns([tu(1), tu(2)], ["pergunta 2"]);
+}
 
 console.log(JSON.stringify(out));
 process.exit(0);

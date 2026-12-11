@@ -135,6 +135,8 @@ export function createMicrofone({ env = process.env, load = loadEngine, now = Da
 	let queue: Promise<void> = Promise.resolve();
 	let decoding = false;
 	let startedAt = 0, elapsed = 0, lastPartial = 0;
+	// cada gravação e cada abandono (Enter) mudam a geração: o que chega de uma geração antiga não volta para a caixa
+	let gen = 0;
 
 	const show = () => {
 		editor?.setText(joinText(base, committed, partial));
@@ -165,8 +167,11 @@ export function createMicrofone({ env = process.env, load = loadEngine, now = Da
 			const samples = Float32Array.from(vad.front(false).samples);
 			vad.pop();
 			speech = [];
+			const my = gen;
 			queue = queue.then(async () => {
+				if (my !== gen) return;
 				const text = await decode(samples);
+				if (my !== gen) return; // o Enter abandonou no meio da transcrição: o texto não volta para a caixa
 				committed = joinText(committed, text);
 				partial = "";
 				show();
@@ -182,10 +187,11 @@ export function createMicrofone({ env = process.env, load = loadEngine, now = Da
 		const joined = new Float32Array(total);
 		let at = 0;
 		for (const part of speech) joined.set(part, (at += part.length) - part.length);
+		const my = gen;
 		decoding = true;
 		decode(joined)
 			.then((text) => {
-				if (state === "rec" || state === "paused") (partial = text), show();
+				if (my === gen && (state === "rec" || state === "paused")) (partial = text), show();
 			})
 			.catch(() => {})
 			.finally(() => (decoding = false));
@@ -232,6 +238,7 @@ export function createMicrofone({ env = process.env, load = loadEngine, now = Da
 		editor = target;
 		redraw = draw;
 		error = "";
+		const my = gen;
 		state = "loading";
 		redraw();
 		try {
@@ -242,6 +249,7 @@ export function createMicrofone({ env = process.env, load = loadEngine, now = Da
 			recognizer = undefined;
 			return fault(t(`não consegui carregar o modelo (${String(e?.message ?? e).slice(0, 160)})`, `no pude cargar el modelo (${String(e?.message ?? e).slice(0, 160)})`, `could not load the model (${String(e?.message ?? e).slice(0, 160)})`));
 		}
+		if (my !== gen) return; // o Enter abandonou a gravação enquanto o modelo carregava
 		base = editor.getText();
 		committed = partial = "";
 		pending = new Float32Array(0);
@@ -278,6 +286,7 @@ export function createMicrofone({ env = process.env, load = loadEngine, now = Da
 	async function stop() {
 		if (state !== "rec" && state !== "paused") return;
 		if (state === "rec") elapsed += now() - startedAt;
+		const my = gen;
 		state = "finishing";
 		close();
 		redraw();
@@ -287,9 +296,23 @@ export function createMicrofone({ env = process.env, load = loadEngine, now = Da
 			drain();
 		}
 		await queue.catch(() => {});
+		if (my !== gen) return; // abandonada pelo Enter: o texto já foi enviado, não volta para a caixa
 		partial = "";
 		show();
 		vad = undefined;
+		state = "off";
+		redraw();
+	}
+	// o Enter enviou o que estava na caixa: para a gravação e descarta o que ainda não virou texto. Sem isso, a transcrição que
+	// chegava depois punha o mesmo texto de volta na caixa, já enviado (owner 2026-12-11)
+	function abandon() {
+		if (state === "off") return;
+		gen++;
+		close();
+		vad = undefined;
+		pending = new Float32Array(0);
+		speech = [];
+		committed = partial = "";
 		state = "off";
 		redraw();
 	}
@@ -305,7 +328,7 @@ export function createMicrofone({ env = process.env, load = loadEngine, now = Da
 		if (action === "send") return send();
 	}
 	const view = () => ({ installed: installed(env), state, seconds: seconds(), error });
-	return { act, view, start, pause, resume, stop, send, shutdown: () => (close(), (state = "off")) };
+	return { act, view, start, pause, resume, stop, send, abandon, shutdown: () => (gen++, close(), (state = "off")) };
 }
 
 // os botões da caixa de digitar: texto já colorido e, para o clique, a coluna de cada um (de `from` até antes de `to`)

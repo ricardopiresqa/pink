@@ -278,17 +278,21 @@ const mod = await import(url);
 const sent = [], notes = [], status = [], commands = {}, handlers = {}, runs = [], widgets = [], renderers = {};
 const pi = { registerCommand: (name, spec) => (commands[name] = spec), on: (event, fn) => (handlers[event] = fn), sendMessage: (m) => sent.push(m), registerMessageRenderer: (type, fn) => (renderers[type] = fn) };
 const agents = [{ name: "claude", external: "claude" }, { name: "codex", external: "codex" }];
-let release;
+let release, devagarSignal;
 const run = async (agent, text, cwd, signal, result, emit, start, ask, resume) => {
   out.extrasSeen = agent.extras?.instructions ?? null;
   runs.push({ agent: agent.name, model: agent.model ?? null, effort: agent.effort ?? null, text, cwd, sameResume: runs.length ? resume === runs[0].resume : true, resume, resumeId: resume?.id ?? null });
   resume.id = resume.id ?? "sess-1";
-  if (text === "devagar") await new Promise((r) => (release = r));
+  if (text === "falha") throw new Error("falha de teste");
+  if (text === "bg") { globalThis.__lastResume = resume; result.subagents = { ...(result.subagents ?? {}), b1: { agent: "tifa", task: "Gherkin", started: Date.now(), state: "running", background: true } }; }
+  if (text === "after" || text === "ok2" || text === "ok3") subsSeen.push(Object.keys(result.subagents ?? {}));
+  if (text === "devagar") { devagarSignal = signal; await new Promise((r) => (release = r)); }
   result.messages.push({ content: [{ type: "toolCall", name: "bash", arguments: { command: "ls -la" } }] }, { content: [{ type: "text", text: `resposta a ${text}` }] });
   result.stopReason = "stop";
   emit();
 };
 const menus = [];
+const subsSeen = [];
 const models = async (agent) => (agent.name === "codex" ? [{ id: "gpt-5", label: "GPT-5", current: true }, { id: "gpt-mini", label: "GPT mini", efforts: ["low", "high"], effort: "low" }] : [{ id: "opus", label: "opus" }]);
 mod.default(pi, () => agents, run, models, () => ({ mcp: {}, instructions: "regras do pink" }), () => Promise.all([import(tuiUrl), import(codingUrl)]));
 const answers = [];
@@ -328,13 +332,15 @@ out.status = status.filter(Boolean).slice(0, 3);
 input("devagar");
 await new Promise((r) => setTimeout(r, 20));
 await input("fila antes");
-out.interruptBusy = globalThis.__pinkAgentInterrupt();
-out.sendNow = globalThis.__pinkAgentSendNow("agora");
+out.sendNow =globalThis.__pinkAgentSendNow("agora"); // ctrl+enter: entra na fila, sem abortar
+out.abortAfterSendNow = devagarSignal.aborted;
+out.interruptBusy = globalThis.__pinkAgentInterrupt(); // Esc: aborta
+out.abortAfterEsc = devagarSignal.aborted;
 release(); // o run falso ignora o sinal; solta o "devagar" como o abort faria
 await new Promise((r) => setTimeout(r, 20));
 out.afterSendNow = runs.slice(-2).map((r) => r.text);
 out.interruptIdle = globalThis.__pinkAgentInterrupt();
-out.sendNowNoAgent = (() => { const saved = globalThis.__pinkAgentSendNow; return typeof saved; })();
+out.sendNowFree = globalThis.__pinkAgentSendNow("livre"); // agente livre: false, e o Pink manda pelo Enter
 answers.push("codex", "GPT mini — gpt-mini", "high");
 await commands.agente.handler("", ctx);
 out.picked = runs.length && (await input("pelo menu"), await new Promise((r) => setTimeout(r, 20)), [runs.at(-1).agent, runs.at(-1).model, runs.at(-1).effort]);
@@ -436,7 +442,74 @@ else if (typeof globalThis.__pinkExternalEffort === "function") await globalThis
 await input("depois indisponivel", reopened);
 const afterUnavailable = runs.at(-1);
 out.unavailableEffort = { notices: notifications.slice(noticeStart), before: [beforeUnavailable.agent, beforeUnavailable.model, beforeUnavailable.effort, beforeUnavailable.resumeId], after: [afterUnavailable.agent, afterUnavailable.model, afterUnavailable.effort, afterUnavailable.resumeId], sameSession: beforeUnavailable.resume === afterUnavailable.resume };
-console.log(JSON.stringify(out));
+// subagentes em segundo plano e o fim da mensagem (owner 2026-12-11)
+{
+	const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+	const side = () => (globalThis.__pinkAgentChildren ?? []).map((i) => [i.agent, i.running === true, i.mark ?? null]);
+	const rejections = [];
+	process.on("unhandledRejection", (e) => rejections.push(String(e?.message ?? e)));
+	const programEvents = [];
+	globalThis.__pinkProgramStatus = { handleEvent: (event) => programEvents.push([event.type, event.message?.stopReason ?? null]) };
+	await commands.agente.handler("claude", ctx);
+	// 1. subagente em segundo plano: depois do fim da mensagem ele segue na lateral, rodando
+	await input("bg", ctx);
+	await delay(2100);
+	out.bgRunning = side();
+	// 2. a resposta tardia entrega o fim: o encerrado sai, e a mensagem seguinte não o recebe de novo
+	const late = globalThis.__lastResume.late.fresh();
+	late.subagents.b1.end = Date.now();
+	late.subagents.b1.state = "done";
+	globalThis.__lastResume.late.deliver(late);
+	await input("after", ctx);
+	await delay(20);
+	out.afterSeen = subsSeen.at(-1);
+	// 3. prazo de inatividade (PINK_SUBAGENT_IDLE_MIN): o pendente sem nenhum sinal encerra como falha
+	process.env.PINK_SUBAGENT_IDLE_MIN = "0.001";
+	await input("bg", ctx);
+	await delay(2100);
+	out.expiredSide = side();
+	delete process.env.PINK_SUBAGENT_IDLE_MIN;
+	// 4. o processo do agente saiu: os pendentes encerram na hora
+	await input("bg", ctx);
+	await delay(20);
+	globalThis.__lastResume.late.end();
+	await delay(2100);
+	out.endedSide = side();
+	// 5. erro do agente e exceção no meio da rodada: o motor sempre recebe o fim (agent_settled)
+	programEvents.length = 0;
+	await input("falha", ctx);
+	await delay(20);
+	await input("ok2", ctx);
+	await delay(20);
+	out.errThenOk = programEvents.map((e) => (e[1] ? `${e[0]}:${e[1]}` : e[0]));
+	const realSend = pi.sendMessage;
+	pi.sendMessage = (m) => {
+		if (globalThis.__boomNext && m.customType === "pink-agente") {
+			globalThis.__boomNext = false;
+			throw new Error("boom de teste");
+		}
+		return realSend(m);
+	};
+	programEvents.length = 0;
+	globalThis.__boomNext = true;
+	try {
+		await input("ok3", ctx);
+	} catch {
+		/* o erro do envio sai como rejeição não tratada, contada abaixo */
+	}
+	await delay(20);
+	out.boomEvents = programEvents.map((e) => (e[1] ? `${e[0]}:${e[1]}` : e[0]));
+	out.boomRejected = rejections.length;
+	pi.sendMessage = realSend;
+	// 6. __pinkAgentSendNow com texto vazio não esvazia a caixa: devolve false
+	await input("devagar", ctx);
+	await delay(20);
+	out.sendNowEmpty = globalThis.__pinkAgentSendNow("   ");
+	out.sendNowText = globalThis.__pinkAgentSendNow("depois");
+	release();
+	await delay(20);
+	globalThis.__pinkProgramStatus = undefined;
+}console.log(JSON.stringify(out));
 """
 
 
@@ -693,12 +766,43 @@ console.log(JSON.stringify([
     # o começo e o fim do turno do /agente chegam a quem reage ao modelo do Pink (mux, /undo, título, notificação, hook Stop)
     ext = package_dir / "extensions"
     agente = (ext / "pink-agente.ts").read_text(encoding="utf-8")
-    assert 'pink.events?.emit?.("pink:agent_start", { ctx });' in agente and 'pink.events?.emit?.("pink:agent_settled", { ctx, aborted: controller.signal.aborted });' in agente
+    assert 'pink.events?.emit?.("pink:agent_start", { ctx });' in agente and 'pink.events?.emit?.("pink:agent_settled", { ctx, aborted: controller.signal.aborted, text:' in agente
     for name, channels in (("pink-ui.ts", ("pink:agent_start", "pink:agent_settled")), ("pink-notify.ts", ("pink:agent_start", "pink:agent_settled")), ("pink-hooks.ts", ("pink:agent_settled",))):
         source = (ext / name).read_text(encoding="utf-8")
         assert all(f'pink.events?.on?.("{channel}"' in source for channel in channels), name
     # a lista de sessões conta as mensagens do agente e usa o pedido como título, em vez de "(no messages)"
     assert '!firstMessage&&entry.customType==="pink-agente-pedido"&&(firstMessage=pinkText));continue}if(entry.type!=="message")continue;' in chunk
+
+
+def test_background_subagents_are_marked_and_the_late_notice_closes_the_shared_line(package_dir: Path) -> None:
+    # owner 2026-12-11: o subagente em segundo plano (run_in_background) segue na lateral depois do fim do turno; o aviso
+    # de fim chega sozinho pela resposta tardia, que compartilha o mesmo objeto de subagentes e fecha a linha certa
+    ext_url = (package_dir / "examples" / "extensions" / "subagent" / "external.ts").as_uri()
+    code = r"""
+const x = await import(process.argv[1]);
+const fresh = () => ({ messages: [], usage: { input: 0, output: 0, cacheRead: 0, turns: 0 } });
+const states = (r) => Object.values(r.subagents ?? {}).map((s) => [s.task, s.state, s.background === true]);
+const emit = () => {};
+const turn = fresh();
+for (const [id, bg] of [["b1", true], ["b2", true], ["b3", true], ["n1", false]]) x.applyClaudeEvent({ type: "assistant", message: { content: [{ type: "tool_use", id, name: "Agent", input: { description: id, run_in_background: bg } }] } }, turn, emit);
+for (const id of ["b1", "b2", "b3"]) x.applyClaudeEvent({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content: [{ type: "text", text: "Async agent launched successfully. agentId: a" + id }] }] } }, turn, emit);
+const out = { turnOpen: states(turn) };
+// resposta tardia com o mesmo objeto de subagentes (como o pink-agente faz ao criar a resposta sem turno aberto)
+const late = fresh();
+late.subagents = turn.subagents;
+x.applyClaudeEvent({ type: "system", subtype: "task_notification", tool_use_id: "b1", status: "completed" }, late, emit);
+out.lateDone = states(turn);
+x.applyClaudeEvent({ type: "system", subtype: "task_notification", tool_use_id: "b2", status: "failed" }, late, emit);
+out.lateFailed = states(turn).map((s) => s[1]);
+console.log(JSON.stringify(out));
+"""
+    done = subprocess.run(["node", "--input-type=module", "-e", KEEP(code), ext_url], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
+    assert done.returncode == 0, done.stderr[-2000:]
+    out = json.loads(done.stdout.strip().splitlines()[-1])
+    # três em segundo plano seguem rodando (o comum, n1, não é de segundo plano)
+    assert out["turnOpen"] == [["b1", "running", True], ["b2", "running", True], ["b3", "running", True], ["n1", "running", False]]
+    assert out["lateDone"][0] == ["b1", "done", True] and out["lateDone"][1][1] == "running"
+    assert out["lateFailed"] == ["done", "failed", "running", "running"]
 
 
 def test_every_agent_reports_its_subagents_while_they_run(package_dir: Path) -> None:
@@ -837,7 +941,7 @@ def test_agente_refuses_a_second_message_while_busy_picks_from_a_menu_and_turns_
     rows = session["queueShown"].split("|")
     assert rows[:2] == ["> outra", "> e mais"]
     # owner 2026-11-29, como o Claude Code: embaixo da fila, como mandar já
-    assert rows[2].strip() == "└ Na fila · ctrl+enter envia agora", rows
+    assert rows[2].strip() == "└ Na fila · sai quando o agente terminar", rows
     # owner 2026-11-29: a etapa atual é a única linha animada e leva o tempo e os tokens; o "Trabalhando" saiu
     assert "Interpretando solicitação" in ESC_COLOR.sub("", rows[3]) and "tokens)" in ESC_COLOR.sub("", rows[3])
     assert rows[4] == ""  # linha vazia antes da caixa
@@ -848,10 +952,13 @@ def test_agente_refuses_a_second_message_while_busy_picks_from_a_menu_and_turns_
     assert session["headless"] == 2
 
 
-def test_agente_ctrl_enter_interrupts_and_sends_the_queue_now(session: dict) -> None:
-    # owner 2026-11-25: ctrl+enter com o agente trabalhando interrompe e manda já, junto com o que estava na fila
-    assert session["sendNow"] is True
+def test_agente_ctrl_enter_queues_without_interrupting_and_esc_still_interrupts(session: dict) -> None:
+    # owner 2026-12-11: ctrl+enter com o agente trabalhando entra na fila como o Enter (sem abortar, como o Claude CLI/Desktop);
+    # a fila sai quando ele termina, numa mensagem só. Só o Esc interrompe; com o agente livre o ctrl+enter cai no Enter
+    assert session["sendNow"] is True and session["abortAfterSendNow"] is False
+    assert session["interruptBusy"] is True and session["abortAfterEsc"] is True
     assert session["afterSendNow"] == ["devagar", "fila antes\n\nagora"]
+    assert session["sendNowFree"] is False
 
 
 def test_agente_esc_interrupts_the_agent_only_while_it_works(session: dict) -> None:
@@ -1086,3 +1193,30 @@ def test_the_subagent_patches_are_in_the_package(package_dir: Path) -> None:
     # agente com modelo opencode/… (e opencode no PATH) passa pelo asOpencode antes do caminho externo
     assert "const viaOpencode = asOpencode(agent);" in index and "if (viaOpencode) return runExternal(viaOpencode, task, cwd ?? defaultCwd, signal, currentResult, emitUpdate)" in index
     assert "__pinkExternalAsk = ctx?.hasUI ?" in index
+
+
+# subagentes em segundo plano e o fim da mensagem (owner 2026-12-11): a lateral mostra o que ainda roda; o encerrado sai
+def test_background_subagent_stays_in_the_side_until_its_end_and_does_not_come_back(session: dict) -> None:
+    assert session["bgRunning"] == [["tifa", True, None]]
+    assert session["afterSeen"] == []  # o encerrado pela resposta tardia não volta na mensagem seguinte
+
+
+def test_pending_background_subagent_expires_after_the_idle_limit(session: dict) -> None:
+    # PINK_SUBAGENT_IDLE_MIN=0.001 (60 ms): sem nenhum sinal, o pendente encerra como falha, não fica para sempre
+    assert session["expiredSide"] == [["tifa", False, "✗"]]
+
+
+def test_pending_background_subagents_end_when_the_agent_process_exits(session: dict) -> None:
+    assert session["endedSide"] == [["tifa", False, "✗"]]
+
+
+def test_agent_error_and_an_exception_mid_round_still_settle_the_engine(session: dict) -> None:
+    # erro antigo + nova rodada OK: a sequência termina em "done" (agent_settled a cada rodada)
+    assert session["errThenOk"] == ["agent_start", "message_end:error", "agent_settled", "agent_start", "message_end:stop", "agent_settled"]
+    # exceção no meio da rodada (sendMessage da resposta lança): o motor ainda recebe o fim
+    assert session["boomEvents"] == ["agent_start", "message_end:stop", "agent_settled"]
+
+
+def test_send_now_with_empty_text_is_refused_and_keeps_the_box(session: dict) -> None:
+    assert session["sendNowEmpty"] is False
+    assert session["sendNowText"] is True

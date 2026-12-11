@@ -297,10 +297,12 @@ function finalText(result: any, text: string) {
 // ---------- subagentes de todos os agentes (owner 2026-11-25: "tem que funcionar pra todos os subagents") ----------
 // a chamada da ferramenta de subagente abre a linha e o resultado dela fecha: result.subagents[id] = { agent, task, ... }
 export const SUBAGENT_TOOL = /^(task|agent|subagent|delegate|dispatch_agent|spawn_?agent)$/i;
-export function subagentStart(result: any, id: string, agent: unknown, task: unknown): boolean {
+// background: segue rodando depois do fim da mensagem (Claude run_in_background, Codex spawnAgent); o fim chega depois
+export function subagentStart(result: any, id: string, agent: unknown, task: unknown, background = false): boolean {
 	if (!id) return false;
 	const known = result.subagents?.[id];
 	if (known) {
+		if (background) known.background = true;
 		// o ACP manda a descrição só na atualização: completa o que veio vazio
 		const text = String(task ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
 		const fill = (!known.task && text) || (known.agent === "subagente" && agent && agent !== "subagente");
@@ -309,7 +311,7 @@ export function subagentStart(result: any, id: string, agent: unknown, task: unk
 		return Boolean(fill);
 	}
 	result.subagents ??= {};
-	result.subagents[id] = { agent: String(agent || "subagente"), task: String(task ?? "").replace(/\s+/g, " ").trim().slice(0, 200), started: Date.now(), state: "running" };
+	result.subagents[id] = { agent: String(agent || "subagente"), task: String(task ?? "").replace(/\s+/g, " ").trim().slice(0, 200), started: Date.now(), state: "running", background };
 	return true;
 }
 export function subagentEnd(result: any, id: string, failed = false): boolean {
@@ -323,7 +325,7 @@ export function subagentEnd(result: any, id: string, failed = false): boolean {
 // shortcut: campos do app-server do Codex lidos pela documentação do protocolo, sem um Codex com colaboração para testar
 function codexCollab(item: any, result: any): boolean {
 	let changed = false;
-	if (/spawn/i.test(String(item.tool ?? ""))) for (const thread of item.receiverThreadIds ?? []) changed = subagentStart(result, String(thread), item.agentType ?? item.model ?? "codex", item.prompt) || changed;
+	if (/spawn/i.test(String(item.tool ?? ""))) for (const thread of item.receiverThreadIds ?? []) changed = subagentStart(result, String(thread), item.agentType ?? item.model ?? "codex", item.prompt, true) || changed;
 	for (const [thread, value] of Object.entries(item.agentsStates ?? {})) {
 		const status = String((value as any)?.status ?? value ?? "");
 		if (/err|fail|interrupt|notfound/i.test(status)) changed = subagentEnd(result, thread, true) || changed;
@@ -375,7 +377,7 @@ export function applyClaudeEvent(event: any, result: any, emit: () => void): voi
 						: undefined,
 			)
 			.filter(Boolean);
-		for (const part of event.message.content) if (part?.type === "tool_use" && SUBAGENT_TOOL.test(String(part.name ?? ""))) subagentStart(result, String(part.id ?? ""), part.input?.subagent_type ?? "general-purpose", part.input?.description ?? part.input?.prompt);
+		for (const part of event.message.content) if (part?.type === "tool_use" && SUBAGENT_TOOL.test(String(part.name ?? ""))) subagentStart(result, String(part.id ?? ""), part.input?.subagent_type ?? "general-purpose", part.input?.description ?? part.input?.prompt, part.input?.run_in_background === true);
 		if (!content.length) return;
 		push(result, content);
 		emit();
@@ -394,7 +396,11 @@ export function applyClaudeEvent(event: any, result: any, emit: () => void): voi
 					if (part.is_error === true) call.failed = true;
 				}
 			}
-			if (part?.type === "tool_result" && !text.startsWith("Async agent launched")) changed = subagentEnd(result, String(part.tool_use_id ?? ""), part.is_error === true) || changed;
+			if (part?.type === "tool_result" && text.startsWith("Async agent launched")) {
+				// segue rodando: o fim vem no task_notification
+				const item = result.subagents?.[String(part.tool_use_id ?? "")];
+				if (item) item.background = true;
+			} else if (part?.type === "tool_result") changed = subagentEnd(result, String(part.tool_use_id ?? ""), part.is_error === true) || changed;
 		}
 		if (changed) emit();
 		return;
@@ -470,12 +476,13 @@ function acpOutput(update: any): string {
 	return blocks || (typeof raw === "string" ? raw : String(raw?.output ?? raw?.stdout ?? ""));
 }
 // subagente no ACP: ferramenta "task"/"agent"... ou entrada com subagent_type; status completed/failed fecha a linha
+// shortcut: o ACP só marca como segundo plano quando o agente manda rawInput.run_in_background; outro jeito de pedir fica como subagente comum, upgrade: ler o campo de cada agente ACP
 function acpSubagent(update: any, result: any): boolean {
 	const id = String(update.toolCallId ?? "");
 	const input = update.rawInput && typeof update.rawInput === "object" ? update.rawInput : {};
 	let changed = false;
 	if (input.subagent_type || input.agent_type || SUBAGENT_TOOL.test(String(update.title ?? "")) || SUBAGENT_TOOL.test(String(input.tool ?? "")))
-		changed = subagentStart(result, id, input.subagent_type ?? input.agent_type ?? input.agent ?? "subagente", input.description ?? input.prompt ?? (SUBAGENT_TOOL.test(String(update.title ?? "")) ? "" : update.title));
+		changed = subagentStart(result, id, input.subagent_type ?? input.agent_type ?? input.agent ?? "subagente", input.description ?? input.prompt ?? (SUBAGENT_TOOL.test(String(update.title ?? "")) ? "" : update.title), input.run_in_background === true);
 	if (update.status === "completed" || update.status === "failed") changed = subagentEnd(result, id, update.status === "failed") || changed;
 	return changed;
 }
@@ -645,10 +652,11 @@ export function acpModels(session: any): ModelChoice[] {
 // resume: a conversa continua entre chamadas (sessão inteira no agente, card 1dfwh7kgf8k); o id é gravado nele
 // /agente com ACP (opencode, cline...): o processo fica aberto entre as mensagens (keep), porque subir o agente e abrir a
 // sessão custa ~10 s e uma mensagem no processo aberto ~3 s; fecha com closeKept (off, troca, cancelar, erro, saída do Pink)
-export type Resume = { id?: string; keep?: boolean; live?: AcpConn; late?: LateTurn };
+// dead: o processo que a mensagem usou já saiu; o fim da mensagem não pode deixar subagente em segundo plano pendente (pink-agente)
+export type Resume = { id?: string; keep?: boolean; live?: AcpConn; late?: LateTurn; dead?: boolean };
 // o que o agente manda sozinho, sem turno aberto: um subagente ou comando em segundo plano terminou e ele respondeu
 // (owner 2026-11-28: o Pink descartava e o agente "parava"); quem abriu o agente diz como montar e mostrar
-export type LateTurn = { fresh: () => any; deliver: (result: any) => void; ask?: () => Ask | undefined; quietMs?: number; idleMs?: number };
+export type LateTurn = { fresh: () => any; deliver: (result: any) => void; touch?: () => void; end?: () => void; ask?: () => Ask | undefined; quietMs?: number; idleMs?: number };
 // o ACP não avisa o fim desse turno. Silêncio depois de texto fecha a resposta; depois de pensamento ou comando o agente
 // ainda está trabalhando e espera bem mais, senão cada passo vira um bloco com o nome do agente (owner 2026-11-28)
 export const LATE_QUIET_MS = 8000;
@@ -681,6 +689,11 @@ function openKept(agent: ExternalAgent, cwd: string, start: typeof spawn, resume
 			resolve(1);
 		});
 	});
+	exited.then(() => {
+		if (resume.live === conn) resume.dead = true; // o processo saiu: o fim da mensagem não deixa subagente pendente
+		resume.late?.end?.(); // os subagentes em segundo plano ainda na lateral encerram
+	});
+	resume.dead = false;
 	conn = resume.live = acpOpen(child, agent.name, exited, resume);
 	const opened = conn;
 	child.stderr?.on?.("data", (data: any) => {
@@ -772,13 +785,15 @@ export function openClaude(agent: ExternalAgent, cwd: string, start: typeof spaw
 	const key = claudeKey(agent);
 	if (live?.claude && live.key === key && live.child.exitCode == null && !live.child.killed) return live;
 	closeKept(resume); // outro modelo, esforço ou permissão: recomeça e retoma a conversa pelo id
+	resume.dead = false;
 	const { scratch, args } = claudeLaunch(agent, resume, true);
 	const child = spawnAgent(agent, args, cwd, start);
 	const conn: ClaudeConn = { claude: true, child, key, exited: Promise.resolve(0) };
 	conn.exited = new Promise<number>((resolve) => {
 		child.on("close", (code: number | null) => {
 			if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
-			if ((resume.live as any) === conn) resume.live = undefined;
+			if ((resume.live as any) === conn) (resume.live = undefined), (resume.dead = true);
+			resume.late?.end?.(); // o processo morreu: os subagentes em segundo plano ainda na lateral encerram
 			conn.turn?.done();
 			resolve(code ?? 0);
 		});
@@ -814,7 +829,7 @@ export function openClaude(agent: ExternalAgent, cwd: string, start: typeof spaw
 			// sem turno aberto: o agente respondeu sozinho (worker terminou); vira uma resposta à parte na conversa
 			const target = turn?.result ?? (conn.late ??= resume.late?.fresh());
 			if (!target) continue;
-			applyClaudeEvent(event, target, turn?.emit ?? (() => undefined));
+			applyClaudeEvent(event, target, turn?.emit ?? (() => resume.late?.touch?.())); // sem turno aberto a lateral também se atualiza
 			if (event?.type !== "result") continue;
 			if (turn) turn.done();
 			else {
@@ -854,7 +869,7 @@ export function setKeptModel(resume: Resume | undefined, agent: ExternalAgent): 
 async function runClaudeKept(agent: ExternalAgent, task: string, cwd: string, signal: AbortSignal | undefined, result: any, emit: () => void, start: typeof spawn, resume: Resume): Promise<any> {
 	const conn = openClaude(agent, cwd, start, resume);
 	// resposta sozinha ainda chegando quando a pessoa manda outra: o que veio dela fica nesta
-	if (conn.late) (result.messages.unshift(...conn.late.messages), (conn.late = undefined));
+	if (conn.late) (result.messages.unshift(...conn.late.messages), Object.assign((result.subagents ??= {}), conn.late.subagents), (conn.late = undefined));
 	let aborted = false;
 	const finished = new Promise<void>((resolve) => (conn.turn = { result, emit, done: resolve }));
 	const stop = () => {
@@ -979,6 +994,8 @@ export async function runExternal(agent: ExternalAgent, task: string, cwd: strin
 	} finally {
 		signal?.removeEventListener?.("abort", killChild);
 		if (child.exitCode == null) killChild();
+		// o processo acabou (ou foi morto aqui): segundo plano que ainda rodava não tem como voltar; não fica na lateral para sempre
+		for (const id of Object.keys(result.subagents ?? {})) subagentEnd(result, id, result.stopReason === "error" || Boolean(signal?.aborted)); // rodada ok não vira falha
 	}
 	if (aborted && signal?.aborted) throw new Error("Subagent was aborted");
 	if (!result.stopReason && result.exitCode !== 0) {
@@ -1016,7 +1033,7 @@ function codexConn(child: any, exited: Promise<number>, resume?: Resume): CodexC
 			if (method === "turn/started" && mine && params?.turn?.id) conn.turnId = String(params.turn.id);
 			const result = conn.turn?.result ?? (conn.late ??= late()?.fresh());
 			if (!result) return;
-			const emit = conn.turn?.emit ?? (() => undefined);
+			const emit = conn.turn?.emit ?? (() => late()?.touch?.()); // sem turno aberto a lateral também se atualiza
 			if (method === "item/completed") {
 				if (mine) result.partial = undefined;
 				applyCodexItem(params?.item, result, emit);
@@ -1086,12 +1103,13 @@ async function codexSetup(conn: CodexConn, cwd: string, resume: Resume | undefin
 
 // uma mensagem na ligação: o modelo e o esforço vão em cada turn/start, então trocar de modelo não reabre o processo
 async function codexTurn(conn: CodexConn, task: string, cwd: string, result: any, emit: () => void, ask: () => Ask | undefined, resume?: Resume, model?: string, extras?: Extras, effort?: string): Promise<number> {
-	const error = await (conn.ready ??= codexSetup(conn, cwd, resume, model, extras));
+	// o processo que morre antes de responder ao initialize não deixa a rodada presa para sempre (o rpc não avisa a queda)
+	const error = await Promise.race([(conn.ready ??= codexSetup(conn, cwd, resume, model, extras)), conn.exited.then((code) => `o codex saiu (código ${code}) antes de começar.`)]);
 	if (error) {
 		conn.ready = undefined;
 		return failed(result, "codex", error);
 	}
-	if (conn.late) (result.messages.unshift(...conn.late.messages), (conn.late = undefined)); // resposta sozinha pela metade: fica nesta
+	if (conn.late) (result.messages.unshift(...conn.late.messages), Object.assign((result.subagents ??= {}), conn.late.subagents), (conn.late = undefined)); // resposta sozinha pela metade: fica nesta
 	const switched = model && model !== conn.model ? model : undefined;
 	const finished = new Promise<number>((resolve) => (conn.turn = { result, emit, ask, done: resolve }));
 	try {
@@ -1131,9 +1149,11 @@ async function runCodexKept(agent: ExternalAgent, task: string, cwd: string, sig
 			if (target && target.stderr.length < 8000) target.stderr += String(data);
 		});
 		exited.then(() => {
-			if ((resume.live as any) === opened) resume.live = undefined;
+			if ((resume.live as any) === opened) (resume.live = undefined), (resume.dead = true);
+			resume.late?.end?.(); // o processo saiu: os subagentes em segundo plano ainda na lateral encerram
 		});
 		conn = opened;
+		resume.dead = false;
 		resume.live = opened as any;
 	}
 	const live = conn;
@@ -1193,6 +1213,17 @@ function flushLate(conn: AcpConn, resume?: Resume) {
 		/* sessão do Pink já fechada */
 	}
 }
+// o que o agente mandou sozinho antes desta mensagem entra nela (como o Claude e o Codex), subagentes inclusive
+function mergeLate(conn: AcpConn, result: any, resume?: Resume) {
+	clearTimeout(conn.lateTimer);
+	const late = conn.lateBuffer;
+	conn.lateBuffer = undefined;
+	if (!late || !resume?.late) return;
+	flushThinking(late.result, late.state);
+	finalText(late.result, late.state.text);
+	result.messages.unshift(...late.result.messages);
+	Object.assign((result.subagents ??= {}), late.result.subagents);
+}
 function lateUpdate(conn: AcpConn, update: any, resume?: Resume) {
 	if (!resume?.late) return;
 	// só começa com algo que a pessoa veria: avisos de uso e de comandos não viram resposta
@@ -1200,7 +1231,7 @@ function lateUpdate(conn: AcpConn, update: any, resume?: Resume) {
 	if (!conn.lateBuffer && !["agent_message_chunk", "agent_thought_chunk", "tool_call"].includes(kind)) return;
 	conn.lateBuffer ??= { result: resume.late.fresh(), state: { text: "" } };
 	if (conn.model) conn.lateBuffer.result.model = conn.model;
-	applyAcpUpdate(update, conn.lateBuffer.result, conn.lateBuffer.state, () => {});
+	applyAcpUpdate(update, conn.lateBuffer.result, conn.lateBuffer.state, () => resume.late?.touch?.());
 	if (!["agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update"].includes(kind)) return; // uso e comandos não mexem no prazo
 	clearTimeout(conn.lateTimer);
 	conn.lateTimer = setTimeout(() => flushLate(conn, resume), kind === "agent_message_chunk" || update?.rawOutput?.metadata?.status === "running" ? (resume.late.quietMs ?? LATE_QUIET_MS) : (resume.late.idleMs ?? LATE_IDLE_MS));
@@ -1233,7 +1264,7 @@ function acpOpen(child: any, name: string, exited: Promise<number>, resume?: Res
 
 async function runAcp(child: any, name: string, task: string, cwd: string, result: any, emit: () => void, ask: () => Ask | undefined, exited: Promise<number>, resume?: { id?: string }, model?: string, extras?: Extras, kept?: AcpConn): Promise<number> {
 	const conn = kept ?? acpOpen(child, name, exited);
-	flushLate(conn, resume as Resume | undefined); // o que ficou pendente sai antes da resposta nova
+	mergeLate(conn, result, resume as Resume | undefined); // o que o agente mandou sozinho entra nesta resposta, como no Claude e no Codex
 	const state = { text: "", loading: false };
 	conn.turn = { result, state, emit, ask };
 	try {

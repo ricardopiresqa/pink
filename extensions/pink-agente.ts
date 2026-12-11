@@ -11,7 +11,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { closeKept, externalAgents, listModels, pinkExtras, remoteDb, runExternal, setKeptModel, subagentEnd, viaAgent, warmKept } from "../examples/extensions/subagent/external.ts";
-import { deleteExternal, freshModified, historyOf, inUse, LABELS, listExternal, parseExternal, sessionInfo, type External } from "./pink-sessoes-externas.ts";
+import { deleteExternal, freshModified, historyOfAny, inUse, LABELS, lastAskFound, listExternal, missingTurns, parseExternal, sessionInfo, type External } from "./pink-sessoes-externas.ts";
+import { idleLimitMs } from "../examples/extensions/subagent/background.ts";
 import { bulleted, elapsedLabel, fit, runLabel, shortModel, stallNote, streamedTokens, thinkingLabel, cleanLine as clean, tailLine, thinkingNow, stripThothRules, thothConfigured, toolSummary, userBarLines, BAR, workingLabel, clearDone, showDone, stageLines, trailOf, framedAsk, outputTail, tailRows, exitFailed, QUEUE_HINT, agentMark } from "./pink-ui.ts";
 
 // reabrir o Pink volta ao último usado, modelo logado ou agente (owner 2026-11-28). O agente fica neste arquivo; o modelo
@@ -667,7 +668,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 			if (out !== seen) (seen = out), (since = now);
 			return runLabel({ ms: now - started, output: out }) + stallNote(now - since);
 		};
-		(globalThis as any).__pinkAgentBusy = true; // a caixa mostra "esc interromper · ctrl+enter envia agora" (pink-ui)
+		(globalThis as any).__pinkAgentBusy = true; // a caixa mostra "esc interromper · enter ou ctrl+enter entram na fila" (pink-ui)
 		// a área dos widgets já deixa uma linha em branco antes: a linha vazia do topo do Loader sai
 		if (tui?.Loader) {
 			ui.setWidget(WIDGET, (screen: any, theme: any) => {
@@ -740,10 +741,13 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		};
 		const draw = async () => {
 			// opencode: o banco dele mostra também os de segundo plano; os outros (e o opencode sem node:sqlite): o fluxo
+			expirePending(); // sem nenhum sinal pelo prazo de inatividade, o pendente encerra como falha (não fica para sempre)
 			const opencode = isOpencode(active?.agent);
 			const fromDb = opencode && active?.resume?.id ? await read(dbFile, active.resume.id) : [];
 			if (opencode && active?.resume?.id) await relayBackground(dbFile);
-			const items = fromDb.length ? fromDb : liveAgents(active?.live, Date.now());
+			// a resposta tardia compartilha os subagentes em segundo plano da mensagem: não listar duas vezes
+			const late = lateLive && lateLive.subagents !== active?.live?.subagents ? lateLive : undefined;
+			const items = fromDb.length ? fromDb : [...liveAgents(active?.live, Date.now()), ...liveAgents(late, Date.now())];
 			(globalThis as any).__pinkAgentChildren = items; // a lateral mostra em SUBAGENTES, abaixo da SESSÃO
 			// segue olhando enquanto o /agente estiver ligado: o agente lança subagente sozinho, depois da resposta
 			if (!active) return stopChildren(ui);
@@ -773,13 +777,49 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 
 	// a fila é desenhada dentro do widget do "Trabalhando" (around): aqui só pede o redesenho
 	let screenRef: any;
+	let lateLive: any; // resposta do agente sem turno aberto (subagente em segundo plano): a lateral lista os subagentes dela
+	let carried: any; // subagentes em segundo plano ainda rodando quando a mensagem acabou: passam para a resposta tardia
+	// encerra o que ficou pendente (agente desligado, processo morreu): nenhum subagente fica rodando para sempre
+	const endPending = () => {
+		for (const bag of [carried, lateLive?.subagents]) for (const id of Object.keys(bag ?? {})) subagentEnd({ subagents: bag }, id, true);
+		carried = undefined;
+		lateLive = undefined;
+		disarmPending();
+		screenRef?.requestRender?.();
+	};
+	// só os que AINDA rodam seguem para a próxima resposta: o encerrado sai e não volta (nem duplica). Mesmo objeto, para
+	// a lateral e o fim que chegar verem a mesma linha
+	const dropEnded = (bag: any) => {
+		if (!bag) return undefined;
+		for (const id of Object.keys(bag)) if (bag[id]?.end) delete bag[id];
+		return Object.keys(bag).length ? bag : undefined;
+	};
+	// último sinal de um subagente em segundo plano sem turno aberto: passado o prazo de inatividade, o pendente encerra como falha
+	let pendingSeen = 0;
+	const expirePending = () => {
+		if ((carried || lateLive) && Date.now() - pendingSeen > idleLimitMs()) endPending();
+	};
+	// sem a lateral aberta (sem o tique do widget) o pendente também expira: um timer leve, só enquanto houver pendente, sem segurar o Pink
+	let pendingTimer: ReturnType<typeof setInterval> | undefined;
+	const disarmPending = () => {
+		if (pendingTimer) clearInterval(pendingTimer);
+		pendingTimer = undefined;
+	};
+	const armPending = () => {
+		if (pendingTimer || !(carried || lateLive)) return;
+		pendingTimer = setInterval(() => {
+			expirePending();
+			if (!(carried || lateLive)) disarmPending();
+		}, Math.max(20, Math.min(30_000, idleLimitMs()))); // o tique não é mais lento que o prazo de inatividade
+		pendingTimer.unref?.();
+	};
 	const showQueue = (_ui: any) => screenRef?.requestRender?.();
-	// ctrl+enter com o agente trabalhando: o texto entra na fila e o agente é interrompido; a fila sai na hora, numa mensagem
+	// ctrl+enter com o agente trabalhando entra na fila, igual ao Enter: não interrompe (como o Claude CLI/Desktop). A fila sai quando ele termina, numa mensagem só; quem interrompe é o Esc (__pinkAgentInterrupt). Livre: false, e o Pink manda pelo Enter.
 	(globalThis as any).__pinkAgentSendNow = (text: string) => {
 		if (!active?.controller) return false;
 		const value = String(text ?? "").trim();
-		if (value) (active.queue ??= []).push(value);
-		active.controller.abort();
+		if (!value) return false; // texto vazio: a caixa não é esvaziada e o Pink manda pelo Enter
+		(active.queue ??= []).push(value);
 		return true;
 	};
 	// Esc com o agente trabalhando: interrompe ele. Antes o Esc ia para a conversa, que não sabe do /agente: dois Esc abriam a árvore
@@ -794,6 +834,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		if (active) active.queue = []; // a fila é descartada junto
 		active?.controller?.abort();
 		closeKept(active?.resume); // fecha o processo do agente que ficou aberto entre as mensagens
+		endPending(); // subagentes em segundo plano ainda na lateral: o agente foi desligado
 		active = undefined;
 		idle();
 		stopChildren(ctx?.ui);
@@ -896,10 +937,24 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 	});
 
 	// resposta que o agente manda depois do fim do turno (subagente ou comando em segundo plano que terminou)
+	// o que o agente faz sozinho depois do fim do turno (subagente em segundo plano) aparece na lateral enquanto acontece,
+	// sem esperar outra mensagem da pessoa (owner 2026-12-11: "não vejo a Tifa trabalhando")
 	const lateTurn = (name: string, resume: any, ctx: any) => ({
-		fresh,
+		fresh: () => {
+			const late = fresh();
+			pendingSeen = Date.now(); // a resposta tardia ainda chegando não expira com o prazo de inatividade (A3)
+			armPending();
+			if (carried) late.subagents = dropEnded(carried); // mesmo objeto: o fim que chegar aqui fecha a linha que o turno lançou
+			return (lateLive = late);
+		},
+		touch: () => {
+			pendingSeen = Date.now();
+			screenRef?.requestRender?.();
+		},
+		end: endPending,
 		ask: () => (globalThis as any).__pinkExternalAsk,
 		deliver: (result: any) => {
+			if (lateLive === result) (lateLive = undefined), (carried = dropEnded(result.subagents)); // o encerrado sai: a próxima resposta não o mostra de novo
 			if (active?.resume !== resume) return; // agente desligado ou trocado: não cai em outra conversa
 			pink.sendMessage({ customType: "pink-agente", display: true, content: render(result, ctx.cwd), details: { agent: name, session: resume.id, model: result.model, usage: result.usage, steps: steps(result, ctx.cwd), changes: fileChanges(result, ctx.cwd), output: outputOf(result) } });
 		},
@@ -912,102 +967,142 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		current.controller = controller;
 		const name = current.agent.name;
 		const before = contextFor(ctx.sessionManager?.getBranch?.(), name); // antes de gravar o pedido: só o que veio antes dele
-		pink.sendMessage({ customType: "pink-agente-pedido", display: true, content: `› ${name}: ${text}`, details: { agent: name, text } });
+		pink.sendMessage({ customType: "pink-agente-pedido", display: true, content: `› ${name}: ${text}`, details: { agent: name, text, session: current.resume?.id } });
 		// o mesmo começo e fim de turno do modelo do Pink (o círculo do mux, o ponto do /undo, o título, a coluna de sessões,
 		// a notificação e o hook Stop reagem a eles); owner 2026-11-26: "/agente tem que funcionar como um modelo logado"
-		pink.events?.emit?.("pink:agent_start", { ctx });
-		const result = fresh();
-		current.live = result; // os subagentes desta mensagem (liveAgents)
-		const started = Date.now();
-		const lastTool = () => result.messages.at(-1)?.content?.find((part: any) => part.type === "toolCall")?.name;
-		const status = () => {
-			const last = lastTool();
-			ctx.ui?.setStatus?.(STATUS, `${name} ${t("trabalhando", "trabajando", "working")}${last ? `: ${last}` : "…"}`);
+		// o estado que o terminal e a lateral mostram (trabalhando, erro, pronto) vem do motor do Pink; a rodada do agente externo
+		// não passa por ele, e um erro antigo ficava "!" para sempre mesmo com o agente já funcionando (owner 2026-12-11)
+		const program = (event: any) => {
+			try {
+				(globalThis as any).__pinkProgramStatus?.handleEvent?.(event);
+			} catch {
+				/* só o indicador deixa de mudar */
+			}
 		};
-		status();
-		// o rastro de etapas do modelo logado, em cima dos passos do agente; o fechamento do pedido anterior sai
-		if (ctx.hasUI) clearDone(ctx.ui), busy(ctx.ui, () => outputOf(result), (width, theme, status) => [...stageLines(theme ?? { fg: (_name: string, text: string) => text }, trailOf(result), { width, status }), ...liveLines(result, width, ctx.cwd)]);
-		if (ctx.hasUI) watchChildren(ctx.ui);
-		// "permitir tudo" (/permissoes): o que o agente pede é aceito sem perguntar
-		// pergunta de permissão aberta: o agente fica calado esperando a pessoa, e o vigia não pode tomar isso por trava
-		let asking = false;
-		let seen = Date.now();
-		(globalThis as any).__pinkExternalAsk = ctx.hasUI
-			? async (title: string, body: string) => {
-					if ((globalThis as any).__pinkPermissionMode === "all") return true;
-					asking = true;
-					try {
-						return await ctx.ui.confirm(title, ctx.mode === "tui" ? framedAsk(title, body) : body);
-					} finally {
-						asking = false;
-						seen = Date.now();
-					}
-				}
-			: undefined;
-		const touch = () => {
-			seen = Date.now();
-			status();
+		// o fim da rodada vai ao motor uma vez só e sai mesmo com erro no meio: o try/finally abaixo garante (owner 2026-12-11)
+		let result: any; // criado dentro do try: se algo lançar antes, o fim ainda sai com o que houver
+		let resumeAfter = false; // o vigia cancelou uma resposta presa: pede para continuar depois do fim
+		let settled = false;
+		// o texto da última resposta (o /goal lê a linha META nele); outputOf é só a contagem de tokens
+const answerOf = (result: any) => String(compact(steps(result, ctx.cwd)).filter((step: any) => step.kind === "text").at(-1)?.text ?? "");
+const settle = () => {
+			if (settled) return;
+			settled = true;
+			const failed = result?.stopReason === "error";
+			program({ type: "message_end", message: { role: "assistant", stopReason: failed ? "error" : "stop", errorMessage: failed ? String(result.errorMessage ?? "erro") : undefined } });
+			program({ type: "agent_settled", aborted: controller.signal.aborted });
+			if (current.controller === controller) current.controller = undefined; // a rodada acabou, mesmo com erro no meio: não fica "ocupada" (a fila travava)
+			// o fim para o resto do Pink (/goal, hook Stop, notify, sessions-bus, pink-ui): um ouvinte com erro não tira o fim dos outros
+			try {
+				pink.events?.emit?.("pink:agent_settled", { ctx, aborted: controller.signal.aborted, text: result && !failed ? answerOf(result) : undefined, error: failed ? String(result.errorMessage ?? t("erro", "error", "error")) : undefined });
+			} catch {
+				/* ouvinte com erro: a rodada já terminou */
+			}
 		};
-		// opencode: avisa a compactação e, com a sessão ocupada, nada rodando e 3 min sem novidade, cancela a resposta presa
-		// e pede uma vez para continuar (owner 2026-11-29); na retomada (auto) só avisa, a pessoa decide
-		let compactions = 0;
-		let resumeAfter = false;
-		let warned = false;
-		const watch = isOpencode(current.agent)
-			? setInterval(async () => {
-					const state = current.resume?.id && !controller.signal.aborted ? await opencodeTurn(opencodeDb(), current.resume.id, started).catch(() => undefined) : undefined;
-					if (!state || controller.signal.aborted) return;
-					if (state.compacting) ctx.ui?.setStatus?.(STATUS, `${name} ${t("compactando a conversa…", "compactando la conversación…", "compacting the conversation…")}`);
-					if (state.compactions > compactions) {
-						compactions = state.compactions;
-						ctx.ui?.notify?.(t(`${name} compactou a conversa e segue trabalhando.`, `${name} compactó la conversación y sigue trabajando.`, `${name} compacted the conversation and keeps working.`), "info");
-					}
-					const stuck = !asking && !state.inFlight && !state.compacting && (state.quietMs ?? 0) > STALL_MS && Date.now() - seen > STALL_MS;
-					if (!stuck) return;
-					if (!auto) {
-						resumeAfter = true;
-						ctx.ui?.notify?.(t(`${name} parou há mais de 3 min sem nada rodando. Cancelei e vou pedir para ele continuar, conferindo o que já fez.`, `${name} se detuvo hace más de 3 min sin nada en marcha. Cancelé y le pediré que continúe, revisando lo que ya hizo.`, `${name} stopped over 3 min ago with nothing running. I cancelled it and will ask it to continue, checking what it already did.`), "warning");
-						controller.abort();
-					} else if (!warned) {
-						warned = true;
-						ctx.ui?.notify?.(t(`${name} parou de novo. Diga como seguir, ou Esc para cancelar.`, `${name} se detuvo de nuevo. Di cómo seguir, o Esc para cancelar.`, `${name} stopped again. Say how to go on, or Esc to cancel.`), "warning");
-					}
-				}, 15000)
-			: undefined;
-		watch?.unref?.();
 		try {
-			await run(current.agent, before ? `${before}\n${text}` : text, ctx.cwd, controller.signal, result, touch, undefined, undefined, current.resume);
-		} catch (error: any) {
-			result.stopReason = "error";
-			result.errorMessage = resumeAfter ? t("parado sem resposta; retomando", "detenido sin respuesta; retomando", "stuck with no answer; resuming") : controller.signal.aborted ? t("cancelado", "cancelado", "cancelled") : String(error?.message ?? error);
+			pink.events?.emit?.("pink:agent_start", { ctx });
+			program({ type: "agent_start" });
+			result = fresh();
+			current.live = result; // os subagentes desta mensagem (liveAgents)
+			lateLive = undefined; // o que chegou sozinho antes entra nesta mensagem (pink-external-agents)
+			if (carried) Object.assign((result.subagents ??= {}), dropEnded(carried) ?? {}); // os que ainda rodam, da mensagem anterior, seguem nesta
+			carried = undefined;
+			const started = Date.now();
+			const lastTool = () => result.messages.at(-1)?.content?.find((part: any) => part.type === "toolCall")?.name;
+			const status = () => {
+				const last = lastTool();
+				ctx.ui?.setStatus?.(STATUS, `${name} ${t("trabalhando", "trabajando", "working")}${last ? `: ${last}` : "…"}`);
+			};
+			status();
+			// o rastro de etapas do modelo logado, em cima dos passos do agente; o fechamento do pedido anterior sai
+			if (ctx.hasUI) clearDone(ctx.ui), busy(ctx.ui, () => outputOf(result), (width, theme, status) => [...stageLines(theme ?? { fg: (_name: string, text: string) => text }, trailOf(result), { width, status }), ...liveLines(result, width, ctx.cwd)]);
+			if (ctx.hasUI) watchChildren(ctx.ui);
+			// "permitir tudo" (/permissoes): o que o agente pede é aceito sem perguntar
+			// pergunta de permissão aberta: o agente fica calado esperando a pessoa, e o vigia não pode tomar isso por trava
+			let asking = false;
+			let seen = Date.now();
+			(globalThis as any).__pinkExternalAsk = ctx.hasUI
+				? async (title: string, body: string) => {
+						if ((globalThis as any).__pinkPermissionMode === "all") return true;
+						asking = true;
+						try {
+							return await ctx.ui.confirm(title, ctx.mode === "tui" ? framedAsk(title, body) : body);
+						} finally {
+							asking = false;
+							seen = Date.now();
+						}
+					}
+				: undefined;
+			const touch = () => {
+				seen = Date.now();
+				status();
+			};
+			// opencode: avisa a compactação e, com a sessão ocupada, nada rodando e 3 min sem novidade, cancela a resposta presa
+			// e pede uma vez para continuar (owner 2026-11-29); na retomada (auto) só avisa, a pessoa decide
+			let compactions = 0;
+			let warned = false;
+			const watch = isOpencode(current.agent)
+				? setInterval(async () => {
+						const state = current.resume?.id && !controller.signal.aborted ? await opencodeTurn(opencodeDb(), current.resume.id, started).catch(() => undefined) : undefined;
+						if (!state || controller.signal.aborted) return;
+						if (state.compacting) ctx.ui?.setStatus?.(STATUS, `${name} ${t("compactando a conversa…", "compactando la conversación…", "compacting the conversation…")}`);
+						if (state.compactions > compactions) {
+							compactions = state.compactions;
+							ctx.ui?.notify?.(t(`${name} compactou a conversa e segue trabalhando.`, `${name} compactó la conversación y sigue trabajando.`, `${name} compacted the conversation and keeps working.`), "info");
+						}
+						const stuck = !asking && !state.inFlight && !state.compacting && (state.quietMs ?? 0) > STALL_MS && Date.now() - seen > STALL_MS;
+						if (!stuck) return;
+						if (!auto) {
+							resumeAfter = true;
+							ctx.ui?.notify?.(t(`${name} parou há mais de 3 min sem nada rodando. Cancelei e vou pedir para ele continuar, conferindo o que já fez.`, `${name} se detuvo hace más de 3 min sin nada en marcha. Cancelé y le pediré que continúe, revisando lo que ya hizo.`, `${name} stopped over 3 min ago with nothing running. I cancelled it and will ask it to continue, checking what it already did.`), "warning");
+							controller.abort();
+						} else if (!warned) {
+							warned = true;
+							ctx.ui?.notify?.(t(`${name} parou de novo. Diga como seguir, ou Esc para cancelar.`, `${name} se detuvo de nuevo. Di cómo seguir, o Esc para cancelar.`, `${name} stopped again. Say how to go on, or Esc to cancel.`), "warning");
+						}
+					}, 15000)
+				: undefined;
+			watch?.unref?.();
+			try {
+				await run(current.agent, before ? `${before}\n${text}` : text, ctx.cwd, controller.signal, result, touch, undefined, undefined, current.resume);
+			} catch (error: any) {
+				result.stopReason = "error";
+				result.errorMessage = resumeAfter ? t("parado sem resposta; retomando", "detenido sin respuesta; retomando", "stuck with no answer; resuming") : controller.signal.aborted ? t("cancelado", "cancelado", "cancelled") : String(error?.message ?? error);
+			} finally {
+				if (watch) clearInterval(watch);
+			}
+			if (result.stopReason !== "error" && !controller.signal.aborted) {
+				const limit = limitNotice(compact(steps(result, ctx.cwd)).filter((step: any) => step.kind === "text").at(-1)?.text ?? "");
+				if (limit) (result.stopReason = "error"), (result.errorMessage = limit);
+			}
+			// acabou a mensagem: subagente sem aviso de fim não pode ficar "rodando" para sempre
+			// segundo plano ainda rodando (sem erro nem Esc) fica na lateral até o aviso de fim; o resto encerra
+			const failed = result.stopReason === "error" || controller.signal.aborted;
+			const pending = !failed && !current.resume?.dead && Object.values(result.subagents ?? {}).some((item: any) => item.background && !item.end);
+			for (const id of Object.keys(result.subagents ?? {})) if (!(pending && result.subagents[id].background)) subagentEnd(result, id, result.stopReason === "error");
+			carried = pending ? result.subagents : undefined;
+			if (pending) pendingSeen = Date.now(), armPending(); // o prazo de inatividade conta a partir do fim desta mensagem
+			if (current.controller === controller) current.controller = undefined;
+			if (active === current || !active) idle();
+			// o mesmo fechamento do modelo logado: os ✓ acendem e "Pronto · tempo · tokens"; com erro, a última etapa leva ✗
+			if (ctx.hasUI && (active === current || !active)) {
+				const trail = trailOf(result);
+				if (result.stopReason === "error") trail[trail.length - 1] = { ...trail.at(-1)!, failed: true } as any;
+				showDone(ctx.ui, trail, runLabel({ ms: Date.now() - started, output: outputOf(result) }));
+			}
+			Reflect.get(globalThis, "__pinkTela")?.hide?.(); // o agente terminou: apaga o contorno da tela
+			if (active === current) {
+				ctx.ui?.setStatus?.(STATUS, `${t("agente", "agente", "agent")}: ${label(current.agent)}`);
+				// a caixa passa a mostrar o modelo que o agente usou de fato, em vez de "modelo padrão"
+				if (result.model && result.model !== name) (globalThis as any).__pinkExternalAgent = { name, model: result.model, effort: current.agent.effort };
+			}
+			const error = result.stopReason === "error" ? String(result.errorMessage ?? t("erro", "error", "error")) : undefined;
+			// o ponto de conexão e o aviso são os do Pink (pink-ui)
+			if (!controller.signal.aborted) (globalThis as any).__pinkReportLink?.(ctx.ui, error !== undefined ? { error } : { status: 200 });
+			pink.sendMessage({ customType: "pink-agente", display: true, content: render(result, ctx.cwd), details: { agent: name, session: current.resume?.id, model: result.model, usage: result.usage, error, steps: steps(result, ctx.cwd), changes: fileChanges(result, ctx.cwd), ms: Date.now() - started, output: outputOf(result) } });
 		} finally {
-			if (watch) clearInterval(watch);
+			settle();
 		}
-		if (result.stopReason !== "error" && !controller.signal.aborted) {
-			const limit = limitNotice(compact(steps(result, ctx.cwd)).filter((step: any) => step.kind === "text").at(-1)?.text ?? "");
-			if (limit) (result.stopReason = "error"), (result.errorMessage = limit);
-		}
-		// acabou a mensagem: subagente sem aviso de fim não pode ficar "rodando" para sempre
-		for (const id of Object.keys(result.subagents ?? {})) subagentEnd(result, id, result.stopReason === "error");
-		if (current.controller === controller) current.controller = undefined;
-		if (active === current || !active) idle();
-		// o mesmo fechamento do modelo logado: os ✓ acendem e "Pronto · tempo · tokens"; com erro, a última etapa leva ✗
-		if (ctx.hasUI && (active === current || !active)) {
-			const trail = trailOf(result);
-			if (result.stopReason === "error") trail[trail.length - 1] = { ...trail.at(-1)!, failed: true } as any;
-			showDone(ctx.ui, trail, runLabel({ ms: Date.now() - started, output: outputOf(result) }));
-		}
-		Reflect.get(globalThis, "__pinkTela")?.hide?.(); // o agente terminou: apaga o contorno da tela
-		if (active === current) {
-			ctx.ui?.setStatus?.(STATUS, `${t("agente", "agente", "agent")}: ${label(current.agent)}`);
-			// a caixa passa a mostrar o modelo que o agente usou de fato, em vez de "modelo padrão"
-			if (result.model && result.model !== name) (globalThis as any).__pinkExternalAgent = { name, model: result.model, effort: current.agent.effort };
-		}
-		const error = result.stopReason === "error" ? String(result.errorMessage ?? t("erro", "error", "error")) : undefined;
-		// o ponto de conexão e o aviso são os do Pink (pink-ui)
-		if (!controller.signal.aborted) (globalThis as any).__pinkReportLink?.(ctx.ui, error !== undefined ? { error } : { status: 200 });
-		pink.sendMessage({ customType: "pink-agente", display: true, content: render(result, ctx.cwd), details: { agent: name, session: current.resume?.id, model: result.model, usage: result.usage, error, steps: steps(result, ctx.cwd), changes: fileChanges(result, ctx.cwd), ms: Date.now() - started, output: outputOf(result) } });
-		pink.events?.emit?.("pink:agent_settled", { ctx, aborted: controller.signal.aborted });
 		// o vigia cancelou uma resposta presa: a mesma conversa (pelo id) recebe um pedido para continuar, uma vez só
 		if (resumeAfter && active === current) return void send(resumeText(text), ctx, true);
 		// trocaram o modelo do Pink no meio: o que o agente fez já está na sessão; o novo modelo continua o pedido
@@ -1321,6 +1416,13 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 	// o seletor /model avisa a escolha da pessoa mesmo quando é o modelo que já estava (aí o motor não emite model_select e o
 	// agente externo continuava ligado: o rótulo dizia "opencode · deepseek" com "Model: thoth" no topo)
 	(globalThis as any).__pinkModelPicked = () => backToPink(menuCtx);
+	// /goal com o agente ligado (owner 2026-12-11): a rodada vai para o agente, não para o modelo do Pink (que podia estar fora do ar)
+	(globalThis as any).__pinkAgentGoal = {
+		active: () => !!active,
+		busy: () => !!active?.controller,
+		send: (text: string) => (active && !active.controller ? (void send(text, menuCtx ?? screenCtx), true) : false),
+		abort: () => active?.controller?.abort(),
+	};
 
 	// abrir o Pink com o agente do último uso: só ao abrir o Pink na tela (não no pink -p, no RPC, num /new ou /resume, nem
 	// com --model na linha de comando, que é uma escolha explícita)
@@ -1347,6 +1449,39 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		return true;
 	};
 
+	// o que a pessoa disse direto no agente (CLI, Desktop, outro Pink) desde o último pedido que esta sessão gravou volta à tela
+	let syncing = false; // uma leitura por vez: duas juntas copiariam as mesmas conversas duas vezes
+	const syncFromAgent = async (ctx: any) => {
+		if (syncing) return;
+		syncing = true;
+		try {
+			const id = active?.resume?.id;
+			if (!active || !id) return;
+			const name = active.agent.name;
+			const branchSize = () => (ctx.sessionManager?.getBranch?.() ?? []).length;
+			const mark = branchSize(); // a pessoa mandou mensagem enquanto lia: o resultado ficaria fora de ordem, então não entra
+			const found: External[] = await listExternal(ctx.cwd, { agents: [name], db: remoteDb, opencodeFile: opencodeDb() });
+			const item = found.find((entry) => entry.agent === name && entry.id === id);
+			if (!item) return;
+			const recorded = (ctx.sessionManager?.getBranch?.() ?? []).filter((e: any) => e?.type === "custom_message" && e.customType === "pink-agente-pedido" && e.details?.agent === name && (e.details?.session ?? id) === id).map((e: any) => String(e.details?.text ?? "")); // só os pedidos desta sessão; sem id gravado (1ª mensagem) conta para a atual
+			const history = await historyOfAny(item, 200, { file: opencodeDb(), open: remoteDb as any });
+			// o último pedido gravado tem que aparecer no histórico do agente; senão não há como alinhar e nada é copiado (avisa)
+			if (recorded.length && !lastAskFound(history, recorded)) return void (branchSize() === mark && ctx.ui?.notify?.(t("Não consegui alinhar as conversas feitas direto no agente com as desta tela; nada foi copiado.", "No pude alinear las conversaciones hechas directo en el agente con las de esta pantalla; no se copió nada.", "Could not line up the exchanges made directly in the agent with this screen; nothing was copied."), "warning"));
+			const turns = missingTurns(history, recorded);
+			if (!turns.length || branchSize() !== mark) return;
+			ctx.ui?.notify?.(t(`${turns.length} conversa(s) feita(s) direto no ${LABELS[name] ?? name} voltaram para a tela.`, `${turns.length} conversación(es) hecha(s) directo en ${LABELS[name] ?? name} volvieron a la pantalla.`, `${turns.length} exchange(s) made directly in ${LABELS[name] ?? name} are back on screen.`), "info");
+			for (const turn of turns) {
+				pink.sendMessage({ customType: "pink-agente-pedido", display: true, content: `› ${name}: ${turn.ask}`, details: { agent: name, text: turn.ask, historico: true } });
+				if (turn.answer) pink.sendMessage({ customType: "pink-agente", display: true, content: turn.answer, details: { agent: name, session: id, steps: [{ kind: "text", text: turn.answer }], historico: true } });
+			}
+		} catch {
+			// avisa uma vez (esta leitura); a conversa segue com o agente, que tem tudo
+			ctx.ui?.notify?.(t("Não consegui ler o que foi dito direto no agente; a conversa segue com ele.", "No pude leer lo que se dijo directo en el agente; la conversación sigue con él.", "Could not read what was said directly in the agent; the conversation goes on with it."), "warning");
+		} finally {
+			syncing = false;
+		}
+	};
+
 	pink.on("session_start", async (event: any, ctx: any) => {
 		menuCtx = ctx;
 		const chosen = hooks.__pinkExternalPending;
@@ -1363,7 +1498,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 					}
 					const last = readLast(); // o modelo e o esforço lembrados desse agente continuam valendo
 				const item = ((hooks.__pinkExternalKnown ?? []) as External[]).find((entry) => entry.agent === chosen.agent && entry.id === chosen.id);
-				const turns = item ? historyOf(item) : [];
+				const turns = item ? await historyOfAny(item, 15, { file: opencodeDb(), open: remoteDb as any }) : [];
 				// as últimas conversas na tela, no formato do /agente (owner 2026-12-04: "não carregou nada"); a resposta guarda o
 				// id da sessão: reabrir esta sessão do Pink depois continua a mesma conversa do agente
 				const who = LABELS[chosen.agent] ?? chosen.agent;
@@ -1382,7 +1517,10 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		if (!active && ctx?.hasUI && ctx?.mode === "tui" && ["startup", "reload"].includes(event?.reason) && !process.argv.includes("--model")) {
 			const last = readLast();
 			const agent = last && list().find((item) => item.name === last.agent);
-			if (agent) await activate(agent, last!.model ?? "", last!.effort ?? "", ctx, true);
+			if (agent) {
+				await activate(agent, last!.model ?? "", last!.effort ?? "", ctx, true);
+				void syncFromAgent(ctx);
+			}
 		}
 		if (!crashed) return;
 		// o mux reabriu depois de uma queda (owner 2026-11-29: "a sessão tem que voltar ao que estava fazendo"): o pedido

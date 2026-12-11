@@ -3,6 +3,48 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.97] - 2026-12-11
+
+- Ditado: com a gravação ligada, o Enter (ou o ctrl+enter, ou com o agente ocupado) envia e para a gravação; a caixa fica limpa e a transcrição que chega depois não volta para ela.
+- Achados da revisão: o fim da rodada do /agente sai mesmo com erro no meio; o processo que fecha encerra os subagentes em segundo plano; rodada ok não marca subagente como falha; o Codex que morre antes de responder não prende a rodada.
+- Histórico do OpenCode: linha grande fica com "…" (o par pedido/resposta não some) e só entram as partes de texto; a ordem das partes é determinística.
+- /goal: placeholder ("<evidência>.", crases, parênteses, reticências) não conta como prova; espaços antes de META não zeram o veredito. Lateral: erro ou bloqueio já visto não sobe de novo.
+
+## [1.0.96] - 2026-12-11
+
+- /goal com /agente fecha pela última linha `META ATINGIDA` ou `META NÃO ATINGIDA` (placeholder não conta); erro do agente para a meta com aviso, e a rodada não cai no modelo do Pink.
+- Subagentes em segundo plano: os encerrados saem da lateral e não voltam; os pendentes encerram quando o agente sai ou após o prazo de inatividade. Conversas repetidas alinham pela sequência, e o OpenCode lê o histórico numa consulta só.
+- Lateral: ver a sessão limpa o aviso e a posição no topo; o fim da rodada chega ao motor mesmo com exceção no meio.
+
+## [1.0.95] - 2026-12-11
+
+- Subagentes em segundo plano (/agente, Claude, Codex e ACP) continuam na lateral depois do fim da mensagem, com o tempo correndo, até o aviso de fim; o que foi lançado não some mais quando o turno acaba. Esc, erro ou desligar o agente encerram os que ficaram.
+- ctrl+enter com o agente trabalhando entra na fila como o Enter, sem interromper (só o Esc interrompe); a caixa mostra "esc interromper · enter ou ctrl+enter entram na fila".
+
+## [1.0.94] - 2026-12-11
+
+- Lateral em fila: a sessão que terminou, fez uma pergunta, pediu permissão ou deu erro sobe para o topo do grupo, a mais recente em cima (vale para Claude, Codex, OpenCode e o modelo do Pink). Ao abrir a sessão, o aviso some e ela volta ao lugar de antes.
+
+## [1.0.93] - 2026-12-11
+
+- Lateral e terminal: com um agente ligado (/agente), a sessão passa a mostrar "trabalhando" (bolinha girando) durante a rodada e volta ao normal ao terminar. Um "parou com erro" antigo não fica mais preso no "!" depois que o agente voltou a funcionar.
+
+## [1.0.92] - 2026-12-11
+
+- A conversa é a mesma entre o Pink e o próprio agente (Claude, Codex, OpenCode, Cline, Gemini): ao reabrir uma sessão do Pink que usa um agente, o que foi dito direto no agente (CLI, Desktop, outro Pink) depois do último pedido gravado volta para a tela. O histórico do OpenCode (banco) também aparece ao abrir pelo /resume.
+
+## [1.0.91] - 2026-12-11
+
+- /goal com um agente ligado (/agente): a rodada vai para o agente (Claude, Codex, opencode...) e não para o modelo do Pink, que podia estar fora do ar ("o provedor recusou o pedido"). O agente fecha cada rodada com a linha "META ATINGIDA: <evidência>" (ou "META NÃO ATINGIDA: ..."); com --check vale o código de saída do comando.
+
+## [1.0.90] - 2026-12-11
+
+- Claude, Codex e ACP (opencode, cline) agora se comportam igual com agente em segundo plano: a execução repinta a tela sozinha, sem esperar outra mensagem.
+
+## [1.0.89] - 2026-12-11
+
+- Agente em segundo plano (ex.: Tifa) aparece na lateral SUBAGENTES enquanto trabalha, e a execução do agente atualiza a tela sem precisar mandar outra mensagem.
+
 ## [1.0.88] - 2026-12-11
 
 - Colar o caminho de uma imagem (com ou sem aspas) no campo mostra "[Image #1]" na hora, como no Claude Code; ao enviar, a imagem vai anexada ao modelo. Com um agente externo (/agente) o marcador volta a ser o caminho do arquivo, que o agente lê.

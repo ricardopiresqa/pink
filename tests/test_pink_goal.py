@@ -212,3 +212,53 @@ def test_shutdown_cancela_timers(obs):
 def test_risco_evidencia_vaga_do_modelo_conta(obs):
     # documenta o comportamento: goal_report aceita qualquer texto não vazio como evidência (sem verificação)
     assert obs["g17_vague_evidence_accepted"] is True
+
+def test_com_agente_externo_a_rodada_vai_para_o_agente_e_fecha_pela_linha_meta(obs):
+    # /goal com /agente ligado (Claude, Codex, opencode, cline): nada vai para o modelo do Pink
+    assert obs["ext_sent_to_agent"] == 1
+    assert obs["ext_sent_to_pink"] == 0
+    assert obs["ext_asks_meta_line"] is True
+    assert obs["ext_met_ends_goal"] is True
+    assert obs["ext_no_evidence_keeps_going"] is True
+
+
+# /agente (owner 2026-12-11): veredito pela última linha, placeholder não é prova, erro do agente para a meta, ocupado reagenda
+def test_agente_nao_atingida_com_espacos_continua_e_vira_evidencia(obs):
+    assert obs["ag_nao_round"] == 1
+    assert obs["ag_nao_last"] == "pending"
+    assert obs["ag_nao_evidence"] == "falta o teste"
+
+
+def test_agente_placeholder_do_prompt_nao_conta_como_prova(obs):
+    assert obs["ag_placeholder_last"] == "pending"
+    assert obs["ag_placeholder_evidence"] == "sem evidência"
+
+
+def test_agente_prova_na_ultima_linha_encerra_com_markup(obs):
+    assert obs["ag_met_state"] is None
+    assert "condição atingida" in obs["ag_met_note"]
+
+
+def test_agente_so_a_ultima_linha_nao_vazia_vale(obs):
+    assert obs["ag_last_only_round"] == 1
+    assert obs["ag_last_only_verdict"] == "pending"
+
+
+def test_agente_linha_gigante_e_rapida(obs):
+    assert obs["ag_giant_ms"] < 1000
+    assert obs["ag_giant_state"] is None  # a prova (cortada) conta: a meta encerra
+
+
+def test_agente_com_erro_para_a_meta_com_aviso_do_erro(obs):
+    assert obs["ag_error_state"] is None
+    assert "o agente falhou: modelo fora do ar (429)" in obs["ag_error_note"]
+    assert obs["ag_error_level"] == "warning"
+    assert obs["ag_error_extra_sends"] == 0  # não repete a rodada até o limite
+
+
+def test_agente_ocupado_reagenda_sem_contar_rodada_nem_usar_o_pink(obs):
+    assert obs["ag_busy_round"] == 0
+    assert obs["ag_busy_sent_to_pink"] == 0
+    assert obs["ag_busy_round_after_retry"] == 1
+    assert obs["ag_busy_sent_after_retry"] == 1
+    assert obs["ag_busy_sent_to_pink_after_retry"] == 0

@@ -4,7 +4,7 @@
   "package_json": {
     "set": {
       "name": "@thothdev/pink",
-      "version": "1.0.88",
+      "version": "1.0.97",
       "description": "Open-source AI coding agent for the terminal that also drives Claude Code, Codex, OpenCode and other agents, with parallel sessions, visible plan and changes, and real undo.",
       "keywords": ["ai", "ai-agent", "ai-coding", "coding-agent", "coding-assistant", "agentic-ai", "llm", "cli", "tui", "terminal", "developer-tools", "claude-code", "codex", "opencode", "gemini", "qwen", "mcp", "multi-agent"],
       "homepage": "https://pink.thothdev.ia.br",
@@ -2141,6 +2141,13 @@
       "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
       "find": "hintText=theme.fg(\"dim\",`\\u21B3 ${dequeueHint} to edit all queued messages`);",
       "replace": "hintText=theme.fg(\"dim\",globalThis.__pinkQueue?globalThis.__pinkQueue.hint(dequeueHint):`\\u21B3 ${dequeueHint} to edit all queued messages`);",
+      "count": 1
+    },
+    {
+      "id": "program-status-expose",
+      "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
+      "find": "constructor(getTerminal,getSessionName){this.getTerminal=getTerminal,this.getSessionName=getSessionName}handleEvent(event){switch(event.type){case\"agent_start\":this.runActive=!0",
+      "replace": "constructor(getTerminal,getSessionName){this.getTerminal=getTerminal,this.getSessionName=getSessionName,globalThis.__pinkProgramStatus=this}handleEvent(event){switch(event.type){case\"agent_start\":this.runActive=!0",
       "count": 1
     },
     {

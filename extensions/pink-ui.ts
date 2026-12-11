@@ -602,8 +602,8 @@ globalThis.__pinkQueue = {
 	followUp: t(" (no fim)", " (al final)", " (at the end)"),
 	hint: (key) => t(`  └ Na fila · entra no próximo passo · ${key} edita`, `  └ En cola · entra en el próximo paso · ${key} edita`, `  └ Queued · goes in at the next step · ${key} edits`),
 };
-export const QUEUE_HINT = t("  └ Na fila · ctrl+enter envia agora", "  └ En cola · ctrl+enter envía ya", "  └ Queued · ctrl+enter to send now");
-export const WORK_HINTS = t("esc interromper · ctrl+enter envia agora", "esc interrumpir · ctrl+enter envía ya", "esc interrupt · ctrl+enter send now");
+export const QUEUE_HINT = t("  └ Na fila · sai quando o agente terminar", "  └ En cola · sale cuando el agente termine", "  └ Queued · sent when the agent finishes");
+export const WORK_HINTS = t("esc interromper · enter ou ctrl+enter entram na fila", "esc interrumpir · enter o ctrl+enter entran en cola", "esc interrupt · enter or ctrl+enter queue");
 export const BOX_HINTS = t("Enter enviar · shift+tab pensar · ctrl+t ver pensamento", "Enter enviar · shift+tab pensar · ctrl+t ver razonamiento", "Enter send · shift+tab think · ctrl+t show thinking");
 
 export function frameColumns(width, { home = false, on = true, sessions = true } = {}) {
@@ -1371,7 +1371,9 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 			if (matchesKey?.(data, "ctrl+n")) return void runCommand("/new");
 			const step = matchesKey?.(data, "alt+up") ? -1 : matchesKey?.(data, "alt+down") ? 1 : 0;
 			if (step && !this.pinkKeys?.matches?.(data, "app.message.dequeue")) return void openNeighbour(step);
-			// ctrl+enter: com o /agente trabalhando, interrompe e manda já (com a fila); no Pink, é o Enter, que já entra no meio
+			// Enter e ctrl+enter enviam a caixa: a gravação do ditado para antes, e a transcrição que chegar depois não põe o texto de volta
+			if ((matchesKey?.(data, "enter") || data === "\r" || matchesKey?.(data, "ctrl+enter")) && String(this.getText?.() ?? "").trim() && !(Number(this.renderedAutocompleteHeight) > 0)) globalThis.__pinkMicrofone?.abandon?.();
+			// ctrl+enter: com o /agente trabalhando, entra na fila como o Enter (sem interromper); no Pink, é o Enter, que já entra no meio
 			if (matchesKey?.(data, "ctrl+enter")) {
 				const text = String(this.getText?.() ?? "");
 				if (globalThis.__pinkAgentSendNow?.(text)) return void this.setText("");

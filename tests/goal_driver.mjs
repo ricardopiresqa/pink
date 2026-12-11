@@ -312,4 +312,120 @@ try {
 	out.runcheck_missing_threw = String(error);
 }
 
+// agente externo ligado (/agente): a rodada vai para o agente e fecha pelo evento pink:agent_settled com a linha META
+{
+	const mod = await import(pathToFileURL(path.join(root, "extensions", "pink-goal.ts")).href);
+	const sentToAgent = [];
+	const sentToPink = [];
+	const events = {};
+	const commands = {};
+	const fake = {
+		registerTool() {},
+		registerCommand: (name, def) => { commands[name] = def; },
+		on() {},
+		events: { on: (name, fn) => { events[name] = fn; } },
+		sendMessage: (msg) => sentToPink.push(msg),
+	};
+	globalThis.__pinkAgentGoal = { active: () => true, busy: () => false, send: (text) => (sentToAgent.push(text), true), abort() {} };
+	mod.default(fake);
+	const notes = [];
+	const ctx = { hasUI: true, isIdle: () => true, hasPendingMessages: () => false, ui: { notify: (t) => notes.push(t), setWidget() {} } };
+	const wait = () => new Promise((r) => setTimeout(r, 40));
+	await commands.goal.handler("fazer X", ctx);
+	await wait();
+	out.ext_sent_to_agent = sentToAgent.length;
+	out.ext_sent_to_pink = sentToPink.length;
+	out.ext_asks_meta_line = /META ATINGIDA/.test(sentToAgent[0] ?? "") && !/goal_report/.test(sentToAgent[0] ?? "");
+	events["pink:agent_settled"]({ aborted: false, text: "feito\nMETA ATINGIDA: arquivo x.txt existe" });
+	await wait();
+	out.ext_met_ends_goal = notes.some((n) => /condição atingida|condition met|condición cumplida/.test(n));
+	notes.length = 0;
+	await commands.goal.handler("fazer Y", ctx);
+	await wait();
+	events["pink:agent_settled"]({ aborted: false, text: "ok\nMETA ATINGIDA:" });
+	await wait();
+	out.ext_no_evidence_keeps_going = sentToAgent.length === 3 && !notes.some((n) => /condição atingida|condition met/.test(n));
+	await commands.goal.handler("cancelar", ctx);
+	delete globalThis.__pinkAgentGoal;
+}
+// 19. /agente: o veredito é a ÚLTIMA linha; "NÃO" com espaços; placeholder <…> não é prova; só a última linha vale
+{
+	const sent = [];
+	let free = true;
+	globalThis.__pinkAgentGoal = { active: () => true, busy: () => false, send: (text) => { if (!free) return false; sent.push(text); return true; }, abort() {} };
+	const scenario = () => {
+		const r = rig();
+		const g = make(r);
+		g.start("x", r.ctx);
+		return { r, g };
+	};
+	const turn = (r, g, event) => { g.agentSettled(event); };
+	// "META NÃO ATINGIDA" com muitos espaços antes do NÃO: continua e o que falta vira a evidência
+	{
+		const { r, g } = scenario();
+		turn(r, g, { aborted: false, text: "feito parcial\nMETA     NÃO     ATINGIDA: falta o teste" });
+		out.ag_nao_round = g.state()?.round ?? null;
+		out.ag_nao_last = g.state()?.last?.verdict ?? null;
+		out.ag_nao_evidence = g.state()?.last?.evidence ?? null;
+		out.ag_nao_sent_to_pink = r.sent.length;
+	}
+	// placeholder do próprio prompt repetido: não conta como prova
+	{
+		const { r, g } = scenario();
+		turn(r, g, { aborted: false, text: "META ATINGIDA: <evidência>" });
+		out.ag_placeholder_round = g.state()?.round ?? null;
+		out.ag_placeholder_last = g.state()?.last?.verdict ?? null;
+		out.ag_placeholder_evidence = g.state()?.last?.evidence ?? null;
+	}
+	// prova real na última linha, com a resposta antes: encerra
+	{
+		const { r, g } = scenario();
+		turn(r, g, { aborted: false, text: "rodei os testes\n\n**META ATINGIDA: npm test -> 12 passed**\n" });
+		out.ag_met_state = g.state() ?? null;
+		out.ag_met_note = lastNote(r).text ?? null;
+	}
+	// só a ÚLTIMA linha não vazia vale: META antes de uma linha nova não encerra
+	{
+		const { r, g } = scenario();
+		turn(r, g, { aborted: false, text: "META ATINGIDA: npm test -> 12 passed\nObs: mudei de ideia" });
+		out.ag_last_only_round = g.state()?.round ?? null;
+		out.ag_last_only_verdict = g.state()?.last?.verdict ?? null;
+	}
+	// linha gigante (3 MB) não trava: o tempo é medido e a prova sai cortada
+	{
+		const { r, g } = scenario();
+		const huge = `META ATINGIDA: ${"x".repeat(3_000_000)}`;
+		const t0 = Date.now();
+		turn(r, g, { aborted: false, text: `${"a".repeat(3_000_000)}\n${huge}` });
+		out.ag_giant_ms = Date.now() - t0;
+		out.ag_giant_state = g.state() ?? null;
+	}
+	// erro do agente (sem texto): a meta para com o aviso do erro, sem repetir a rodada
+	{
+		const { r, g } = scenario();
+		const sentBefore = sent.length;
+		g.agentSettled({ aborted: false, error: "modelo fora do ar (429)", text: undefined });
+		r.advance(1);
+		out.ag_error_state = g.state() ?? null;
+		out.ag_error_note = lastNote(r).text ?? null;
+		out.ag_error_level = lastNote(r).level ?? null;
+		out.ag_error_extra_sends = sent.length - sentBefore;
+	}
+	// agente ocupado: a rodada espera (reagenda), não conta como rodada e não cai no modelo do Pink
+	{
+		free = false;
+		const r = rig();
+		const g = make(r);
+		const before = sent.length;
+		g.start("y", r.ctx);
+		out.ag_busy_round = g.state()?.round ?? null;
+		out.ag_busy_sent_to_pink = r.sent.length;
+		free = true;
+		r.advance(5000);
+		out.ag_busy_round_after_retry = g.state()?.round ?? null;
+		out.ag_busy_sent_after_retry = sent.length - before;
+		out.ag_busy_sent_to_pink_after_retry = r.sent.length;
+	}
+	globalThis.__pinkAgentGoal = undefined;
+}
 console.log(JSON.stringify(out));
