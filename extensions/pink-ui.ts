@@ -1990,6 +1990,24 @@ export function userLines(lines, mark = ">") {
 	return lines.map((row, index) => `${index === first ? mark : " "}${String(row).replace(BG, "")}`);
 }
 
+// arrastar para copiar (owner 2026-12-10): a seleção da conversa vem da tela como está, com a barra do usuário (▌) e o
+// "●" da resposta na primeira coluna, mais o recuo de 1 coluna das linhas seguintes da resposta. Só essa coluna sai;
+// "│" de tabela e de árvore fica (a seleção da conversa não pega a lateral: vem do texto da própria conversa).
+const MARK = /^[▌●]/;
+export function cleanCopy(text) {
+	let lines = String(text).split("\n").map((line) => line.replace(/\s+$/, ""));
+	const drop = (line) => (MARK.test(line) ? line.slice(line[1] === " " ? 2 : 1) : line.slice(1));
+	// a coluna de marcas só existe se todas as linhas depois da primeira começam nela (marca ou o recuo de 1 espaço)
+	const rest = lines.slice(1).filter(Boolean);
+	if (rest.length && rest.every((line) => MARK.test(line) || line[0] === " ")) {
+		// a primeira linha pode começar no meio do texto: só perde a coluna se começa numa marca ou no recuo
+		lines = lines.map((line, index) => (line && (index > 0 || MARK.test(line) || line[0] === " ") ? drop(line) : line));
+	} else if (MARK.test(lines[0])) lines[0] = drop(lines[0]);
+	while (lines.length > 1 && !lines[lines.length - 1]) lines.pop();
+	return lines.join("\n");
+}
+globalThis.__pinkCopyText = cleanCopy;
+
 // mensagem do usuário: a barra em cada linha, fundo preservado (o patch user-bar já estreitou o texto em 1 coluna)
 export function userBarLines(lines, bar = BAR) {
 	return lines.map((row) => `${bar}${row}`);

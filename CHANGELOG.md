@@ -3,6 +3,10 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.72] - 2026-12-10
+
+- Arrastar com o mouse para copiar leva só o texto: sai a barra rosa da sua mensagem (▌), o "●" da resposta e o recuo de 1 coluna das linhas da resposta. Tabelas e árvores com "│" ficam como estão.
+
 ## [1.0.70] - 2026-12-09
 
 - Log de quedas: quando uma sessão cai sozinha, o `crash.log` (`~/.pink/agent`) guarda, além do código, as últimas 15 linhas da tela dela.

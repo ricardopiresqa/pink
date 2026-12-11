@@ -4,7 +4,7 @@
   "package_json": {
     "set": {
       "name": "@thothdev/pink",
-      "version": "1.0.70",
+      "version": "1.0.72",
       "description": "Open-source AI coding agent for the terminal that also drives Claude Code, Codex, OpenCode and other agents, with parallel sessions, visible plan and changes, and real undo.",
       "keywords": ["ai", "ai-agent", "ai-coding", "coding-agent", "coding-assistant", "agentic-ai", "llm", "cli", "tui", "terminal", "developer-tools", "claude-code", "codex", "opencode", "gemini", "qwen", "mcp", "multi-agent"],
       "homepage": "https://pink.thothdev.ia.br",
@@ -2113,6 +2113,13 @@
       "regex": true,
       "find": "To report this crash: \\$\\{resume\\} run /bug\\. The crash details are attached automatically\\.",
       "replace": "Restart pink to continue.",
+      "count": 1
+    },
+    {
+      "id": "copy-selection-clean-text",
+      "file": "dist/modes/interactive/tui-renderer.js",
+      "find": "await copyToClipboard(text);",
+      "replace": "await copyToClipboard(globalThis.__pinkCopyText ? globalThis.__pinkCopyText(text) : text);",
       "count": 1
     },
     {
