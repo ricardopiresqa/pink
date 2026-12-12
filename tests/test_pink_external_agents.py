@@ -882,9 +882,10 @@ console.log(JSON.stringify(out));
     done = subprocess.run(["node", "--input-type=module", "-e", KEEP(code), ext_url, agente_url], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
     out = json.loads(done.stdout.strip().splitlines()[-1])
-    assert out["claudeOpen"] == [["code-reviewer", "Revisar o login", "running"], ["general-purpose", "Auditar", "running"]]
-    assert out["claudeDone"] == [["code-reviewer", "Revisar o login", "done"], ["general-purpose", "Auditar", "failed"]]
-    assert out["bgOpen"] == [["general-purpose", "Varrer", "running"]] and out["bgDone"] == [["general-purpose", "Varrer", "done"]]
+    # rótulo padrão do subagente sem subagent_type é "subagente" (não "general-purpose"; decisão 2026-12-11)
+    assert out["claudeOpen"] == [["code-reviewer", "Revisar o login", "running"], ["subagente", "Auditar", "running"]]
+    assert out["claudeDone"] == [["code-reviewer", "Revisar o login", "done"], ["subagente", "Auditar", "failed"]]
+    assert out["bgOpen"] == [["subagente", "Varrer", "running"]] and out["bgDone"] == [["subagente", "Varrer", "done"]]
     assert out["activity"] == [["revisor", "", "failed"]]
     assert [out["partialThinking"], out["partialTool"], out["partialText"]] == ["thinking", None, "text"]
     assert out["claudePartial"] == ["thinking", "pensando"] and out["claudeText"] == ["text", "resposta"]
@@ -1168,7 +1169,10 @@ def test_the_pink_mcp_server_runs_a_task_in_pink_and_refuses_to_chain(package_di
     assert done.returncode == 0, done.stderr[-2000:]
     out = json.loads(done.stdout.strip().splitlines()[-1])
     assert out["server"] == "pink" and out["tools"] == ["pink_tarefa"]
-    assert out["call"] == {"content": [{"type": "text", "text": "pink fez: -p | --model | anthropic/x | -- | tire um print depth=1"}], "isError": False}
+    # o Pink nativo não leva --tools (o Argus reprovou: tirava memória, subagentes e MCPs); a resposta traz a ressalva de edita
+    assert out["call"]["content"][0]["text"].startswith("pink fez: -p | --model | anthropic/x | -- | tire um print depth=1")
+    assert "O Pink nativo não impõe a flag edita" in out["call"]["content"][0]["text"]
+    assert out["call"]["isError"] is False
     assert out["empty"] is True and out["unknown"] == -32602
     assert out["nested"]["isError"] is True and "em cadeia" in out["nested"]["content"][0]["text"]
 

@@ -3,6 +3,18 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.100] - 2026-12-12
+
+- Tema único: a escolha em /themes vale em todas as sessões do mux. O estado fica num diretório privado (ACL só para o usuário no Windows), é limpo ao fechar e os diretórios parados são recolhidos na inicialização.
+- O tema "system" também vale em todas as sessões: volta à sincronia com o sistema, sem gravar nada além do que o engine já grava.
+- /agente claude: os agentes de MEUS AGENTES viram subagentes do claude (via --agents), roteados pelas regras do Pink; com o Thoth ligado, entram também os thoth-*. Nomes ambíguos ou inválidos são pulados e registrados em agentes.log.
+- pink_tarefa aceita `edita` (padrão: só leitura). O codex roda em read-only sem edita e em workspace-write com edita.
+- A triagem do Thoth é liberada ao filho claude; o nome do servidor MCP do Thoth pode ser ajustado em PINK_THOTH_MCP_NAME (padrão "thoth").
+- O painel SUBAGENTES mostra a chamada direta a pink_tarefa, com início, sucesso ou falha.
+- Skills de MEUS AGENTES valem no Pink nativo; nos modelos externos a resposta avisa que elas não foram aplicadas.
+- Ctrl+Enter no /agente redesenha a fila na hora, como o Enter.
+- Limites conhecidos: edita só é imposto no claude e no codex (no Pink nativo e no opencode, a tarefa roda com as permissões do agente); codex e opencode recebem a delegação só como orientação, sem garantia.
+
 ## [1.0.99] - 2026-12-11
 
 - Tema: a troca também muda a lateral esquerda e as barras (divisória, confirmação e seletor).

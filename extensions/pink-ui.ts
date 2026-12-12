@@ -1264,6 +1264,71 @@ export function themeHex(theme: any, name: string, fallback: string, bg = false)
 	return rgb && [rgb[1], rgb[2], rgb[3]].every((v) => Number(v) <= 255) ? [rgb[1], rgb[2], rgb[3]].map((v) => Number(v).toString(16).padStart(2, "0")).join("") : fallback;
 }
 
+// tema único nas sessões do mux (1.0.100): o mux grava a escolha num arquivo de estado (PINK_THEME_STATE); cada filho observa
+// esse arquivo e aplica o tema sem gravar settings.json e sem escrever no terminal
+const THEME_STATE_NAME = /^[\p{L}\p{N}._ -]{1,64}$/u; // letras e números de qualquer idioma, . _ - e espaço; sem controle, ESC, BEL nem quebra (igual ao mux)
+export type ThemeState = { version: 1; revision: number; theme: string };
+// versão 1, revisão inteira >= 0 e tema vazio ou nome válido; qualquer outra coisa é null
+export function parseThemeState(raw: unknown): ThemeState | null {
+	let data: any = raw;
+	if (typeof raw === "string") {
+		try { data = JSON.parse(raw); } catch { return null; }
+	}
+	if (!data || typeof data !== "object" || data.version !== 1) return null;
+	if (!Number.isInteger(data.revision) || data.revision < 0) return null;
+	if (typeof data.theme !== "string" || (data.theme !== "" && !THEME_STATE_NAME.test(data.theme))) return null;
+	return { version: 1, revision: data.revision, theme: data.theme };
+}
+// só aplica se a revisão é maior que a última aplicada, o tema vem preenchido e o nome igual ao atual também vale: o objeto de tema desliga a sincronia com o sistema
+export function shouldApplyTheme(state: ThemeState | null, lastRevision: number, _current?: string): boolean {
+	return Boolean(state) && (state as ThemeState).revision > lastRevision && (state as ThemeState).theme !== "";
+}
+// OSC que o /themes manda ao mux depois de trocar o tema (só o nome; nome inválido não sai)
+export function themeChoiceSequence(name: string): string {
+	return THEME_STATE_NAME.test(name) ? `\x1b]9;pink-theme-choice=${name}\x07` : "";
+}
+let stopThemeSync: (() => void) | undefined;
+// observador do estado: lê já na inicialização, no fs.watch (sem manter o processo vivo) e a cada 2 s (unref).
+// Arquivo sumido, JSON inválido ou ctx velho não lançam: mantém o tema e tenta no tick seguinte.
+// shortcut: aplica com ctx.ui.setTheme(objeto Theme) (setThemeInstance do engine): não grava settings.json e desliga a sincronia com o tema do sistema neste filho
+export function startThemeSync(opts: { file: string; ctxOf: () => any; apply: (ctx: any, name: string) => boolean; schedule: () => void; warn?: (text: string) => void; every?: number; watch?: any; timer?: any; clear?: any }): () => void {
+	const { file, ctxOf, apply, schedule, warn = () => {}, every = 2000, watch = fs.watch, timer = setInterval, clear = clearInterval } = opts;
+	let lastRevision = 0; // última revisão aplicada (ou vista como base na inicialização)
+	let previous: string | undefined; // conteúdo inválido da leitura anterior: aviso só quando o mesmo aparece de novo
+	let warnedState = false;
+	let warnedApply = false; // aviso de tema que não carrega: separado do aviso de estado inválido
+	let stopped = false;
+	let watcher: any;
+	const tick = () => {
+		if (stopped) return;
+		let raw: string;
+		try { raw = fs.readFileSync(file, "utf8"); } catch { return; } // sem arquivo (o mux fechou): nada a fazer
+		const state = parseThemeState(raw);
+		if (!state) {
+			if (raw === previous && !warnedState) (warnedState = true), warn(t("Estado do tema do mux inválido: segue o tema atual", "Estado del tema del mux no válido: sigue el tema actual", "Invalid mux theme state: keeping the current theme"));
+			previous = raw;
+			return;
+		}
+		previous = undefined;
+		if (state.revision <= lastRevision) return;
+		let ctx: any;
+		try { ctx = ctxOf(); } catch { return; } // ctx velho (após /new, /resume, /reload): tenta no próximo tick, sem registrar a revisão
+		if (!shouldApplyTheme(state, lastRevision)) { if (state.revision > lastRevision) lastRevision = state.revision; return; }
+		let ok: boolean;
+		try { ok = apply(ctx, state.theme); } catch { return; } // ctx velho ao aplicar: próximo tick
+		if (!ok) {
+			if (!warnedApply) (warnedApply = true), warn(t(`Tema ${state.theme} não carregou aqui: segue o atual`, `El tema ${state.theme} no se cargó aquí: sigue el actual`, `Theme ${state.theme} did not load here: keeping the current one`));
+			return;
+		}
+		lastRevision = state.revision;
+		try { schedule(); } catch { /* ctx velho: o session_start novo manda as cores */ }
+	};
+	try { watcher = watch(file, { persistent: false }, tick); watcher?.on?.("error", () => {}); } catch { /* sem fs.watch: a reconciliação a cada 2 s cobre */ }
+	const handle = timer(tick, every);
+	handle?.unref?.();
+	tick();
+	return () => { stopped = true; clear(handle); try { watcher?.close?.(); } catch { /* já fechou */ } };
+}
 export function install(pink, ctx, { CustomEditor, SessionManager, version = "", matchesKey, onPalette, onAgent }) {
 	const state = { home: !hasMessages(ctx), tui: undefined, branch: "", sessions: [] };
 	const redraw = () => state.tui?.requestRender();
@@ -1305,6 +1370,17 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 	pink.on("agent_start", runStarted);
 		pink.on("session_start", scheduleTheme);
 		globalThis.__pinkThemeChanged = scheduleTheme; // o /themes avisa a troca (o tema não tem evento próprio)
+		// tema único do mux (1.0.100): só com PINK_THEME_STATE; o observador anterior para antes de iniciar este
+		stopThemeSync?.();
+		stopThemeSync = process.env.PINK_THEME_STATE
+			? startThemeSync({
+				file: process.env.PINK_THEME_STATE,
+				ctxOf: () => ctx,
+				apply: (c: any, name: string) => { if (name === "system") return c.ui.setTheme(name)?.success === true; const theme = c.ui.getTheme?.(name); return Boolean(theme) && c.ui.setTheme(theme)?.success === true; }, // shortcut: "system" vai pelo nome (liga a sincronia com o sistema); só ele grava settings.json, com lock e mescla no engine
+				schedule: () => scheduleTheme(),
+				warn: (text: string) => { try { ctx.ui.notify?.(text, "warning"); } catch { /* ctx velho */ } },
+			})
+			: undefined;
 		// shortcut: o engine não emite evento de troca de tema (nada no Pink escuta um), então troca feita fora do /themes (settings, /reload de outra origem) só chega à lateral no próximo session_start, idealmente ligar um evento se o engine ganhar um
 	// o /agente roda fora do ciclo do Pink e avisa pelo barramento: o resto reage como a um modelo logado (owner 2026-11-26)
 	pink.events?.on?.("pink:agent_start", runStarted);
@@ -2214,7 +2290,9 @@ function registerOpenCodeFunctions(pink) {
 		const name = typed || (await ctx.ui.select?.("Temas", themes));
 		if (!name) return;
 		const done = ctx.ui.setTheme?.(name);
+		if (done?.success && process.env.PINK_THEME_STATE && process.stdout.isTTY) process.stdout.write(themeChoiceSequence(name)); // escolha: o mux grava e os outros filhos aplicam (1.0.100)
 			globalThis.__pinkThemeChanged?.();
+		if (done?.success && process.env.PINK_THEME_STATE && !themeChoiceSequence(name)) ctx.ui.notify?.(t(`Tema ${name} aplicado só nesta sessão: o nome tem caracteres que as outras sessões não recebem`, `Tema ${name} aplicado solo en esta sesión: el nombre tiene caracteres que las otras sesiones no reciben`, `Theme ${name} applied to this session only: the name has characters the other sessions cannot receive`), "warning");
 		ctx.ui.notify?.(done?.success ? t(`Tema ${name}`, `Tema ${name}`, `Theme ${name}`) : t(`Tema ${name} não carregou: ${done?.error ?? "?"}`, `El tema ${name} no se cargó: ${done?.error ?? "?"}`, `Theme ${name} did not load: ${done?.error ?? "?"}`), done?.success ? "info" : "error");
 	} });
 	command("sessions", t("Lista as sessões desta pasta e troca de sessão", "Lista las sesiones de esta carpeta y cambia de sesión", "Lists this folder's sessions and switches session"), async (_args, ctx) => {
@@ -2457,6 +2535,7 @@ export default function (pink) {
 	// ao sair, o contexto da extensão já foi desligado quando o Pink imprime a linha de retomar: o fechamento é montado no
 	// session_shutdown (contexto ainda ativo) e só recebe o comando de continuar depois
 	pink.on("session_shutdown", async (event, ctx) => {
+		stopThemeSync?.(); stopThemeSync = undefined; // o observador do tema do mux para com a sessão (o install seguinte inicia outro)
 		for (const name of PINK_GLOBALS) globalThis[name] = undefined;  // a sessão seguinte reinstala; até lá, nada lê o ctx antigo
 		clearInterval(PINK.runTimer);
 		if (event?.reason !== "quit" || ctx?.mode !== "tui") return;

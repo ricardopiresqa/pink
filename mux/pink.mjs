@@ -3,8 +3,9 @@
 // resto da tela é a sessão ativa. O modo interativo do Pink segura uma sessão por vez, então cada sessão é um Pink filho num
 // terminal virtual (node-pty + @xterm/headless) e este processo só desenha a lateral, a tela do filho ativo e repassa o teclado.
 // Sem terminal interativo, com comando de uma vez (-p, --help, install...) ou sem node-pty, roda o Pink normal, sem lateral.
-import { execFile, spawnSync } from "node:child_process";
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -388,6 +389,50 @@ export function sidebarPalette(theme) {
 		cardBg: rgbCode(mixHex(theme.bg, base, 0.07), 48),
 		askBg: rgbCode(mixHex(theme.bg, theme.accent, 0.45), 48),
 	};
+}
+
+// escolha de tema (1.0.100): o filho /themes manda OSC 9;pink-theme-choice=<nome>; só o nome válido (ver THEME_CHOICE_NAME), até 64 caracteres
+const THEME_CHOICE_NAME = /^[\p{L}\p{N}._ -]{1,64}$/u; // letras e números de qualquer idioma, . _ - e espaço; sem controle, ESC, BEL nem quebra (igual ao filho)
+export function themeChoiceSignal(data) {
+	const match = /^pink-theme-choice=(.*)$/.exec(String(data));
+	return match && THEME_CHOICE_NAME.test(match[1]) ? match[1] : null;
+}
+// estado do tema que os filhos observam: cada escolha explícita (/themes) gera revisão nova, mesmo com o mesmo nome
+// (senão "system" repetido não reaplica o objeto nos outros filhos); a republicação não passa por aqui
+export function nextThemeState(state, name) {
+	if (!THEME_CHOICE_NAME.test(name)) return state;
+	return { ...state, revision: state.revision + 1, theme: name };
+}
+// diretório que guarda o estado do tema (base; quem chama cria um subdiretório com mkdtemp). No Windows: Pink\run na pasta local
+// do usuário, sem fallback (sem ACL privada não há estado compartilhado); no POSIX: XDG_RUNTIME_DIR ou tmpdir (mkdtemp cria com 0700).
+// A proteção no Windows depende de a pasta local do usuário ser privada por padrão; a ACL do subdiretório é restringida em restringirAcl.
+export function themeRunBase() {
+	if (process.platform === "win32") {
+		if (!process.env.LOCALAPPDATA) return undefined;
+		const base = path.join(process.env.LOCALAPPDATA, "Pink", "run");
+		try { mkdirSync(base, { recursive: true, mode: 0o700 }); return base; } catch { return undefined; }
+	}
+	return process.env.XDG_RUNTIME_DIR || tmpdir();
+}
+// ACL só para o usuário atual (icacls, sem shell, nomes validados); lança se o icacls falhar
+const NOME_WINDOWS_OK = /^[\p{L}\p{N}._ -]+$/u;
+export function restringirAcl(dir, env = process.env) {
+	const usuario = env.USERNAME ?? "";
+	if (!NOME_WINDOWS_OK.test(usuario)) throw new Error("nome de usuário fora do padrão para a ACL");
+	const dominio = env.USERDOMAIN ?? "";
+	const conta = dominio && NOME_WINDOWS_OK.test(dominio) ? `${dominio}\\${usuario}` : usuario;
+	execFileSync("icacls", [dir, "/inheritance:r", "/grant:r", `${conta}:(OI)(CI)F`]);
+}
+// diretórios pink-theme-* de um mux que morreu sem limpeza, com mais de um dia; erro de um não para os outros.
+// shortcut: um mux vivo sem escolha por mais de 1 dia perde o diretório (a publicação falha e é logada); upgrade: marca de vida no nome
+export function recolherTemasAntigos(base, agora = Date.now()) {
+	try {
+		for (const nome of readdirSync(base)) {
+			if (!nome.startsWith("pink-theme-")) continue;
+			const dir = path.join(base, nome);
+			try { if (agora - statSync(dir).mtimeMs > 86400000) rmSync(dir, { recursive: true, force: true }); } catch { /* em uso ou sem permissão: fica */ }
+		}
+	} catch { /* base sem leitura: nada a recolher */ }
 }
 
 function status(session, folder) {
@@ -815,6 +860,88 @@ async function main() {
 	const sessions = [];
 	let active = 0;
 	let opened = 0; // nome único do arquivo de fechamento de cada sessão
+		// tema único (1.0.100): o mux guarda a escolha num diretório privado e novo (0700, nome aleatório) que os filhos observam
+		// pelo PINK_THEME_STATE; o mux não escreve no PTY. Publicação: arquivo temporário com criação exclusiva (wx) e rename;
+		// se o rename falhar (arquivo ocupado ou negado), a escolha fica pendente e tenta de novo, sempre só a mais recente
+		let themeDir;
+		let themeStateFile;
+			try {
+				const base = themeRunBase();
+				if (!base) throw new Error("sem pasta local do usuário para o estado do tema");
+				recolherTemasAntigos(base);
+				themeDir = mkdtempSync(path.join(base, "pink-theme-"));
+				if (process.platform === "win32") restringirAcl(themeDir);
+				themeStateFile = path.join(themeDir, "estado.json");
+			} catch (erro) {
+				if (themeDir) try { rmSync(themeDir, { recursive: true, force: true }); } catch { /* fica até o próximo recolhimento */ }
+				themeDir = undefined;
+				logMux(`tema: sem diretório privado para o estado (${erro.message}); o tema não é compartilhado entre as sessões nesta execução`);
+			}
+		let themeState = { version: 1, revision: 0, theme: "" };
+		let lastTheme; // último tema da sessão ativa: a lateral usa quando a sessão ativa ainda não tem o seu
+		let themePublished = -1; // última revisão que chegou ao arquivo
+		let themeAttempts = 0;
+		let themeTimer;
+			let themeKeep; // renova a data do diretório enquanto este mux vive: o recolhimento de outro mux só leva o que ficou um dia parado
+		let themeFailSince = 0;
+		let themeWarned = false;
+		const themeDelays = [200, 500, 1000, 2000]; // depois, a cada 5 s
+		const publishTheme = () => {
+			clearTimeout(themeTimer);
+			if (!themeStateFile || themePublished === themeState.revision) return;
+			const tmp = path.join(themeDir, `${randomBytes(8).toString("hex")}.tmp`);
+				let criado = false; // só apagamos o tmp que este mux criou com wx; um arquivo alheio no caminho não é nosso
+			try {
+				writeFileSync(tmp, JSON.stringify(themeState), { flag: "wx", mode: 0o600 }); // criação exclusiva: nunca segue um link existente
+					criado = true;
+				renameSync(tmp, themeStateFile); // o tmp vira o arquivo; se falhar, o catch apaga o tmp
+				themePublished = themeState.revision;
+					renovarTema();
+				themeAttempts = 0;
+				themeFailSince = 0;
+			} catch {
+				if (criado) try { unlinkSync(tmp); } catch { /* já sumiu */ }
+				if (!themeFailSince) themeFailSince = Date.now();
+				if (!themeWarned && Date.now() - themeFailSince >= 30000) {
+					themeWarned = true; // uma linha só: o log do mux
+					logMux("tema: não consegui publicar a escolha para as outras sessões (o arquivo de estado segue ocupado ou negado); elas seguem o tema anterior");
+				}
+				themeTimer = setTimeout(publishTheme, themeDelays[themeAttempts] ?? 5000);
+				themeTimer.unref?.();
+				themeAttempts++;
+			}
+		};
+		const applyThemeChoice = (name) => {
+			const next = nextThemeState(themeState, name);
+			if (next === themeState) return; // mesmo nome: nenhuma revisão nova
+			themeState = next; // a memória já tem a escolha mais recente; a publicação segue com ela
+			themeAttempts = 0;
+			publishTheme();
+		};
+		const renovarTema = () => {
+				if (!themeDir) return;
+				const agora = new Date();
+				try { utimesSync(themeDir, agora, agora); } catch { /* sem renovação: o recolhimento pode levar o diretório */ }
+			};
+			const cleanThemeDir = () => {
+				clearInterval(themeKeep);
+			clearTimeout(themeTimer);
+			if (!themeDir) return;
+			const dir = themeDir;
+			const remove = () => rmSync(dir, { recursive: true, force: true });
+			try { remove(); } catch {
+				try { remove(); } catch {
+					const depois = setTimeout(() => { try { remove(); } catch { /* sem nova tentativa */ } }, 30000); // o finish fecha o processo antes: vale com o mux vivo
+					depois.unref?.();
+					logMux("tema: não consegui apagar o diretório do estado do tema; nova tentativa em 30 s (o próximo início recolhe o que sobrar)");
+					return;
+				}
+			}
+			themeDir = undefined; // limpeza feita: nada mais é publicado
+			themeStateFile = undefined;
+		};
+		publishTheme(); // revisão 0 no arquivo: os filhos leem o estado desde o início
+		if (themeDir) (themeKeep = setInterval(renovarTema, 3600000)).unref?.(); // a cada hora, sem manter o mux vivo
 	// fechamentos de um mux que morreu sem passar pelo finish (janela fechada, processo morto)
 	try {
 		for (const name of readdirSync(tmpdir())) {
@@ -871,7 +998,8 @@ async function main() {
 		}
 		const { rows, side, inner } = size();
 		// lateral estreita: a pergunta vai para a última linha da tela (abaixo), não para a coluna de 5
-		const palette = sidebarPalette(sessions[active]?.theme); // a lateral, o seletor e a divisória usam o tema da sessão ativa
+		if (sessions[active]?.theme) lastTheme = sessions[active].theme;
+		const palette = sidebarPalette(sessions[active]?.theme ?? lastTheme); // a lateral, o seletor e a divisória usam o tema da sessão ativa
 			const { lines, hits } = sidebar({ sessions, active, width: side, rows, frame, folder, palette,blink: Math.floor(Date.now() / 600) % 2 === 0, confirm: side < SIDEBAR ? undefined : confirm?.text });
 		layout = hits;
 		const current = sessions[active];
@@ -940,7 +1068,7 @@ async function main() {
 		const term = new Terminal({ cols: inner, rows, allowProposedApi: true, scrollback: 0 });
 		const banner = path.join(tmpdir(), `pink-exit-${process.pid}-${++opened}.txt`); // o fechamento (logo e resumo) que a sessão escreve ao sair
 		// opções do node (ex.: --no-maglev do pink24) valem também na sessão
-		const child = pty.spawn(process.execPath, [...process.execArgv, CLI, ...args], { name: "xterm-256color", cols: inner, rows, cwd, env: { ...process.env, ...extraEnv, PINK_MUX_CHILD: "1", PINK_MUX_BANNER: banner, PINK_PROGRAM_STATUS: "1", PI_PROGRAM_STATUS: "1" } }); // PINK_ no pacote do Pink (rebrand), PI_ no pi-tui original: o filho informa o estado sem perguntar se o terminal suporta
+		const child = pty.spawn(process.execPath, [...process.execArgv, CLI, ...args], { name: "xterm-256color", cols: inner, rows, cwd, env: { ...process.env, ...extraEnv, ...(themeStateFile ? { PINK_THEME_STATE: themeStateFile } : {}), PINK_MUX_CHILD: "1", PINK_MUX_BANNER: banner, PINK_PROGRAM_STATUS: "1", PI_PROGRAM_STATUS: "1" } }); // PINK_ no pacote do Pink (rebrand), PI_ no pi-tui original: o filho informa o estado sem perguntar se o terminal suporta
 		// com o arquivo conhecido, a identidade é o arquivo, não a pasta inteira
 		const resumed = !file && args.some((arg) => FIRST_ONLY.has(arg) || FIRST_ONLY_VALUE.has(arg.split("=")[0]));
 		const session = { term, child, cwd, file, resumed, banner, started: Date.now(), title: "", working: false, attention: false, exited: false, scratch: undefined, agent: extraEnv.PINK_OPEN_AGENT };
@@ -960,6 +1088,9 @@ async function main() {
 			return true;
 		});
 		term.parser.registerOscHandler(9, (data) => {
+			// escolha do /themes: grava o estado para os outros filhos; não escreve no PTY e não mexe na cor da lateral desta sessão
+			const choice = themeChoiceSignal(data);
+			if (choice) { applyThemeChoice(choice); return true; }
 			if (String(data).startsWith("pink-theme=")) {
 					const theme = themeSignal(data); // inválido: ignorado, a lateral segue com o tema anterior
 					if (theme) session.theme = theme;
@@ -1053,6 +1184,7 @@ async function main() {
 		// saiu sem erro: o logo do Pink e o resumo da sessão ficam no terminal, como no Pink sem lateral
 		if (!code && last) try { out.write(readFileSync(last.banner, "utf8")); } catch { /* fechou sem passar pelo /quit */ }
 		for (const session of [...sessions, last]) try { if (session) unlinkSync(session.banner); } catch { /* não existe */ }
+		cleanThemeDir();
 		process.exit(code);
 	};
 
@@ -1239,7 +1371,7 @@ async function main() {
 		try {
 			open(argv);
 		} catch {
-			if (!sessions.length) return runPlain();
+			if (!sessions.length) { cleanThemeDir(); return runPlain(); }
 		}
 	}
 	out.write(`\x1b[?1049h\x1b[2J\x1b[?25l${MOUSE_ON}${FOCUS_ON}`);

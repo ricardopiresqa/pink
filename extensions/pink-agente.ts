@@ -820,6 +820,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		const value = String(text ?? "").trim();
 		if (!value) return false; // texto vazio: a caixa não é esvaziada e o Pink manda pelo Enter
 		(active.queue ??= []).push(value);
+		screenRef?.requestRender?.(); // a fila aparece já, como no Enter (pink.on("input") chama showQueue)
 		return true;
 	};
 	// Esc com o agente trabalhando: interrompe ele. Antes o Esc ia para a conversa, que não sabe do /agente: dois Esc abriam a árvore

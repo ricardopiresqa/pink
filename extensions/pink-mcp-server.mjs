@@ -12,13 +12,21 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PINK = process.env.PINK_MCP_BIN || path.join(here, "..", "dist", "mux", "pink.mjs");
 // 5 min (eram 15): com o modelo padrão sem cota, o Pink filho fica tentando de novo e a conversa parecia travada (owner 2026-11-29)
-const LIMIT = Number(process.env.PINK_MCP_TIMEOUT_MS || 5 * 60 * 1000);
+// o limite vai de 1 s a 960 s (o tool_timeout_sec que o codex usa para este MCP, em codexMcpConfig); fora disso vale o padrão, com aviso no stderr
+const LIMIT_MAX = 960 * 1000;
+const LIMIT = (() => {
+	if (!process.env.PINK_MCP_TIMEOUT_MS) return 5 * 60 * 1000;
+	const ms = Number(process.env.PINK_MCP_TIMEOUT_MS);
+	if (Number.isInteger(ms) && ms >= 1000 && ms <= LIMIT_MAX) return ms;
+	process.stderr.write(`PINK_MCP_TIMEOUT_MS inválido (inteiro de 1000 a ${LIMIT_MAX} ms): vale o padrão de 5 min\n`);
+	return 5 * 60 * 1000;
+})();
 const depth = Number(process.env.PINK_MCP_DEPTH || 0);
 
 const TOOL = {
 	name: "pink_tarefa",
-	description: "Entrega uma tarefa ao Pink (outro agente nesta máquina) e devolve a resposta dele. Use para o que só o Pink tem: a memória do Pink, os subagentes do Pink e os MCPs dele. Para a tela do PC use pink_tela (quando existir), não esta. Escreva a tarefa completa: o Pink não vê esta conversa. O parâmetro agente é o nome de um dos agentes de MEUS AGENTES do Pink (nome do arquivo ou do agente, sem diferenciar maiúsculas); o modelo, a reserva e as skills dele são usados. Se o nome não existir em MEUS AGENTES, vale a persona do Thoth com o mesmo nome (com o Thoth ligado) ou um subagente comum, sem persona. Sem agente, usa o agente padrão de MEUS AGENTES inteiro (instruções, skills, modelo e reserva do frontmatter dele); só se não houver nenhum agente com modelo remoto, usa o modelo padrão remoto do Pink, sem instruções nem skills; sem nenhum dos dois, recusa e diz como resolver.",
-	inputSchema: { type: "object", properties: { tarefa: { type: "string", description: "O que o Pink deve fazer, com todo o contexto necessário." }, pasta: { type: "string", description: "Pasta de trabalho (padrão: a pasta atual)." }, agente: { type: "string", description: "Nome de um agente de MEUS AGENTES do Pink (o nome do arquivo .md ou o nome dentro dele)." } }, required: ["tarefa"] },
+	description: "Entrega uma tarefa ao Pink (outro agente nesta máquina) e devolve a resposta dele. Use para o que só o Pink tem: a memória do Pink, os subagentes do Pink e os MCPs dele. Para a tela do PC use pink_tela (quando existir), não esta. Escreva a tarefa completa: o Pink não vê esta conversa. O parâmetro agente é o nome de um dos agentes de MEUS AGENTES do Pink (nome do arquivo ou do agente, sem diferenciar maiúsculas); o modelo, a reserva e as skills dele são usados; as skills valem no Pink nativo, e nos modelos externos (claude, codex, opencode) elas não são aplicadas e a resposta avisa. Se o nome não existir em MEUS AGENTES, vale a persona do Thoth com o mesmo nome (com o Thoth ligado) ou um subagente comum, sem persona. Sem agente, usa o agente padrão de MEUS AGENTES inteiro (instruções, skills, modelo e reserva do frontmatter dele); só se não houver nenhum agente com modelo remoto, usa o modelo padrão remoto do Pink, sem instruções nem skills; sem nenhum dos dois, recusa e diz como resolver. Para a tarefa gravar arquivos, passe edita: true. Edita é imposto só no claude (permissão de edição) e no codex (sandbox: read-only sem edita, workspace-write com edita); no Pink nativo e no opencode não é imposto: a tarefa roda com as permissões do agente, e a resposta diz isso. O filho claude também recebe as ferramentas de governança do Thoth que o hook de edição pede (triagem, identificação e resumo do projeto), nada além delas. Essas ferramentas vêm do servidor MCP chamado thoth na config do claude; se o nome for outro, defina PINK_THOTH_MCP_NAME.",
+	inputSchema: { type: "object", properties: { tarefa: { type: "string", description: "O que o Pink deve fazer, com todo o contexto necessário." }, pasta: { type: "string", description: "Pasta de trabalho (padrão: a pasta atual)." }, agente: { type: "string", description: "Nome de um agente de MEUS AGENTES do Pink (o nome do arquivo .md ou o nome dentro dele)." }, edita: { type: "boolean", description: "true quando a tarefa precisa gravar arquivos na pasta de trabalho. Padrão: false." } }, required: ["tarefa"] },
 };
 
 // pink_tela: a tela do Pink que abriu o /agente (o que a pessoa ligou com /tela ligar), por um pipe local com uma chave;
@@ -48,6 +56,16 @@ export { agentsDirFromEnv, findAgent, listAgents, parseAgentMd, pickDefault } fr
 const SKILL_OK = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 // referência de modelo (provedor/modelo, com . / : @ -): só isto chega à linha de comando do opencode (cmd.exe)
 const REF_OK = /^[\w./:@-]+$/;
+// ferramentas de governança do Thoth que o filho claude pode usar (sem curinga, só as que o hook de edição pede).
+// O servidor MCP do Thoth na config do claude se chama "thoth" por padrão; PINK_THOTH_MCP_NAME muda isso. A config do claude não é lida (pode ter tokens).
+const THOTH_MCP_OK = /^[A-Za-z0-9_-]{1,40}$/;
+const THOTH_FERRAMENTAS = ["triage", "whoami", "project_brief"];
+function claudeTools() {
+	const servidor = process.env.PINK_THOTH_MCP_NAME || "thoth";
+	if (!THOTH_MCP_OK.test(servidor)) return null;
+	return THOTH_FERRAMENTAS.map((nome) => `mcp__${servidor}__thoth_${nome}`);
+}
+const TOOL_NAME_OK = /^[A-Za-z0-9_.:-]+$/;
 // erro de conexão, cota ou limite: vale tentar o próximo modelo da reserva (o resto falha igual com outro modelo)
 const CANSADO = /connection error|rate.?limit|quota|cota|429|too many requests|overloaded|ECONN|fetch failed|\b50[23]\b/i;
 
@@ -98,15 +116,22 @@ function findCli(name, env = process.env) {
 
 // claude e codex recebem a tarefa pela entrada padrão; o opencode, no argumento. As instruções do agente vão no
 // --append-system-prompt do claude e no início da tarefa nos outros (não têm o flag). As skills do Pink não entram fora da TUI.
-function cliPlan(bin, ref, rest, body, task) {
+function cliPlan(bin, ref, rest, body, task, edita = false) {
 	const command = findCli(bin);
 	if (!command) return { error: `${bin} não está instalado nesta máquina, então o modelo ${ref} não roda fora da TUI do Pink` };
 	// .cmd do npm só abre pelo cmd.exe (sem ele, spawn dá EINVAL): roda com shell, e o caminho e os argumentos passam pela recusa abaixo
 	const shell = /\.cmd$/i.test(command);
 	const text = body ? `${body}\n\n${task}` : task;
 	// shortcut: o filho claude não chama o pink_tarefa de volta (sem claude -> codex -> claude); codex e opencode herdam o MCP da config deles, sem flag verificada para tirar só o pink
-	if (bin === "claude") return seguro({ command, shell, args: ["-p", "--model", rest, "--output-format", "text", ...(body ? ["--append-system-prompt", body] : []), "--disallowedTools", "mcp__pink__pink_tarefa"], input: task }, bin);
-	if (bin === "codex") return seguro({ command, shell, args: ["exec", "-m", rest, "-s", "workspace-write", "--skip-git-repo-check", "-"], input: text }, bin);
+	// --allowedTools é variádico: fica por último. Com "edita", o filho grava com --permission-mode acceptEdits (sem ele, o modo -p nega a edição)
+			// shortcut: o escopo de arquivos não é imposto fora das instruções do modelo; edita só para tarefas confiáveis (o corpo do agente vem de ~/.pink/agent/agents/*.md, do próprio usuário)
+		if (bin === "claude") {
+			const tools = claudeTools();
+				if (!tools) return { error: "PINK_THOTH_MCP_NAME tem caractere fora de letras, números, _ e - (até 40)" };
+				if (!tools.every((tool) => TOOL_NAME_OK.test(tool))) return { error: "lista de ferramentas do claude inválida" };
+			return seguro({ command, shell, args: ["-p", "--model", rest, "--output-format", "text", ...(body ? ["--append-system-prompt", body] : []), ...(edita ? ["--permission-mode", "acceptEdits"] : []), "--disallowedTools", "mcp__pink__pink_tarefa", "--allowedTools", ...tools], input: task }, bin);
+		}
+	if (bin === "codex") return seguro({ command, shell, args: ["exec", "-m", rest, "-s", edita ? "workspace-write" : "read-only", "--skip-git-repo-check", "-"], input: text }, bin); // sem edita, read-only; com edita, grava na pasta (codex exec --help)
 	// o caminho vai ao cmd.exe: com & | < > ^ % ! " ele seria comando, então recusa (o caminho vem do PATH da máquina)
 	if (shell && /[&|<>^%!"]/.test(command)) return { error: `o caminho do ${bin} tem caractere que o cmd.exe interpreta; mova o programa para um caminho simples` };
 	// tarefa com quebra de linha ou controle (\r inclusive) vira espaço: o cmd.exe corta a linha no que for quebra; "%" e aspas saem
@@ -164,27 +189,36 @@ function spawnRun(command, args, { cwd, start, label, input, shell }) {
 }
 
 // uma rodada: o CLI externo do modelo (claude/, codex/, opencode/) ou um `pink -p` com o modelo dado; o corpo do agente como instruções
-function runOnce(task, cwd, start, { model, body, skills }) {
+function runOnce(task, cwd, start, { model, body, skills, edita = false }) {
 	// a referência nunca chega ao shell se tiver caractere fora do conjunto; skip: a reserva segue
 	if (model && !REF_OK.test(model)) return Promise.resolve({ text: `${model}: referência de modelo inválida (use provedor/modelo, só letras, números e . / : @ -).`, error: true, late: false, raw: "", out: "", err: "", skip: true });
 	const ext = EXTERNO.exec(model ?? "");
 	if (ext) {
-		const plan = cliPlan(ext[1], model, ext[2], body, task);
+		const plan = cliPlan(ext[1], model, ext[2], body, task, edita);
 		if (plan.error) return Promise.resolve({ text: `${model}: ${plan.error}.`, error: true, late: false, raw: plan.error, out: "", err: plan.error, skip: true }); // skip: a reserva segue
-		return spawnRun(plan.command, plan.args, { cwd, start, label: model, input: plan.input, shell: plan.shell });
+		const feito = spawnRun(plan.command, plan.args, { cwd, start, label: model, input: plan.input, shell: plan.shell });
+			// o hook do Thoth nega a triagem no filho claude: a frase diz o que ajustar (o nome do servidor MCP)
+			// as skills não chegam ao modelo externo: a resposta diz isso, sem afirmar que foram aplicadas
+			const semSkills = skills.length ? ` As skills ${skills.join(", ")} do agente não rodam no ${ext[1]} fora do Pink: só as instruções do agente foram passadas.` : "";
+			return feito.then((done) => {
+				const triagem = ext[1] === "claude" && done.error && /thoth_triage/.test(`${done.out ?? ""}\n${done.err ?? ""}`);
+				return { ...done, text: `${done.text}${triagem ? " A triagem do Thoth foi negada ao filho claude; se o servidor MCP do Thoth tem outro nome, ajuste PINK_THOTH_MCP_NAME (padrão \"thoth\")." : ""}${semSkills}${ext[1] === "opencode" ? " O opencode não impõe a flag edita: a tarefa roda com as permissões do próprio opencode." : ""}` };
+			});
 	}
 	const flags = [
 		...(model ? ["--model", model] : []),
 		...(body ? ["--append-system-prompt", body] : []),
 		...skills.flatMap((skill) => ["--skill", skill]),
+		// shortcut: edita não é imposto no Pink nativo (roda com as permissões do agente). Limitar a leitura com --tools tira as extensões (memória, subagentes, MCPs), então não é feito; upgrade: um modo de leitura que mantenha as extensões
 	];
 	// "--" antes da tarefa: uma tarefa que começa com "-" não vira opção do pink. Mesmo depois de "--", o pi lê "@arquivo" como anexo: um espaço na frente evita
 	const message = task.startsWith("@") ? ` ${task}` : task;
-	return spawnRun(process.execPath, [PINK, "-p", ...flags, "--", message], { cwd, start, label: model });
+	// a ressalva vale para o Pink nativo (com ou sem edita): edita não é imposto aqui
+	return spawnRun(process.execPath, [PINK, "-p", ...flags, "--", message], { cwd, start, label: model }).then((done) => ({ ...done, text: `${done.text} O Pink nativo não impõe a flag edita: a tarefa roda com as permissões do agente.` }));
 }
 
 // agent = o agente de MEUS AGENTES (modelo, reserva, corpo e skills vêm do frontmatter dele); sem ele, não roda
-export async function runPink(task, cwd, start = spawn, agent) {
+export async function runPink(task, cwd, start = spawn, agent, edita = false) {
 	if (depth >= 1) return { text: "O Pink já está dentro de outro Pink: pink_tarefa não roda em cadeia.", error: true };
 	if (!agent) return { text: "Nenhum agente escolhido: passe `agente` (ou tenha um agente com modelo remoto em MEUS AGENTES).", error: true };
 	const models = [agent.model, ...agent.fallback].filter((ref, index, all) => ref && all.indexOf(ref) === index && !(index > 0 && LOCAL.test(ref))); // reserva local: nunca
@@ -194,7 +228,7 @@ export async function runPink(task, cwd, start = spawn, agent) {
 	let last = { text: "", error: true, late: false, raw: "", out: "", err: "" };
 	for (const model of models) {
 		tried.push(model);
-		last = await runOnce(task, cwd, start, { model, body: agent.body, skills });
+		last = await runOnce(task, cwd, start, { model, body: agent.body, skills, edita });
 		// shortcut: a reserva só roda se o erro veio antes de qualquer trabalho (stdout vazio) e é de conexão ou cota no stderr; um erro depois de saída não é repetido (upgrade: ler o evento de erro de cada CLI)
 		const cansadoNoInicio = last.error && !last.late && !last.out && CANSADO.test(last.err ?? "");
 		if (!last.error || last.late || !(last.skip || cansadoNoInicio)) break; // não instalado, não abriu ou sem cota no início: a reserva segue
@@ -252,7 +286,7 @@ export async function handle(msg, run = runPink, tela = defaultTela, listar = li
 		if (r.aviso) nota += `${r.aviso} `;
 		const agent = r.agente;
 		if (!agent.model) return { content: [{ type: "text", text: "Nenhum modelo remoto para rodar a tarefa: não há agente com modelo remoto em MEUS AGENTES nem modelo padrão remoto do Pink (modelos locais, como lmstudio, não são usados). Para resolver, crie um agente em MEUS AGENTES com um modelo remoto (provedor/modelo) ou defina um modelo remoto como padrão do Pink, e tente de novo." }], isError: true };
-		const done = await run(args.tarefa, typeof args.pasta === "string" && args.pasta ? args.pasta : process.cwd(), spawn, agent);
+		const done = await run(args.tarefa, typeof args.pasta === "string" && args.pasta ? args.pasta : process.cwd(), spawn, agent, args.edita === true);
 		return { content: [{ type: "text", text: nota + done.text }], isError: done.error };
 	}
 	throw Object.assign(new Error(`método desconhecido: ${msg.method}`), { code: -32601 });

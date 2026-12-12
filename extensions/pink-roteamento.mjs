@@ -131,7 +131,12 @@ export function thothConectadoPadrao(agentDir = path.dirname(agentsDirFromEnv())
 // mesmo agente pelo nome do agente ou do arquivo, sem caixa nem acento (o agente de projeto ou embutido também conta)
 export function mesmoAgente(agent, query) {
 	const wanted = norm(query);
-	return Boolean(wanted) && (norm(agent.name) === wanted || norm(path.basename(agent.filePath ?? "", ".md")) === wanted);
+	return Boolean(wanted) && (norm(agent.name) === wanted || norm(path.basename(agent.filePath ?? agent.file ?? "", ".md")) === wanted); // listAgents devolve file
+}
+
+// todos os agentes que um nome resolve com a mesma regra do roteador (nome ou arquivo, sem caixa nem acento): o chamador confere se é um só
+export function agentesQueResolvem(agents, query) {
+	return agents.filter((agent) => mesmoAgente(agent, query) || norm(agent.slug) === norm(query));
 }
 
 // fonte: "pink" (MEUS AGENTES), "thoth" (persona, com o Thoth ligado) ou "comum" (sem persona). Só decide; quem roda é o chamador.

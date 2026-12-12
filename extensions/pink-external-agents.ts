@@ -10,6 +10,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { agentesQueResolvem, listAgents, thothConectadoPadrao, thothPersona } from "./pink-roteamento.mjs";
 
 export type Kind = "claude" | "codex" | "acp";
 
@@ -207,6 +208,8 @@ export function pinkExtras({ mcp = {}, rules = "", skills = [], server }: { mcp?
 	if (rules.trim()) parts.push("## Regras do Pink (AGENTS.md)", rules.trim().slice(0, 20000));
 	if (skills.length) parts.push("## Skills do Pink", "Quando o assunto da tarefa bater com uma destas, leia o SKILL.md dela antes de agir e siga-o:", ...skills.map((skill) => `- ${skill.name}: ${(skill.description ?? "").replace(/\s+/g, " ").slice(0, 200)}${skill.path ? ` (${skill.path})` : ""}`));
 	if (server) parts.push("## Ferramentas do Pink", "O MCP \"pink\" tem a ferramenta pink_tarefa: entrega uma tarefa ao Pink, que tem o que só ele tem (a memória do Pink, os subagentes e os MCPs dele). Use quando a tarefa precisar disso.");
+		// shortcut: o codex e o opencode recebem só esta orientação, como texto: a delegação não é garantida (roteamento orientado, não imposto). O claude tem as definições de subagente (--agents)
+		if (server) parts.push("## Delegação", "Para delegar a um agente de MEUS AGENTES, use pink_tarefa com agente=<nome do agente> e a tarefa completa: o Pink não vê esta conversa. Os subagentes de MEUS AGENTES aparecem com esse nome.");
 	if (server?.args?.includes("--tela")) parts.push("Pergunta à pessoa cuja resposta cabe em opções (commit e push, qual card, aprovo ou não): use a ferramenta pink_pergunta do MCP \"pink\", que mostra as opções clicáveis na janela do Pink. Prefira sempre a pink_pergunta ao AskUserQuestion; nunca liste as opções só em texto.");
 	if (server?.args?.includes("--tela")) parts.push("Para ver ou controlar a tela do PC use a ferramenta pink_tela do MCP \"pink\" (não o pink_tarefa): ela usa a tela que a pessoa ligou com /tela ligar no Pink, e cada clique ou digitação pede a confirmação dela lá. Se responder que a tela está desligada, peça à pessoa para rodar /tela ligar no Pink e tente de novo depois.");
 	return { mcp: servers, instructions: parts.join("\n\n") };
@@ -297,6 +300,10 @@ function finalText(result: any, text: string) {
 // ---------- subagentes de todos os agentes (owner 2026-11-25: "tem que funcionar pra todos os subagents") ----------
 // a chamada da ferramenta de subagente abre a linha e o resultado dela fecha: result.subagents[id] = { agent, task, ... }
 export const SUBAGENT_TOOL = /^(task|agent|subagent|delegate|dispatch_agent|spawn_?agent)$/i;
+// chamada direta ao Pink (mcp__pink__pink_tarefa) vira linha na lateral; dentro de um Agent aberto não (o invólucro já tem a linha)
+export const PINK_TAREFA = /^mcp__pink__pink_tarefa$/;
+// a pink_tarefa cujo parent_tool_use_id aponta para um Agent aberto é a aninhada: o invólucro já tem a linha
+const emAgenteAberto = (result: any, parent: unknown) => Boolean(parent) && Boolean(result.subagents?.[String(parent)]?.wrapper) && !result.subagents[String(parent)].end;
 // background: segue rodando depois do fim da mensagem (Claude run_in_background, Codex spawnAgent); o fim chega depois
 export function subagentStart(result: any, id: string, agent: unknown, task: unknown, background = false): boolean {
 	if (!id) return false;
@@ -377,7 +384,18 @@ export function applyClaudeEvent(event: any, result: any, emit: () => void): voi
 						: undefined,
 			)
 			.filter(Boolean);
-		for (const part of event.message.content) if (part?.type === "tool_use" && SUBAGENT_TOOL.test(String(part.name ?? ""))) subagentStart(result, String(part.id ?? ""), part.input?.subagent_type ?? "general-purpose", part.input?.description ?? part.input?.prompt, part.input?.run_in_background === true);
+		for (const part of event.message.content) {
+			if (part?.type !== "tool_use") continue;
+			const id = String(part.id ?? "");
+			if (SUBAGENT_TOOL.test(String(part.name ?? ""))) {
+				subagentStart(result, id, part.input?.subagent_type ?? "subagente", part.input?.description ?? part.input?.prompt, part.input?.run_in_background === true);
+				if (result.subagents?.[id]) result.subagents[id].wrapper = true; // o invólucro Agent: a pink_tarefa aninhada nele não vira linha
+			} else if (PINK_TAREFA.test(String(part.name ?? "")) && !emAgenteAberto(result, event.parent_tool_use_id)) {
+				// chamada direta: o nome é o do agente pedido; o tool_result fecha a linha pelo id (sucesso ou falha)
+				subagentStart(result, id, String(part.input?.agente || "Pink"), part.input?.tarefa ?? "");
+				if (result.subagents?.[id]) result.subagents[id].direto = true;
+			}
+		}
 		if (!content.length) return;
 		push(result, content);
 		emit();
@@ -750,6 +768,51 @@ async function runAcpKept(agent: ExternalAgent, task: string, cwd: string, signa
 	return result;
 }
 
+// subagentes do claude (--agents, num arquivo da pasta temporária): um por agente de MEUS AGENTES e, com o Thoth ligado, um por
+// persona thoth-<slug> de ~/.claude/agents. Cada um só chama pink_tarefa com o nome (sem o prefixo thoth-): quem decide é o
+// resolveSubagent do Pink (a réplica do Pink prevalece). Nome inválido ou repetido é pulado e registrado, nunca escolhido
+const PINK_TOOL = "mcp__pink__pink_tarefa";
+const NOME_CLAUDE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+const SLUG_THOTH = /^[a-z0-9][a-z0-9-]{0,40}$/;
+const promptSubagente = (nome: string) => `Entregue a tarefa recebida ao Pink chamando a ferramenta ${PINK_TOOL} com agente="${nome}" e a tarefa completa, sem resumir (o Pink não vê esta conversa). Passe edita=true só se a tarefa exigir gravar arquivos. Devolva a resposta do Pink como ela veio; se a chamada der erro, devolva o erro. Não invente resposta.`;
+export function definicoesClaude(): { defs: Map<string, { description: string; prompt: string; tools: string[] }>; pulados: string[] } {
+	const defs = new Map<string, { description: string; prompt: string; tools: string[] }>();
+	const pulados: string[] = [];
+	const agentes = listAgents();
+	for (const agent of agentes) {
+		const nome = String(agent.name);
+		if (!NOME_CLAUDE.test(nome)) pulados.push(`${nome}: nome fora do padrão (letras sem acento, números, _ e -)`);
+		else if (agentesQueResolvem(agentes, nome).length !== 1 || agentesQueResolvem(agentes, nome)[0] !== agent) pulados.push(`${nome} (${agent.file}): o nome não resolve de forma única: outro agente tem o mesmo nome ou arquivo, sem diferenciar caixa nem acento`);
+		else defs.set(nome, { description: String(agent.description), prompt: promptSubagente(nome), tools: [PINK_TOOL] });
+	}
+	if (thothConectadoPadrao()) {
+		let arquivos: string[] = [];
+		try { arquivos = fs.readdirSync(path.join(os.homedir(), ".claude", "agents")); } catch { /* sem pasta de agentes do Claude */ }
+		for (const arquivo of arquivos) {
+			const slug = /^thoth-(.+)\.md$/.exec(arquivo)?.[1];
+			if (!slug) continue;
+			const chave = `thoth-${slug}`;
+			if (!SLUG_THOTH.test(slug)) pulados.push(`${chave}: nome fora do padrão`);
+			else if (defs.has(chave)) pulados.push(`${chave}: nome já usado por um agente de MEUS AGENTES`);
+			else {
+				const persona = thothPersona(slug);
+				if (persona) defs.set(chave, { description: persona.description, prompt: promptSubagente(slug), tools: [PINK_TOOL] });
+				else pulados.push(`${chave}: persona sem descrição ou ilegível`);
+			}
+		}
+	}
+	return { defs, pulados };
+}
+// o que foi pulado vai ao registro do Pink (~/.pink/agent/agentes.log), com data; sem registro, os agentes válidos seguem
+function registrarPulados(pulados: string[]) {
+	if (!pulados.length) return;
+	try {
+		const dir = process.env.PINK_CODING_AGENT_DIR || path.join(os.homedir(), ".pink", "agent");
+		fs.mkdirSync(dir, { recursive: true });
+		fs.appendFileSync(path.join(dir, "agentes.log"), pulados.map((linha) => `${new Date().toISOString()} subagentes do claude: pulado: ${linha}\n`).join(""));
+	} catch { /* sem registro: segue */ }
+}
+
 // claude: MCPs e regras do Pink por arquivo (os cabeçalhos podem ter chave: nunca na linha de comando); a pasta sai quando o
 // processo fecha. stream: a entrada fica aberta (--input-format stream-json), para o processo durar entre as mensagens
 export function claudeLaunch(agent: ExternalAgent, resume?: Resume, stream = false): { scratch?: string; args: string[] } {
@@ -766,6 +829,16 @@ export function claudeLaunch(agent: ExternalAgent, resume?: Resume, stream = fal
 		if (agent.extras.mcp.pink) extra.push("--allowedTools", "mcp__pink__pink_tarefa,mcp__pink__pink_tela,mcp__pink__pink_pergunta,mcp__pink__pink_permissao"); // a tela confirma cada ação no Pink
 		// o que pede aprovação é perguntado na janela do Pink, como no Claude nativo, em vez de recusado (só com a janela: --tela)
 		if ((agent.extras.mcp.pink as any)?.args?.includes?.("--tela")) extra.push("--permission-prompt-tool", "mcp__pink__pink_permissao"); // também no "permitir tudo": a pergunta do agente (AskUserQuestion) sempre passa por aqui
+		// com o MCP do Pink, o claude recebe os subagentes de MEUS AGENTES (e os thoth-* com o Thoth ligado) por arquivo
+		if (agent.extras.mcp.pink) {
+			const { defs, pulados } = definicoesClaude();
+			registrarPulados(pulados);
+			if (defs.size) {
+				const agentesFile = path.join(scratch, "agentes.json");
+				fs.writeFileSync(agentesFile, JSON.stringify(Object.fromEntries(defs)), { mode: 0o600 });
+				extra.push("--agents", agentesFile);
+			}
+		}
 		extra.push("--append-system-prompt-file", rulesFile);
 	}
 	// "permitir tudo" no Pink: sem isto o claude -p recusa em silêncio a ferramenta que não foi liberada
@@ -794,7 +867,10 @@ export function openClaude(agent: ExternalAgent, cwd: string, start: typeof spaw
 	conn.exited = new Promise<number>((resolve) => {
 		child.on("close", (code: number | null) => {
 			if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
-			if ((resume.live as any) === conn) (resume.live = undefined), (resume.dead = true), resume.late?.end?.(); // o processo morreu: os da lateral encerram (só o processo vivo)
+			// o processo morreu com chamada direta ao Pink ainda aberta: a linha vira ✗ (o fim não vai chegar)
+				const morto = conn.turn?.result;
+				for (const [id, item] of Object.entries<any>(morto?.subagents ?? {})) if (item.direto && !item.end) subagentEnd(morto, id, true);
+				if ((resume.live as any) === conn) (resume.live = undefined), (resume.dead = true), resume.late?.end?.(); // o processo morreu: os da lateral encerram (só o processo vivo)
 			conn.turn?.done();
 			resolve(code ?? 0);
 		});
