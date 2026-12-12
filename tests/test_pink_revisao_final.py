@@ -37,16 +37,18 @@ def obs(tmp_path_factory: pytest.TempPathFactory) -> dict:
 
 
 def test_fechar_o_claude_encerra_os_subagentes_e_marca_o_processo_morto(obs: dict) -> None:
-    assert obs["claudeClose"] == {"ends": 1, "dead": True, "live": True}
+    # ends >= 1: o fim do processo e o closeKept chamam o late.end; a segunda chamada é no-op (endPending zera as listas)
+    assert obs["claudeClose"]["ends"] >= 1 and obs["claudeClose"]["dead"] is True and obs["claudeClose"]["live"] is True
 
 
 def test_fechar_o_codex_encerra_os_subagentes_e_marca_o_processo_morto(obs: dict) -> None:
     assert obs["codexClose"]["finished"] is True
-    assert obs["codexClose"]["ends"] == 1 and obs["codexClose"]["dead"] is True
+    assert obs["codexClose"]["ends"] >= 1 and obs["codexClose"]["dead"] is True
 
 
 def test_fechar_o_acp_encerra_os_subagentes_e_marca_o_processo_morto(obs: dict) -> None:
-    assert obs["acpClose"] == {"ends": 1, "dead": True}
+    # ends >= 1: o processo que sai já encerra a lateral (exited) e o closeKept (A2) encerra de novo; endPending é idempotente
+    assert obs["acpClose"]["dead"] is True and obs["acpClose"]["ends"] >= 1
 
 
 def test_rodada_ok_nao_marca_subagente_como_falha(obs: dict) -> None:
@@ -98,11 +100,13 @@ def test_prazo_da_meta_aborta_o_agente_mesmo_se_o_ctx_lancar(obs: dict) -> None:
     assert obs["goalDeadline"] == {"found": True, "abortCalls": 1, "stopped": True}
 
 
-def test_erro_ou_bloqueio_ja_visto_nao_sobe_de_novo_e_o_estado_fica(obs: dict) -> None:
-    assert obs["muxBefore"] == 1  # erro novo: sobe
-    assert obs["muxSeen"] == 0  # visto: não sobe mais
+def test_erro_ou_bloqueio_visto_perde_o_destaque_mas_mantem_a_posicao_e_o_estado(obs: dict) -> None:
+    # 1.0.98: ver a sessão só tira o destaque; a posição na fila (contador do mux) fica até outra subir
+    assert obs["muxBefore"] > 0  # erro novo: sobe
+    assert obs["muxSeen"] == obs["muxBefore"]  # visto: a posição não muda
+    assert obs["muxAttentionSeen"] is False  # o destaque "não visto" saiu
     assert obs["muxIcon"] == "!"  # o estado continua na lateral
-    assert obs["muxNewBlock"] == 1  # um bloqueio novo (estado mudou) sobe de novo
-    assert obs["muxBlockedSeen"] == 0
+    assert obs["muxNewBlock"] > obs["muxBefore"]  # um bloqueio novo (estado mudou) sobe acima
+    assert obs["muxBlockedSeen"] == obs["muxNewBlock"]
     assert obs["muxBlockedSeenWaits"] is True  # bloqueado segue mostrando a pergunta pendente
-    assert obs["muxBell"] == 1  # um sino novo sobe
+    assert obs["muxBell"] > obs["muxBlockedSeen"]  # um sino novo sobe acima

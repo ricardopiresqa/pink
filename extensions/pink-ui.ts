@@ -1252,6 +1252,18 @@ export function live(fn, fallback) {
 
 export const PINK_GLOBALS = ["__pinkLeaveHome", "__pinkFrame", "__pinkAssistantFooter", "__pinkUserBar", "__pinkStrong", "__pinkThinkingLabel", "__pinkSkipThinking", "__pinkBullet"];
 
+// cor do tema em rrggbb (truecolor); sem ela, o fallback fixo da lateral (shortcut: 256 cores caem no fallback, pedem a tabela)
+export function themeHex(theme: any, name: string, fallback: string, bg = false): string {
+	let ansi = "";
+	try {
+		ansi = String((bg ? theme?.getBgAnsi?.(name) : theme?.getFgAnsi?.(name)) ?? "");
+	} catch {
+		/* tema sem a cor */
+	}
+	const rgb = ansi.match(/(?:38|48);2;(\d{1,3});(\d{1,3});(\d{1,3})/);
+	return rgb && [rgb[1], rgb[2], rgb[3]].every((v) => Number(v) <= 255) ? [rgb[1], rgb[2], rgb[3]].map((v) => Number(v).toString(16).padStart(2, "0")).join("") : fallback;
+}
+
 export function install(pink, ctx, { CustomEditor, SessionManager, version = "", matchesKey, onPalette, onAgent }) {
 	const state = { home: !hasMessages(ctx), tui: undefined, branch: "", sessions: [] };
 	const redraw = () => state.tui?.requestRender();
@@ -1270,12 +1282,30 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 		if (file) signal(`\x1b]9;pink-session=${file}\x07`);
 	};
 	signalSession();
-	const runStarted = () => {
+	// tema ativo para a lateral do multiplexador pintar as próprias cores (owner 2026-12-11): OSC 9;pink-theme=<accent>,<muted>,<border>,<bg>,<error>,<appearance>
+		// com cores hex sem "#"; no session_start e, com debounce, quando o tema muda (/themes e /reload)
+		let themeSent = "";
+		let themeTimer: ReturnType<typeof setTimeout> | undefined;
+		const sendTheme = () => {
+			themeTimer = undefined;
+			let theme: any;
+			try { theme = ctx.ui?.theme; } catch { return; /* ctx antigo (sessão trocada): o session_start novo manda o tema certo, sem cores de fallback */ }
+			const value = `pink-theme=${[themeHex(theme, "accent", "ff6eb4"), themeHex(theme, "muted", "a8a8b8"), themeHex(theme, "borderMuted", "4a4a5c"), themeHex(theme, "userMessageBg", "201e26", true), themeHex(theme, "error", "ff7878")].join(",")},${theme?.appearance === "light" ? "light" : "dark"}`;
+			if (value !== themeSent) (themeSent = value), signal(`\x1b]9;${value}\x07`);
+		};
+		const scheduleTheme = () => {
+			clearTimeout(themeTimer);
+			themeTimer = setTimeout(sendTheme, 150);
+		};
+		const runStarted = () => {
 		signal("\x1b]9;4;3\x07");
 		signalSession();
 		leaveHome();
 	};
 	pink.on("agent_start", runStarted);
+		pink.on("session_start", scheduleTheme);
+		globalThis.__pinkThemeChanged = scheduleTheme; // o /themes avisa a troca (o tema não tem evento próprio)
+		// shortcut: o engine não emite evento de troca de tema (nada no Pink escuta um), então troca feita fora do /themes (settings, /reload de outra origem) só chega à lateral no próximo session_start, idealmente ligar um evento se o engine ganhar um
 	// o /agente roda fora do ciclo do Pink e avisa pelo barramento: o resto reage como a um modelo logado (owner 2026-11-26)
 	pink.events?.on?.("pink:agent_start", runStarted);
 	pink.on("input", leaveHome);
@@ -2184,6 +2214,7 @@ function registerOpenCodeFunctions(pink) {
 		const name = typed || (await ctx.ui.select?.("Temas", themes));
 		if (!name) return;
 		const done = ctx.ui.setTheme?.(name);
+			globalThis.__pinkThemeChanged?.();
 		ctx.ui.notify?.(done?.success ? t(`Tema ${name}`, `Tema ${name}`, `Theme ${name}`) : t(`Tema ${name} não carregou: ${done?.error ?? "?"}`, `El tema ${name} no se cargó: ${done?.error ?? "?"}`, `Theme ${name} did not load: ${done?.error ?? "?"}`), done?.success ? "info" : "error");
 	} });
 	command("sessions", t("Lista as sessões desta pasta e troca de sessão", "Lista las sesiones de esta carpeta y cambia de sesión", "Lists this folder's sessions and switches session"), async (_args, ctx) => {

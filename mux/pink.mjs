@@ -225,9 +225,9 @@ export function onSignal(session, signal, isActive) {
 		const was = session.working;
 		session.working = false;
 		// subagente ou comando ainda em 2º plano: a sessão segue trabalhando; o aviso vem quando o último terminar
-		if (was && !isActive && !isWorking(session)) (session.attention = true), (session.surfaced = Date.now());
+		if (was && !isActive && !isWorking(session)) (session.attention = true), surface(session);
 	}
-	if (signal === "bell" && !isActive) (session.attention = true), (session.surfaced = Date.now());
+	if (signal === "bell" && !isActive) (session.attention = true), surface(session);
 	return session;
 }
 
@@ -300,15 +300,13 @@ export function parseProgramStatus(data) {
 export const isWorking = (session) => Boolean(session.working || session.program?.state === "working" || (!session.exited && (session.subagents ?? 0) + (session.jobs ?? 0) > 0));
 // terminou ou perguntou e a pessoa ainda não viu: o card pisca até ela abrir a sessão (owner 2026-12-04)
 // fila (owner 2026-12-11): a sessão que terminou, perguntou ou deu erro sobe para o topo do grupo, a mais recente em cima; as
-// outras ficam onde estavam. Ao ver a sessão o aviso some e ela volta ao lugar de antes.
-// blocked ou error já vistos (markSeen) não sobem de novo até o estado mudar; a lateral continua mostrando o estado (icon)
-const alerted = (session) => (session.program?.state === "blocked" || session.program?.state === "error") && session.program.state !== session.seenState;
-export const surfacedAt = (session) => (session.attention || alerted(session)) && !session.exited ? session.surfaced ?? 1 : 0;
-// ver a sessão: o aviso some e a sessão volta ao lugar de antes na fila (surfacedAt)
+// outras ficam onde estavam. Ver a sessão (markSeen) só tira o destaque: a posição (surfaced) fica até outra sessão subir ou ela fechar.
+let surfaceSeq = 0; // contador, não Date.now(): dois avisos no mesmo milissegundo não podem empatar
+export const surface = (session) => (session.surfaced = ++surfaceSeq);
+export const surfacedAt = (session) => (session.surfaced && !session.exited ? session.surfaced : 0);
+// ver a sessão: o destaque de "não visto" some; a posição na fila não muda (surfacedAt)
 export const markSeen = (session) => {
-	session.seenState = session.program?.state; // o estado que está na tela não sobe de novo (surfacedAt)
 	session.attention = false;
-	session.surfaced = undefined;
 };
 export const waitsForYou = (session) => !session.exited && Boolean(session.attention || session.program?.state === "blocked");
 const DONE_BG = "48;2;92;66;24"; // âmbar escuro: terminou
@@ -363,12 +361,33 @@ export function openOwnerSignal(data) {
 export function onBackground(session, background, isActive) {
 	const before = isWorking(session);
 	session[background.kind] = background.count;
-	if (before && !isWorking(session) && !isActive) (session.attention = true), (session.surfaced = Date.now());
+	if (before && !isWorking(session) && !isActive) (session.attention = true), surface(session);
 	return session;
 }
 export function backgroundSignal(data) {
 	const match = /^pink-(subagents|jobs)=(\d{1,3})$/.exec(String(data));
 	return match ? { kind: match[1], count: Number(match[2]) } : undefined;
+}
+
+// tema da sessão (OSC 9;pink-theme=<accent>,<muted>,<border>,<bg>,<error>,<appearance>): só 6 hex por cor; qualquer outra coisa é ignorada
+const THEME_SIGNAL = /^pink-theme=([0-9a-f]{6}),([0-9a-f]{6}),([0-9a-f]{6}),([0-9a-f]{6}),([0-9a-f]{6}),(dark|light)$/i;
+export function themeSignal(data) {
+	const match = THEME_SIGNAL.exec(String(data));
+	return match ? { accent: match[1], muted: match[2], border: match[3], bg: match[4], error: match[5], appearance: match[6].toLowerCase() } : undefined;
+}
+// cores da lateral: a da sessão ativa vem do tema dela; sem tema (ou tema "system" sem hex) valem as constantes
+const DEFAULT_PALETTE = { pink: PINK, activeBg: ACTIVE_BG, cardBg: CARD_BG, askBg: ASK_BG };
+const mixHex = (from, to, amount) => [0, 2, 4].map((i) => Math.round(parseInt(from.slice(i, i + 2), 16) * (1 - amount) + parseInt(to.slice(i, i + 2), 16) * amount).toString(16).padStart(2, "0")).join("");
+const rgbCode = (hex, layer) => `${layer};2;${[0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(";")}`;
+export function sidebarPalette(theme) {
+	if (!theme) return DEFAULT_PALETTE;
+	const base = theme.appearance === "light" ? "000000" : "ffffff";
+	return {
+		pink: rgbCode(theme.accent, 38),
+		activeBg: rgbCode(mixHex(theme.bg, theme.accent, 0.3), 48),
+		cardBg: rgbCode(mixHex(theme.bg, base, 0.07), 48),
+		askBg: rgbCode(mixHex(theme.bg, theme.accent, 0.45), 48),
+	};
 }
 
 function status(session, folder) {
@@ -393,7 +412,8 @@ export function hitAt(hits, x, y) {
 
 // a lateral linha a linha (texto com cor, sempre `width` colunas visíveis) e onde cada clique cai (`hits`, base 0):
 // select:N, close:N (o ×), new, quit, yes, no
-export function sidebar({ sessions, active, width, rows, frame = 0, confirm, folder = "", blink = false }) {
+export function sidebar({ sessions, active, width, rows, frame = 0, confirm, folder = "", blink = false, palette = DEFAULT_PALETTE }) {
+	const { pink: PINK, activeBg: ACTIVE_BG, cardBg: CARD_BG, askBg: ASK_BG } = palette; // cores do tema da sessão ativa (sidebarPalette)
 	const plain = (text) => fit(text, width);
 	const paint = (code, text) => `\x1b[${code}m${plain(text)}\x1b[0m`;
 	const compact = width < SIDEBAR;
@@ -640,7 +660,8 @@ const when = (ms) => {
 
 // o seletor na área da sessão: linhas com `width` colunas e onde cada clique cai (base 0): cancel, folder:N, input,
 // resume:N, delete:N. `saved[i].open` = a sessão está aberta agora (não exclui; clicar mostra ela)
-export function pickerView({ folders, saved, input = "", width, rows, scroll = 0, error = "", current = "", asking }) {
+export function pickerView({ folders, saved, input = "", width, rows, scroll = 0, error = "", current = "", asking, palette = DEFAULT_PALETTE }) {
+	const { pink: PINK } = palette; // cor do tema da sessão ativa (sem tema: o rosa de sempre)
 	const plain = (text) => fit(text, width);
 	const paint = (code, text) => `\x1b[${code}m${plain(text)}\x1b[0m`;
 	const lines = [];
@@ -850,12 +871,13 @@ async function main() {
 		}
 		const { rows, side, inner } = size();
 		// lateral estreita: a pergunta vai para a última linha da tela (abaixo), não para a coluna de 5
-		const { lines, hits } = sidebar({ sessions, active, width: side, rows, frame, folder, blink: Math.floor(Date.now() / 600) % 2 === 0, confirm: side < SIDEBAR ? undefined : confirm?.text });
+		const palette = sidebarPalette(sessions[active]?.theme); // a lateral, o seletor e a divisória usam o tema da sessão ativa
+			const { lines, hits } = sidebar({ sessions, active, width: side, rows, frame, folder, palette,blink: Math.floor(Date.now() / 600) % 2 === 0, confirm: side < SIDEBAR ? undefined : confirm?.text });
 		layout = hits;
 		const current = sessions[active];
 		const buffer = current?.term.buffer.active;
 		// só as que não estão na lateral (owner 2026-12-04): a aberta já se acha clicando nela
-		const view = picker ? pickerView({ ...picker, saved: picker.saved.filter((item) => !isOpen(item)), width: inner, rows, current: process.cwd() }) : undefined;
+		const view = picker ? pickerView({ ...picker, saved: picker.saved.filter((item) => !isOpen(item)), width: inner, rows, current: process.cwd(), palette }) : undefined;
 		if (view) {
 			picker.scroll = view.scroll;
 			picker.hits = view.hits;
@@ -864,9 +886,9 @@ async function main() {
 		let text = "\x1b[?2026h";
 		for (let y = 0; y < rows; y++) {
 			const right = view ? view.lines[y] ?? " ".repeat(inner) : buffer ? serializeLine(buffer.getLine(buffer.viewportY + y), inner, current.scratch) : " ".repeat(inner);
-			const full = `${lines[y] ?? " ".repeat(side)}\x1b[2;${PINK}m│\x1b[0m${right}`;
+			const full = `${lines[y] ?? " ".repeat(side)}\x1b[2;${palette.pink}m│\x1b[0m${right}`;
 			// lateral estreita não cabe a pergunta: ela ocupa a última linha da tela inteira
-			const shown = confirm && side < SIDEBAR && y === rows - 1 ? `\x1b[1;${PINK}m${fit(` ${confirm.text}  ${t("s = sim · n = não", "s = sí · n = no", "y = yes · n = no")}`, side + 1 + inner)}\x1b[0m` : full;
+			const shown = confirm && side < SIDEBAR && y === rows - 1 ? `\x1b[1;${palette.pink}m${fit(` ${confirm.text}  ${t("s = sim · n = não", "s = sí · n = no", "y = yes · n = no")}`, side + 1 + inner)}\x1b[0m` : full;
 			if (cache[y] !== shown) text += `\x1b[${y + 1};1H${shown}`;
 			cache[y] = shown;
 		}
@@ -907,7 +929,7 @@ async function main() {
 		keys.pasting = false; // um fim de colagem perdido não pode desligar os cliques para sempre
 		const before = sessions[active];
 		active = (index + sessions.length) % sessions.length;
-		markSeen(sessions[active]); // ver a sessão tira o aviso e a posição que ele deu no topo
+		markSeen(sessions[active]); // ver a sessão tira só o destaque; a posição na fila fica (surfacedAt)
 		if (before && before !== sessions[active]) { sendFocus(before, false); if (outerFocus) sendFocus(sessions[active], true); } // o foco segue a sessão ativa
 		cache = [];
 		schedule();
@@ -930,8 +952,7 @@ async function main() {
 			const program = parseProgramStatus(data);
 			if (program) {
 				const changed = session.program?.state !== program.state;
-				if (changed) session.seenState = isActive() ? program.state : undefined; // estado novo: visto se a sessão está aberta
-				if (changed && ["blocked", "error"].includes(program.state) && !isActive()) session.surfaced = Date.now(); // sobe na lista (fila: a mais recente em cima)
+				if (changed && ["blocked", "error"].includes(program.state) && !isActive()) surface(session); // sobe na lista (fila: a mais recente em cima)
 				session.program = program.state === "clear" ? undefined : program;
 				tick(); // liga ou desliga o giro
 				schedule();
@@ -939,7 +960,13 @@ async function main() {
 			return true;
 		});
 		term.parser.registerOscHandler(9, (data) => {
-			const file = sessionFileSignal(data);
+			if (String(data).startsWith("pink-theme=")) {
+					const theme = themeSignal(data); // inválido: ignorado, a lateral segue com o tema anterior
+					if (theme) session.theme = theme;
+					schedule();
+					return true;
+				}
+				const file = sessionFileSignal(data);
 			if (file) {
 				session.file = file;
 				saveOpen();
@@ -983,6 +1010,7 @@ async function main() {
 					open([...laterArgs(argv), "--session", session.file], session.cwd, session.file, { PINK_CRASH_REOPEN: "1" }); // o filho retoma o pedido que a queda cortou
 					const fresh = sessions.pop();
 					Object.assign(fresh, { crashes, title: session.title, attention: true, agent: session.agent, owner: session.owner });
+						surface(fresh); // sobe na fila como os outros avisos: sem isso surfacedAt dá 0 e a sessão reaberta cai para o fim
 					for (const other of sessions) if (other.owner === session) other.owner = fresh; // as sessões de agente desta seguem com ela
 					sessions.splice(index, 1, fresh); // no lugar da que caiu
 					term.dispose();

@@ -439,13 +439,14 @@ def _subagent_results(home: Path) -> list[str]:
     return texts
 
 
-def test_17_end_to_end_an_unknown_agent_comes_back_blocked_in_the_session(cli: Path, fake_provider: int, tmp_path: Path) -> None:
+def test_17_end_to_end_an_unknown_agent_runs_as_the_common_subagent_in_the_session(cli: Path, fake_provider: int, tmp_path: Path) -> None:
+    # decisão do dono (2026-12-11): nome que não está em MEUS AGENTES nem é persona do Thoth vira subagente comum, sem erro
     _write_models(tmp_path, fake_provider, "subagent-unknown")
     done = run_pink(cli, tmp_path, "-p", "ping", "--provider", "fake", "--model", "subagent-unknown", timeout=180)
     assert done.returncode == 0, done.stderr[-400:]
     results = _subagent_results(tmp_path)
     assert results, "nenhum resultado da ferramenta subagent na sessao gravada"
-    assert "Status: blocked" in results[-1] and 'Motivo: erro: Unknown agent: "fantasma"' in results[-1]
+    assert "Unknown agent" not in results[-1]  # o nome sem agente não é mais erro de roteamento
 
 
 def test_18_end_to_end_an_empty_answer_comes_back_blocked_in_the_session(cli: Path, fake_provider: int, tmp_path: Path) -> None:

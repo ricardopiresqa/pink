@@ -14,8 +14,11 @@ process.env.PINK_CODING_AGENT_DIR = path.join(scratch, "agent");
 // pink-agente.ts importa examples/extensions/subagent/external.ts (fora do repo): stub gravado na pasta temporaria
 const stub = path.join(scratch, "external.mjs");
 fs.writeFileSync(stub, "export const closeKept = () => {}, externalAgents = () => [], listModels = () => [], pinkExtras = () => ({}), runExternal = () => {}, subagentEnd = () => false, warmKept = () => {}, setKeptModel = () => false, viaAgent = () => undefined, remoteDb = () => ({ prepare: () => ({ all: async () => [], get: async () => undefined }), close() {} });\n");
+// subagent/background.ts (idleLimitMs) também falta no repo: sem ele o import do pink-agente.ts quebra (ERR_MODULE_NOT_FOUND)
+const bgStub = path.join(scratch, "background.mjs");
+fs.writeFileSync(bgStub, "export const idleLimitMs = () => 60000;\n"); // prazo longo: a inatividade não encerra nada no meio do teste
 const hooks = path.join(scratch, "stub_hooks.mjs");
-fs.writeFileSync(hooks, "import { pathToFileURL } from 'node:url';\nexport async function resolve(specifier, context, next) {\n  if (specifier.endsWith('subagent/external.ts')) return { url: pathToFileURL(" + JSON.stringify(stub) + ").href, shortCircuit: true };\n  return next(specifier, context);\n}\n");
+fs.writeFileSync(hooks, "import { pathToFileURL } from 'node:url';\nexport async function resolve(specifier, context, next) {\n  if (specifier.endsWith('subagent/external.ts')) return { url: pathToFileURL(" + JSON.stringify(stub) + ").href, shortCircuit: true };\n  if (specifier.endsWith('subagent/background.ts')) return { url: pathToFileURL(" + JSON.stringify(bgStub) + ").href, shortCircuit: true };\n  return next(specifier, context);\n}\n");
 register(pathToFileURL(hooks).href);
 const agente = await import(pathToFileURL(path.join(root, "extensions", "pink-agente.ts")).href);
 const out = {};

@@ -666,6 +666,9 @@ export const LATE_IDLE_MS = 180000;
 export function closeKept(resume?: Resume, force = false, kill: typeof spawn = spawn) {
 	const conn = resume?.live;
 	if (resume) resume.live = undefined;
+	// o processo fechado leva os subagentes dele: a lateral encerra agora (o exit não confere mais, o live já saiu). Um processo novo é aberto depois, então não é derrubado.
+	// Vale também sem conexão viva: subagente em segundo plano pendente não fica na lateral (end é idempotente: pink-agente endPending)
+	resume?.late?.end?.();
 	if (!conn) return;
 	clearTimeout(conn.lateTimer);
 	conn.lateBuffer = undefined;
@@ -690,8 +693,7 @@ function openKept(agent: ExternalAgent, cwd: string, start: typeof spawn, resume
 		});
 	});
 	exited.then(() => {
-		if (resume.live === conn) resume.dead = true; // o processo saiu: o fim da mensagem não deixa subagente pendente
-		resume.late?.end?.(); // os subagentes em segundo plano ainda na lateral encerram
+		if (resume.live === conn) resume.dead = true, resume.late?.end?.(); // o processo saiu: o fim não deixa subagente pendente; a lateral encerra só do processo vivo
 	});
 	resume.dead = false;
 	conn = resume.live = acpOpen(child, agent.name, exited, resume);
@@ -792,8 +794,7 @@ export function openClaude(agent: ExternalAgent, cwd: string, start: typeof spaw
 	conn.exited = new Promise<number>((resolve) => {
 		child.on("close", (code: number | null) => {
 			if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
-			if ((resume.live as any) === conn) (resume.live = undefined), (resume.dead = true);
-			resume.late?.end?.(); // o processo morreu: os subagentes em segundo plano ainda na lateral encerram
+			if ((resume.live as any) === conn) (resume.live = undefined), (resume.dead = true), resume.late?.end?.(); // o processo morreu: os da lateral encerram (só o processo vivo)
 			conn.turn?.done();
 			resolve(code ?? 0);
 		});
@@ -1149,8 +1150,7 @@ async function runCodexKept(agent: ExternalAgent, task: string, cwd: string, sig
 			if (target && target.stderr.length < 8000) target.stderr += String(data);
 		});
 		exited.then(() => {
-			if ((resume.live as any) === opened) (resume.live = undefined), (resume.dead = true);
-			resume.late?.end?.(); // o processo saiu: os subagentes em segundo plano ainda na lateral encerram
+			if ((resume.live as any) === opened) (resume.live = undefined), (resume.dead = true), resume.late?.end?.(); // o processo saiu: os da lateral encerram (só o processo vivo)
 		});
 		conn = opened;
 		resume.dead = false;
@@ -1222,7 +1222,7 @@ function mergeLate(conn: AcpConn, result: any, resume?: Resume) {
 	flushThinking(late.result, late.state);
 	finalText(late.result, late.state.text);
 	result.messages.unshift(...late.result.messages);
-	Object.assign((result.subagents ??= {}), late.result.subagents);
+	for (const [id, sub] of Object.entries(late.result.subagents ?? {})) (result.subagents ??= {})[id] ??= sub; // o mesmo id já na resposta não é trocado
 }
 function lateUpdate(conn: AcpConn, update: any, resume?: Resume) {
 	if (!resume?.late) return;

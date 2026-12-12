@@ -964,9 +964,8 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		const current = active!;
 		screenCtx = ctx;
 		const controller = new AbortController();
-		current.controller = controller;
 		const name = current.agent.name;
-		const before = contextFor(ctx.sessionManager?.getBranch?.(), name); // antes de gravar o pedido: só o que veio antes dele
+		const before = contextFor(ctx?.sessionManager?.getBranch?.(), name); // antes de gravar o pedido: só o que veio antes dele
 		pink.sendMessage({ customType: "pink-agente-pedido", display: true, content: `› ${name}: ${text}`, details: { agent: name, text, session: current.resume?.id } });
 		// o mesmo começo e fim de turno do modelo do Pink (o círculo do mux, o ponto do /undo, o título, a coluna de sessões,
 		// a notificação e o hook Stop reagem a eles); owner 2026-11-26: "/agente tem que funcionar como um modelo logado"
@@ -984,23 +983,30 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		let resumeAfter = false; // o vigia cancelou uma resposta presa: pede para continuar depois do fim
 		let settled = false;
 		// o texto da última resposta (o /goal lê a linha META nele); outputOf é só a contagem de tokens
-const answerOf = (result: any) => String(compact(steps(result, ctx.cwd)).filter((step: any) => step.kind === "text").at(-1)?.text ?? "");
+const answerOf = (result: any) => { try { return String(compact(steps(result, ctx?.cwd)).filter((step: any) => step.kind === "text").at(-1)?.text ?? ""); } catch { return ""; } }; // um erro aqui não pode tirar o agent_settled
 const settle = () => {
 			if (settled) return;
 			settled = true;
-			const failed = result?.stopReason === "error";
-			program({ type: "message_end", message: { role: "assistant", stopReason: failed ? "error" : "stop", errorMessage: failed ? String(result.errorMessage ?? "erro") : undefined } });
-			program({ type: "agent_settled", aborted: controller.signal.aborted });
+			// o vigia cancelou e a rodada de retomada (send abaixo) é que fecha a meta: aqui não sai erro nem fim (o /goal não para)
+			if (resumeAfter && active === current) {
+				if (current.controller === controller) current.controller = undefined;
+				return;
+			}
+			const cancelled = controller.signal.aborted && !resumeAfter; // Esc do usuário; o vigia cancela com resumeAfter e não conta como Esc (o /goal não pausa)
+				const failed = result?.stopReason === "error" && !cancelled;
+			program({ type: "message_end", message: { role: "assistant", stopReason: failed ? "error" : cancelled ? "aborted" : "stop", errorMessage: failed ? String(result.errorMessage ?? "erro") : undefined } });
+			program({ type: "agent_settled", aborted: cancelled });
 			if (current.controller === controller) current.controller = undefined; // a rodada acabou, mesmo com erro no meio: não fica "ocupada" (a fila travava)
 			// o fim para o resto do Pink (/goal, hook Stop, notify, sessions-bus, pink-ui): um ouvinte com erro não tira o fim dos outros
 			try {
-				pink.events?.emit?.("pink:agent_settled", { ctx, aborted: controller.signal.aborted, text: result && !failed ? answerOf(result) : undefined, error: failed ? String(result.errorMessage ?? t("erro", "error", "error")) : undefined });
+				pink.events?.emit?.("pink:agent_settled", { ctx, aborted: cancelled, text: result && !failed ? answerOf(result) : undefined, error: failed ? String(result.errorMessage ?? t("erro", "error", "error")) : undefined });
 			} catch {
 				/* ouvinte com erro: a rodada já terminou */
 			}
 		};
 		try {
-			pink.events?.emit?.("pink:agent_start", { ctx });
+			current.controller = controller; // dentro do try: se algo antes lançar, o settle do finally solta o agente (antes ele ficava "ocupado")
+				pink.events?.emit?.("pink:agent_start", { ctx });
 			program({ type: "agent_start" });
 			result = fresh();
 			current.live = result; // os subagentes desta mensagem (liveAgents)
@@ -1468,7 +1474,8 @@ const settle = () => {
 			// o último pedido gravado tem que aparecer no histórico do agente; senão não há como alinhar e nada é copiado (avisa)
 			if (recorded.length && !lastAskFound(history, recorded)) return void (branchSize() === mark && ctx.ui?.notify?.(t("Não consegui alinhar as conversas feitas direto no agente com as desta tela; nada foi copiado.", "No pude alinear las conversaciones hechas directo en el agente con las de esta pantalla; no se copió nada.", "Could not line up the exchanges made directly in the agent with this screen; nothing was copied."), "warning"));
 			const turns = missingTurns(history, recorded);
-			if (!turns.length || branchSize() !== mark) return;
+			if (turns.length && branchSize() !== mark) return void ctx.ui?.notify?.(t("Você mandou mensagem enquanto eu lia o agente; as conversas feitas direto nele não voltaram para a tela (use /agente de novo).", "Enviaste un mensaje mientras leía el agente; las conversaciones hechas directo en él no volvieron a la pantalla (usa /agente de nuevo).", "You sent a message while I was reading the agent; the exchanges made directly in it were not brought back (use /agente again)."), "warning"); // não some em silêncio
+				if (!turns.length) return;
 			ctx.ui?.notify?.(t(`${turns.length} conversa(s) feita(s) direto no ${LABELS[name] ?? name} voltaram para a tela.`, `${turns.length} conversación(es) hecha(s) directo en ${LABELS[name] ?? name} volvieron a la pantalla.`, `${turns.length} exchange(s) made directly in ${LABELS[name] ?? name} are back on screen.`), "info");
 			for (const turn of turns) {
 				pink.sendMessage({ customType: "pink-agente-pedido", display: true, content: `› ${name}: ${turn.ask}`, details: { agent: name, text: turn.ask, historico: true } });

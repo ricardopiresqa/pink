@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 
+process.env.PINK_DEPS_DIR = process.env.PINK_DEPS_DIR || "C:\\Users\\rixar\\.thoth\\pink\\node_modules"; // o equipe_hooks lê no import
 register(new URL("./equipe_hooks.mjs", import.meta.url));
 const [root, base] = process.argv.slice(2);
 const at = (file) => pathToFileURL(path.join(root, file)).href;
@@ -171,19 +172,23 @@ out.goal = {
 	notMet: verdict("META NÃO ATINGIDA: <o que falta>.")?.met,
 };
 
-// 6) lateral do mux: erro ou bloqueio já visto não sobe de novo; o estado continua na lateral
+// 6) lateral do mux (1.0.98): o erro que chega sobe (surface, como o handler de program ao mudar o estado); ver tira só o destaque e a posição fica
 const s = { attention: false, exited: false, program: { state: "error" } };
+mux.surface(s);
 out.muxBefore = mux.surfacedAt(s);
 mux.markSeen(s);
-out.muxSeen = mux.surfacedAt(s);
+out.muxSeen = mux.surfacedAt(s); // igual ao muxBefore: ver não muda a posição
+out.muxAttentionSeen = s.attention; // false: o destaque saiu
 out.muxIcon = mux.icon(s, 0);
 s.program = { state: "blocked" };
-s.seenState = undefined; // o estado mudou: o handler do mux limpa o visto
+s.seenState = undefined; // o estado mudou: o handler do mux sobe de novo
+mux.surface(s);
 out.muxNewBlock = mux.surfacedAt(s);
 mux.markSeen(s);
 out.muxBlockedSeenWaits = mux.waitsForYou({ ...s, attention: false });
 out.muxBlockedSeen = mux.surfacedAt(s);
-s.attention = true; // um sino novo: sobe de novo
+s.attention = true; // um sino novo: sobe acima da posição anterior
+mux.surface(s);
 out.muxBell = mux.surfacedAt(s);
 
 // 7) prazo da meta no meio da rodada: se o ctx lançar, o agente externo ainda é abortado (A7)

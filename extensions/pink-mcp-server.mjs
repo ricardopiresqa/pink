@@ -3,6 +3,7 @@
 // devolve a resposta; no Pink sem tela valem /tela, a memória, os subagentes, as skills e os MCPs dele.
 // MCP por stdio, JSON-RPC por linha (o transporte stdio do MCP). Sem dependências: roda com o node que abriu o Pink.
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import readline from "node:readline";
@@ -16,8 +17,8 @@ const depth = Number(process.env.PINK_MCP_DEPTH || 0);
 
 const TOOL = {
 	name: "pink_tarefa",
-	description: "Entrega uma tarefa ao Pink (outro agente nesta máquina) e devolve a resposta dele. Use para o que só o Pink tem: a memória do Pink, os subagentes do Pink e os MCPs dele. Para a tela do PC use pink_tela (quando existir), não esta. Escreva a tarefa completa: o Pink não vê esta conversa.",
-	inputSchema: { type: "object", properties: { tarefa: { type: "string", description: "O que o Pink deve fazer, com todo o contexto necessário." }, pasta: { type: "string", description: "Pasta de trabalho (padrão: a pasta atual)." } }, required: ["tarefa"] },
+	description: "Entrega uma tarefa ao Pink (outro agente nesta máquina) e devolve a resposta dele. Use para o que só o Pink tem: a memória do Pink, os subagentes do Pink e os MCPs dele. Para a tela do PC use pink_tela (quando existir), não esta. Escreva a tarefa completa: o Pink não vê esta conversa. O parâmetro agente é o nome de um dos agentes de MEUS AGENTES do Pink (nome do arquivo ou do agente, sem diferenciar maiúsculas); o modelo, a reserva e as skills dele são usados. Se o nome não existir em MEUS AGENTES, vale a persona do Thoth com o mesmo nome (com o Thoth ligado) ou um subagente comum, sem persona. Sem agente, usa o agente padrão de MEUS AGENTES inteiro (instruções, skills, modelo e reserva do frontmatter dele); só se não houver nenhum agente com modelo remoto, usa o modelo padrão remoto do Pink, sem instruções nem skills; sem nenhum dos dois, recusa e diz como resolver.",
+	inputSchema: { type: "object", properties: { tarefa: { type: "string", description: "O que o Pink deve fazer, com todo o contexto necessário." }, pasta: { type: "string", description: "Pasta de trabalho (padrão: a pasta atual)." }, agente: { type: "string", description: "Nome de um agente de MEUS AGENTES do Pink (o nome do arquivo .md ou o nome dentro dele)." } }, required: ["tarefa"] },
 };
 
 // pink_tela: a tela do Pink que abriu o /agente (o que a pessoa ligou com /tela ligar), por um pipe local com uma chave;
@@ -41,6 +42,14 @@ const PERMISSAO_TOOL = {
 	description: "Internal: Claude Code calls this to ask the person, in Pink's window, whether a tool call may run. Not for the model to call.",
 	inputSchema: { type: "object", properties: { tool_name: { type: "string" }, input: { type: "object" }, tool_use_id: { type: "string" } }, required: ["tool_name", "input"] },
 };
+
+import { agentsDirFromEnv, BODY_MAX, criarReplica, findAgent, listAgents, parseAgentMd, resolveSubagent, thothConectadoPadrao, thothPersona } from "./pink-roteamento.mjs";
+export { agentsDirFromEnv, findAgent, listAgents, parseAgentMd, pickDefault } from "./pink-roteamento.mjs";
+const SKILL_OK = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+// referência de modelo (provedor/modelo, com . / : @ -): só isto chega à linha de comando do opencode (cmd.exe)
+const REF_OK = /^[\w./:@-]+$/;
+// erro de conexão, cota ou limite: vale tentar o próximo modelo da reserva (o resto falha igual com outro modelo)
+const CANSADO = /connection error|rate.?limit|quota|cota|429|too many requests|overloaded|ECONN|fetch failed|\b50[23]\b/i;
 
 export function telaBridge(pipe, key, connect = net.connect) {
 	return (action, args) =>
@@ -68,12 +77,75 @@ export function telaBridge(pipe, key, connect = net.connect) {
 const flag = process.argv.indexOf("--tela");
 const defaultTela = flag > 0 && process.argv[flag + 2] ? telaBridge(process.argv[flag + 1], process.argv[flag + 2]) : undefined;
 
-export function runPink(task, cwd, start = spawn) {
+// modelos de CLI externo (claude/, codex/, opencode/): o mesmo programa e login do /agente, sem a TUI. Os outros são do Pink (pink -p --model)
+const EXTERNO = /^(claude|codex|opencode)\/(.+)$/;
+// a reserva nunca cai em modelo local (lmstudio, ollama...)
+const LOCAL = /^(lmstudio|ollama|llamacpp|llama\.cpp|local)\//i;
+// cmd.exe aceita ~8191 caracteres na linha de comando, e o .cmd do npm passa por ele. shortcut: o opencode recebe a tarefa por argumento; upgrade para entrada padrão se ele a ler
+const CMD_LIMIT = 7000;
+
+// o programa instalado (<nome>.exe ou .cmd no PATH), como o /agente acha; undefined = não instalado
+function findCli(name, env = process.env) {
+	const exts = process.platform === "win32" ? [".exe", ".cmd"] : [""];
+	const dirs = String(env.PATH ?? env.Path ?? "").split(path.delimiter).filter(Boolean).map((dir) => dir.replace(/^"|"$/g, ""));
+	// .exe antes de .cmd em todo o PATH: o .cmd só abre pelo cmd.exe, e o spawn direto dele dá EINVAL no Windows
+	for (const ext of exts) for (const dir of dirs) {
+		const full = path.join(dir, `${name}${ext}`);
+		if (existsSync(full)) return full;
+	}
+	return undefined;
+}
+
+// claude e codex recebem a tarefa pela entrada padrão; o opencode, no argumento. As instruções do agente vão no
+// --append-system-prompt do claude e no início da tarefa nos outros (não têm o flag). As skills do Pink não entram fora da TUI.
+function cliPlan(bin, ref, rest, body, task) {
+	const command = findCli(bin);
+	if (!command) return { error: `${bin} não está instalado nesta máquina, então o modelo ${ref} não roda fora da TUI do Pink` };
+	// .cmd do npm só abre pelo cmd.exe (sem ele, spawn dá EINVAL): roda com shell, e o caminho e os argumentos passam pela recusa abaixo
+	const shell = /\.cmd$/i.test(command);
+	const text = body ? `${body}\n\n${task}` : task;
+	// shortcut: o filho claude não chama o pink_tarefa de volta (sem claude -> codex -> claude); codex e opencode herdam o MCP da config deles, sem flag verificada para tirar só o pink
+	if (bin === "claude") return seguro({ command, shell, args: ["-p", "--model", rest, "--output-format", "text", ...(body ? ["--append-system-prompt", body] : []), "--disallowedTools", "mcp__pink__pink_tarefa"], input: task }, bin);
+	if (bin === "codex") return seguro({ command, shell, args: ["exec", "-m", rest, "-s", "workspace-write", "--skip-git-repo-check", "-"], input: text }, bin);
+	// o caminho vai ao cmd.exe: com & | < > ^ % ! " ele seria comando, então recusa (o caminho vem do PATH da máquina)
+	if (shell && /[&|<>^%!"]/.test(command)) return { error: `o caminho do ${bin} tem caractere que o cmd.exe interpreta; mova o programa para um caminho simples` };
+	// tarefa com quebra de linha ou controle (\r inclusive) vira espaço: o cmd.exe corta a linha no que for quebra; "%" e aspas saem
+	const message = shell ? text.replace(/[\x00-\x1f\x7f]+/g, " ").replace(/["%]/g, " ") : text;
+	if (shell && /\\$/.test(message)) return { error: "a tarefa termina com barra invertida, que o cmd.exe lê como escape: feche a frase antes" };
+	if (shell && message.length > CMD_LIMIT) return { error: "a tarefa é grande demais para o opencode fora da TUI (a linha de comando do Windows tem limite); use o /agente" };
+	// "--" antes da tarefa: uma tarefa que começa com "-" não vira opção do opencode
+	// shortcut: o "--" do opencode não foi verificado no CLI real; a verificação real confirma
+	return { command, args: ["run", "-m", ref, "--", message], input: "", shell };
+}
+
+// com shell (.cmd), o caminho e cada argumento não podem ter o que o cmd.exe interpreta nem barra invertida no fim (escape)
+function seguro(plan, bin) {
+	if (!plan.shell) return plan;
+	if (/[&|<>^%!"]/.test(plan.command)) return { error: `o caminho do ${bin} tem caractere que o cmd.exe interpreta; mova o programa para um caminho simples` };
+	const ruim = plan.args.find((arg) => /[&|<>^%!"\r\n\x00-\x1f\x7f]|\\$/.test(arg));
+	if (ruim !== undefined) return { error: `um argumento do ${bin} (o contexto do agente ou a configuração) tem caractere que o cmd.exe interpreta; use o ${bin} de instalação .exe ou encurte o agente` };
+	return plan;
+}
+
+// um processo: devolve {text, error, late, raw}; com input, a entrada padrão recebe o texto e fecha
+function spawnRun(command, args, { cwd, start, label, input, shell }) {
 	return new Promise((resolve) => {
-		if (depth >= 1) return resolve({ text: "O Pink já está dentro de outro Pink: pink_tarefa não roda em cadeia.", error: true });
+		const quoted = shell ? args.map((arg) => (/^[\w./:@-]+$/.test(arg) ? arg : `"${arg}"`)) : args;
+		let child;
+		try {
+			child = start(shell ? `"${command}"` : command, quoted, { cwd, windowsHide: true, shell, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], env: { ...process.env, PINK_MCP_DEPTH: String(depth + 1) } });
+		} catch (error) {
+			// o programa não abriu (ex.: .cmd sem shell dá EINVAL): não houve trabalho, então a reserva é tentada
+			const why = String(error?.message ?? error);
+			resolve({ text: `${label ?? command} não abriu: ${why}`, error: true, late: false, raw: why, out: "", err: why, skip: true });
+			return;
+		}
+		if (input !== undefined) {
+			child.stdin?.on?.("error", () => undefined);
+			child.stdin?.end?.(input);
+		}
 		let out = "";
 		let err = "";
-		const child = start(process.execPath, [PINK, "-p", task], { cwd, windowsHide: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PINK_MCP_DEPTH: String(depth + 1) } });
 		let late = false;
 		const timer = setTimeout(() => {
 			late = true;
@@ -84,14 +156,54 @@ export function runPink(task, cwd, start = spawn) {
 		child.on("error", (error) => (err += String(error?.message ?? error)));
 		child.on("close", (code) => {
 			clearTimeout(timer);
-			const why = late ? `O Pink não respondeu em ${Math.round(LIMIT / 60000)} min e foi parado. O modelo padrão dele pode estar sem cota ou sem rede: siga sem o pink_tarefa. ` : "";
+			const why = late ? `O Pink não respondeu em ${Math.round(LIMIT / 60000)} min e foi parado. O modelo tentado (${label ?? "padrão do Pink"}) pode estar sem cota ou sem rede: siga sem o pink_tarefa. ` : "";
 			const text = why + (out.trim() || err.trim().slice(-2000) || `pink saiu com código ${code}`);
-			resolve({ text: text.slice(-60000), error: code !== 0 });
+			resolve({ text: text.slice(-60000), error: code !== 0, late, raw: `${out}\n${err}`, out: out.trim(), err });
 		});
 	});
 }
 
-export async function handle(msg, run = runPink, tela = defaultTela) {
+// uma rodada: o CLI externo do modelo (claude/, codex/, opencode/) ou um `pink -p` com o modelo dado; o corpo do agente como instruções
+function runOnce(task, cwd, start, { model, body, skills }) {
+	// a referência nunca chega ao shell se tiver caractere fora do conjunto; skip: a reserva segue
+	if (model && !REF_OK.test(model)) return Promise.resolve({ text: `${model}: referência de modelo inválida (use provedor/modelo, só letras, números e . / : @ -).`, error: true, late: false, raw: "", out: "", err: "", skip: true });
+	const ext = EXTERNO.exec(model ?? "");
+	if (ext) {
+		const plan = cliPlan(ext[1], model, ext[2], body, task);
+		if (plan.error) return Promise.resolve({ text: `${model}: ${plan.error}.`, error: true, late: false, raw: plan.error, out: "", err: plan.error, skip: true }); // skip: a reserva segue
+		return spawnRun(plan.command, plan.args, { cwd, start, label: model, input: plan.input, shell: plan.shell });
+	}
+	const flags = [
+		...(model ? ["--model", model] : []),
+		...(body ? ["--append-system-prompt", body] : []),
+		...skills.flatMap((skill) => ["--skill", skill]),
+	];
+	// "--" antes da tarefa: uma tarefa que começa com "-" não vira opção do pink. Mesmo depois de "--", o pi lê "@arquivo" como anexo: um espaço na frente evita
+	const message = task.startsWith("@") ? ` ${task}` : task;
+	return spawnRun(process.execPath, [PINK, "-p", ...flags, "--", message], { cwd, start, label: model });
+}
+
+// agent = o agente de MEUS AGENTES (modelo, reserva, corpo e skills vêm do frontmatter dele); sem ele, não roda
+export async function runPink(task, cwd, start = spawn, agent) {
+	if (depth >= 1) return { text: "O Pink já está dentro de outro Pink: pink_tarefa não roda em cadeia.", error: true };
+	if (!agent) return { text: "Nenhum agente escolhido: passe `agente` (ou tenha um agente com modelo remoto em MEUS AGENTES).", error: true };
+	const models = [agent.model, ...agent.fallback].filter((ref, index, all) => ref && all.indexOf(ref) === index && !(index > 0 && LOCAL.test(ref))); // reserva local: nunca
+	if (agent.body.length > BODY_MAX) return { text: `As instruções do agente têm ${Math.ceil(agent.body.length / 1024)} KB, acima de ${BODY_MAX / 1024} KB que a linha de comando aceita: encurte o agente em MEUS AGENTES.`, error: true };
+	const skills = agent.skills.filter((skill) => SKILL_OK.test(skill));
+	const tried = [];
+	let last = { text: "", error: true, late: false, raw: "", out: "", err: "" };
+	for (const model of models) {
+		tried.push(model);
+		last = await runOnce(task, cwd, start, { model, body: agent.body, skills });
+		// shortcut: a reserva só roda se o erro veio antes de qualquer trabalho (stdout vazio) e é de conexão ou cota no stderr; um erro depois de saída não é repetido (upgrade: ler o evento de erro de cada CLI)
+		const cansadoNoInicio = last.error && !last.late && !last.out && CANSADO.test(last.err ?? "");
+		if (!last.error || last.late || !(last.skip || cansadoNoInicio)) break; // não instalado, não abriu ou sem cota no início: a reserva segue
+	}
+	if (!last.error) return { text: last.text, error: false };
+	return { text: `Modelos tentados: ${tried.join(" → ") || "(nenhum)"}. ${last.text}`, error: true };
+}
+
+export async function handle(msg, run = runPink, tela = defaultTela, listar = listAgents, thoth = thothConectadoPadrao, persona = thothPersona, replica = criarReplica) {
 	if (msg.method === "initialize") return { protocolVersion: msg.params?.protocolVersion ?? "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "pink", version: "1" } };
 	if (msg.method === "ping") return {};
 	if (msg.method === "tools/list") return { tools: tela ? [TOOL, TELA_TOOL, PERGUNTA_TOOL, PERMISSAO_TOOL] : [TOOL] };
@@ -129,8 +241,19 @@ export async function handle(msg, run = runPink, tela = defaultTela) {
 		if (msg.params?.name !== TOOL.name) throw Object.assign(new Error(`ferramenta desconhecida: ${msg.params?.name}`), { code: -32602 });
 		const args = msg.params?.arguments ?? {};
 		if (typeof args.tarefa !== "string" || !args.tarefa.trim()) return { content: [{ type: "text", text: "Informe a tarefa." }], isError: true };
-		const done = await run(args.tarefa, typeof args.pasta === "string" && args.pasta ? args.pasta : process.cwd());
-		return { content: [{ type: "text", text: done.text }], isError: done.error };
+		const agentes = listar();
+		let nota = "";
+		// a mesma regra da ferramenta subagent (pink-roteamento.mjs): MEUS AGENTES, senão persona do Thoth, senão comum; sem nome, o padrão
+		const r = resolveSubagent(typeof args.agente === "string" ? args.agente : "", { agentes, persona, thothConectado: thoth });
+		if (r.fonte === "thoth") {
+			const rep = replica(r.persona, agentes);
+			if (!rep.criada && rep.motivo !== "a réplica já existe") nota += `Réplica não criada: ${rep.motivo}. `;
+		}
+		if (r.aviso) nota += `${r.aviso} `;
+		const agent = r.agente;
+		if (!agent.model) return { content: [{ type: "text", text: "Nenhum modelo remoto para rodar a tarefa: não há agente com modelo remoto em MEUS AGENTES nem modelo padrão remoto do Pink (modelos locais, como lmstudio, não são usados). Para resolver, crie um agente em MEUS AGENTES com um modelo remoto (provedor/modelo) ou defina um modelo remoto como padrão do Pink, e tente de novo." }], isError: true };
+		const done = await run(args.tarefa, typeof args.pasta === "string" && args.pasta ? args.pasta : process.cwd(), spawn, agent);
+		return { content: [{ type: "text", text: nota + done.text }], isError: done.error };
 	}
 	throw Object.assign(new Error(`método desconhecido: ${msg.method}`), { code: -32601 });
 }

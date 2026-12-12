@@ -3,6 +3,20 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.99] - 2026-12-11
+
+- Tema: a troca também muda a lateral esquerda e as barras (divisória, confirmação e seletor).
+- Lateral: a sessão que sobe na fila não volta ao lugar ao ser clicada; Esc não aparece mais como erro.
+- /goal não pausa na retomada do vigia; o microfone para ao dar Enter; os subagentes em segundo plano encerram quando o processo fecha.
+- Roteamento de subagentes: sem Thoth ou sem agente, vai o subagente comum; com agente, vai o agente; com Thoth e agente de mesmo nome, vale o do Pink; com Thoth, sem agente e com persona, vale a persona e cria a réplica em MEUS AGENTES.
+- pink_tarefa aceita `agente` e usa o modelo, a reserva e as skills de MEUS AGENTES; modelos claude, codex e opencode rodam pelo CLI instalado, sem cair no LM Studio.
+
+## [1.0.98] - 2026-12-11
+
+- Lateral: a fila por aviso (concluiu, perguntou, errou) não volta ao lugar de antes ao clicar na sessão; ver a sessão só tira o destaque, e a sessão fica na posição até outra subir ou ela ser fechada. Dois avisos no mesmo milissegundo não empatam.
+- Lateral com a cor do tema: a sessão ativa informa as cores do tema (accent, muted, borda, fundo, erro e claro/escuro) e a lateral do mux pinta o destaque, o card e a pergunta com elas; tema sem cor hex usa as cores padrão. A troca de tema (/themes) e o início da sessão atualizam.
+- Achados da revisão da 1.0.97: o fechamento de Codex, ACP e Claude só encerra os subagentes da lateral do processo que está vivo; Esc deixa a rodada como "cancelada" (não "erro"); o vigia que cancela o OpenCode não pausa o /goal; o microfone só cria o VAD se a gravação ainda vale; o agente não fica "ocupado" para sempre se a rodada falhar antes de começar; o histórico do OpenCode lê até 600 mensagens (1.x) e não corta o par substituto; subagente de mesmo id não é trocado ao juntar o que chegou sozinho; "—", "·" e "[evidência]" não contam como prova no /goal; a conversa que mudou durante a leitura avisa em vez de sumir.
+
 ## [1.0.97] - 2026-12-11
 
 - Ditado: com a gravação ligada, o Enter (ou o ctrl+enter, ou com o agente ocupado) envia e para a gravação; a caixa fica limpa e a transcrição que chega depois não volta para ela.

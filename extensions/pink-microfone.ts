@@ -244,12 +244,12 @@ export function createMicrofone({ env = process.env, load = loadEngine, now = Da
 		try {
 			engine ??= load(env);
 			await recognizerFor(engine);
-			vad = new engine.sherpa.Vad({ sileroVad: { model: vadModel(env), threshold: 0.5, minSilenceDuration: 0.5, minSpeechDuration: 0.25, windowSize: WINDOW, maxSpeechDuration: 20 }, sampleRate: SAMPLE_RATE, numThreads: 1, debug: 0 }, 60);
 		} catch (e: any) {
 			recognizer = undefined;
 			return fault(t(`não consegui carregar o modelo (${String(e?.message ?? e).slice(0, 160)})`, `no pude cargar el modelo (${String(e?.message ?? e).slice(0, 160)})`, `could not load the model (${String(e?.message ?? e).slice(0, 160)})`));
 		}
 		if (my !== gen) return; // o Enter abandonou a gravação enquanto o modelo carregava
+			try { vad = new engine.sherpa.Vad({ sileroVad: { model: vadModel(env), threshold: 0.5, minSilenceDuration: 0.5, minSpeechDuration: 0.25, windowSize: WINDOW, maxSpeechDuration: 20 }, sampleRate: SAMPLE_RATE, numThreads: 1, debug: 0 }, 60); } catch (e: any) { return fault(t(`não consegui iniciar a detecção de voz (${String(e?.message ?? e).slice(0, 160)})`, `no pude iniciar la detección de voz (${String(e?.message ?? e).slice(0, 160)})`, `could not start voice detection (${String(e?.message ?? e).slice(0, 160)})`)); }
 		base = editor.getText();
 		committed = partial = "";
 		pending = new Float32Array(0);

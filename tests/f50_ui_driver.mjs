@@ -164,8 +164,17 @@ class FakeEditor {
 	render(width) { return ["─".repeat(width), "typed text", "─".repeat(width)]; }
 }
 function session({ entries = [], mode = "tui", rows = 40, tuiMode } = {}) {
-	const handlers = {};
-	const pi = { on: (name, fn) => (handlers[name] = fn), getThinkingLevel: () => "off", exec: async () => ({ stdout: "main\n" }) };
+	// o pi real chama TODOS os listeners de um evento; o driver guarda todos (antes guardava só o último, e o último input
+	// é o do caminho de imagem, o que escondia o leaveHome). handlers.<evento>(...) chama cada um, na ordem de registro.
+	const listeners = {};
+	const handlers = new Proxy({}, { get: (_, name) => (...args) => {
+		// input sem evento: o pi entrega um evento de texto vazio; sem isso o handler do caminho de imagem lê undefined
+		const call = name === "input" && args.length === 0 ? [{ text: "", source: "interactive", images: [] }] : args;
+		let result;
+		for (const fn of listeners[name] ?? []) result = fn(...call);
+		return result;
+	} });
+	const pi = { on: (name, fn) => ((listeners[name] ??= []).push(fn)), getThinkingLevel: () => "off", exec: async () => ({ stdout: "main\n" }) };
 	const captured = {};
 	const tui = { mode: tuiMode, terminal: { rows }, requestRender() { captured.renders = (captured.renders ?? 0) + 1; } };
 	const ctx = {

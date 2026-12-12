@@ -48,10 +48,14 @@ const strip = (s: string) => {
 	return out;
 };
 // o modelo às vezes repete o próprio modelo ("<evidência>.", "`<…>`", "(<comando e saída>)", "..."): pontuação e aspas das pontas não contam
-const EDGES = /^[\s`'"*_()[\]{}.…,;:!?-]+|[\s`'"*_()[\]{}.…,;:!?-]+$/g;
+const EDGES = /^[\s`'"*_()[\]{}.…,;:!?—·-]+|[\s`'"*_()[\]{}.…,;:!?—·-]+$/g;
+// "—", "·" e os placeholders ("[evidência].", "<prova>", "...", "[…]") são o modelo sem prova; "[12/12 passed]" é prova real
+const PLACEHOLDER = /^(?:evid[eê]ncia|prova|comando e sa[ií]da|\.{2,}|…+)$/i;
 const isProof = (evidence: string) => {
 	const core = evidence.replace(EDGES, "");
-	return core !== "" && !/^<[^<>]*>$/.test(core) && evidence.replace(/<[^<>]*>/g, "").replace(EDGES, "") !== "";
+	if (core === "") return false;
+	if (PLACEHOLDER.test(core.replace(/[<>]/g, "").replace(EDGES, ""))) return false;
+	return evidence.replace(/<[^<>]*>/g, "").replace(EDGES, "") !== "";
 };
 export function agentVerdict(text: unknown): { met: boolean; evidence: string } | undefined {
 	const rows = String(text ?? "").split(/\r?\n/);

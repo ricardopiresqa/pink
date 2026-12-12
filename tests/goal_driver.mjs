@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { register } from "node:module";
 import path from "node:path";
 
+delete process.env.PINK_SUBAGENT; // um /goal de subagente herdado não muda o cenário
 register(new URL("./equipe_hooks.mjs", import.meta.url));
 const root = process.argv[2];
 const base = process.argv[3];

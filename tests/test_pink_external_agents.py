@@ -10,6 +10,7 @@ que os patches entraram no pacote. Não roda nenhum agente de verdade.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -766,7 +767,7 @@ console.log(JSON.stringify([
     # o começo e o fim do turno do /agente chegam a quem reage ao modelo do Pink (mux, /undo, título, notificação, hook Stop)
     ext = package_dir / "extensions"
     agente = (ext / "pink-agente.ts").read_text(encoding="utf-8")
-    assert 'pink.events?.emit?.("pink:agent_start", { ctx });' in agente and 'pink.events?.emit?.("pink:agent_settled", { ctx, aborted: controller.signal.aborted, text:' in agente
+    assert 'pink.events?.emit?.("pink:agent_start", { ctx });' in agente and 'pink.events?.emit?.("pink:agent_settled", { ctx, aborted: cancelled, text:' in agente  # 1.0.98: Esc vira "cancelled" (o vigia com resumeAfter não conta)
     for name, channels in (("pink-ui.ts", ("pink:agent_start", "pink:agent_settled")), ("pink-notify.ts", ("pink:agent_start", "pink:agent_settled")), ("pink-hooks.ts", ("pink:agent_settled",))):
         source = (ext / name).read_text(encoding="utf-8")
         assert all(f'pink.events?.on?.("{channel}"' in source for channel in channels), name
@@ -1158,11 +1159,16 @@ def test_the_pink_mcp_server_runs_a_task_in_pink_and_refuses_to_chain(package_di
     fake.write_text('console.log("pink fez: " + process.argv.slice(2).join(" | ") + " depth=" + process.env.PINK_MCP_DEPTH);\n', encoding="utf-8")
     url = (package_dir / "extensions" / "pink-mcp-server.mjs").as_uri()
     agente = (package_dir / "extensions" / "pink-agente.ts").as_uri()
-    done = subprocess.run(["node", "--input-type=module", "-e", KEEP(MCP_DRIVER), url, str(fake), agente], capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
+    # 1.0.98: sem `agente` a ponte usa o padrão de MEUS AGENTES (modelo remoto): cria um agente temporário e o aponta por PINK_CODING_AGENT_DIR
+    agents = tmp_path / "agent" / "agents"
+    agents.mkdir(parents=True)
+    (agents / "padrao.md").write_text("---\nname: Padrao\ndescription: agente de teste\nmodel: anthropic/x\n---\n", encoding="utf-8")
+    env = {**os.environ, "PINK_CODING_AGENT_DIR": str(tmp_path / "agent")}
+    done = subprocess.run(["node", "--input-type=module", "-e", KEEP(MCP_DRIVER), url, str(fake), agente], capture_output=True, text=True, encoding="utf-8", timeout=120, check=False, env=env)
     assert done.returncode == 0, done.stderr[-2000:]
     out = json.loads(done.stdout.strip().splitlines()[-1])
     assert out["server"] == "pink" and out["tools"] == ["pink_tarefa"]
-    assert out["call"] == {"content": [{"type": "text", "text": "pink fez: -p | tire um print depth=1"}], "isError": False}
+    assert out["call"] == {"content": [{"type": "text", "text": "pink fez: -p | --model | anthropic/x | -- | tire um print depth=1"}], "isError": False}
     assert out["empty"] is True and out["unknown"] == -32602
     assert out["nested"]["isError"] is True and "em cadeia" in out["nested"]["content"][0]["text"]
 

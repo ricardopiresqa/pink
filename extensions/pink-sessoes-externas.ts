@@ -290,7 +290,7 @@ const TURN_TEXT = 4000;
 const said = (content: unknown) => textOf(content).replace(/<user_input[^>]*>|<\/user_input>/g, "").trim();
 // texto de uma linha grande (acima de 200 KB) fica com o começo e "…": o par pedido/resposta não some (owner 2026-12-11)
 const BIG_TEXT = 200_000;
-const big = (text: string) => (text.length > BIG_TEXT ? `${text.slice(0, TURN_TEXT - 1)}…` : text);
+const big = (text: string) => (text.length > BIG_TEXT ? `${text.slice(0, TURN_TEXT - 1).replace(/[\uD800-\uDBFF]$/, "")}…` : text); // sem cortar o par substituto
 function turnsFrom(steps: { role: "user" | "assistant"; text: string }[], max: number): Turn[] {
 	const out: Turn[] = [];
 	for (const step of steps) {
@@ -332,7 +332,7 @@ export async function opencodeHistory(file: string, id: string, max = 15, open: 
 				}
 			} else if (await has("message")) {
 				// uma consulta só (sem uma ida ao banco por mensagem); só as partes de texto entram no JOIN: ferramentas e arquivos ficam de fora
-				const rows = await db.prepare("SELECT m.id AS id, m.data AS mdata, p.data AS pdata FROM (SELECT id, data, time_created FROM message WHERE session_id = ? ORDER BY time_created DESC LIMIT 80) m LEFT JOIN part p ON p.message_id = m.id AND json_extract(p.data, '$.type') = 'text' ORDER BY m.time_created, m.id, p.time_created, p.id").all(id);
+				const rows = await db.prepare("SELECT m.id AS id, m.data AS mdata, p.data AS pdata FROM (SELECT id, data, time_created FROM message WHERE session_id = ? ORDER BY time_created DESC LIMIT 600) m LEFT JOIN part p ON p.message_id = m.id AND json_extract(p.data, '$.type') = 'text' ORDER BY m.time_created, m.id, p.time_created, p.id").all(id);
 				const byMessage = new Map<string, { role: unknown; parts: string[] }>();
 				for (const row of rows) {
 					const entry = byMessage.get(String(row.id)) ?? { role: json(row.mdata)?.role, parts: [] as string[] };

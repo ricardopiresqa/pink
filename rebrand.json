@@ -4,7 +4,7 @@
   "package_json": {
     "set": {
       "name": "@thothdev/pink",
-      "version": "1.0.97",
+      "version": "1.0.99",
       "description": "Open-source AI coding agent for the terminal that also drives Claude Code, Codex, OpenCode and other agents, with parallel sessions, visible plan and changes, and real undo.",
       "keywords": ["ai", "ai-agent", "ai-coding", "coding-agent", "coding-assistant", "agentic-ai", "llm", "cli", "tui", "terminal", "developer-tools", "claude-code", "codex", "opencode", "gemini", "qwen", "mcp", "multi-agent"],
       "homepage": "https://pink.thothdev.ia.br",
@@ -273,6 +273,14 @@
     {
       "from": "extensions/pink-mcp-server.mjs",
       "to": "extensions/pink-mcp-server.mjs"
+    },
+    {
+      "from": "extensions/pink-roteamento.mjs",
+      "to": "extensions/pink-roteamento.mjs"
+    },
+    {
+      "from": "extensions/pink-roteamento.mjs",
+      "to": "examples/extensions/subagent/pink-roteamento.mjs"
     }
   ],
   "env_rename": {
@@ -3316,7 +3324,7 @@
       "file": "examples/extensions/subagent/agents.ts",
       "count": 1,
       "find": "\t// Pink: revisor só leitura do /review (card 1dfwh7kfzxw)",
-      "replace": "\t// Pink: personas do Thoth (o thoth-client grava ~/.claude/agents/thoth-*.md) pelo nome curto: \"tifa\", \"cloud\"... Um\n\t// agents/tifa.md vence. O model de lá (haiku, sonnet) é apelido do Claude: aqui vale o da sessão (owner 2026-11-25)\n\tconst home = process.env.USERPROFILE || process.env.HOME;\n\tif (home && scope !== \"project\" && Reflect.get(globalThis, \"__pinkThothConfigured\")?.()) for (const persona of loadAgentsFromDir(path.join(home, \".claude\", \"agents\"), \"user\")) {\n\t\tconst name = persona.name.startsWith(\"thoth-\") ? persona.name.slice(6) : \"\";\n\t\tif (name && !agentMap.has(name)) agentMap.set(name, { ...persona, name, model: undefined, description: `Persona ${name} do Thoth: ${persona.description}` });\n\t}\n\t// Pink: agentes instalados (claude) como subagentes, com o login e a cota deles (card 1dfwh7kgf8g); um agents/claude.md vence.\n\t// Antes do revisor, que tem de ser o último a entrar\n\tfor (const agent of externalAgents()) if (!agentMap.has(agent.name)) agentMap.set(agent.name, agent as unknown as AgentConfig);\n\t// Pink: revisor só leitura do /review (card 1dfwh7kfzxw)"
+      "replace": "\t// Pink: personas do Thoth (o thoth-client grava ~/.claude/agents/thoth-*.md) pelo nome curto: \"<nome>\"... Um\n\t// agents/<nome>.md vence. O model de lá (haiku, sonnet) é apelido do Claude: aqui vale o da sessão (owner 2026-11-25)\n\tconst home = process.env.USERPROFILE || process.env.HOME;\n\tif (home && scope !== \"project\" && Reflect.get(globalThis, \"__pinkThothConfigured\")?.()) for (const persona of loadAgentsFromDir(path.join(home, \".claude\", \"agents\"), \"user\")) {\n\t\tconst name = persona.name.startsWith(\"thoth-\") ? persona.name.slice(6) : \"\";\n\t\tif (name && !agentMap.has(name)) agentMap.set(name, { ...persona, name, model: undefined, description: `Persona ${name} do Thoth: ${persona.description}` });\n\t}\n\t// Pink: agentes instalados (claude) como subagentes, com o login e a cota deles (card 1dfwh7kgf8g); um agents/claude.md vence.\n\t// Antes do revisor, que tem de ser o último a entrar\n\tfor (const agent of externalAgents()) if (!agentMap.has(agent.name)) agentMap.set(agent.name, agent as unknown as AgentConfig);\n\t// Pink: revisor só leitura do /review (card 1dfwh7kfzxw)"
     },
     {
       "id": "subagent-external-agents-import-list",
@@ -3331,6 +3339,20 @@
       "count": 1,
       "find": "import { createBackground } from \"./background.ts\"; // Pink: subagente em segundo plano",
       "replace": "import { createBackground } from \"./background.ts\"; // Pink: subagente em segundo plano\nimport { asOpencode, runExternal } from \"./external.ts\"; // Pink: agentes instalados (claude, codex, ACP)"
+    },
+    {
+      "id": "subagent-roteamento-import",
+      "file": "examples/extensions/subagent/index.ts",
+      "count": 1,
+      "find": "import { asOpencode, runExternal } from \"./external.ts\"; // Pink: agentes instalados (claude, codex, ACP)",
+      "replace": "import { asOpencode, runExternal } from \"./external.ts\"; // Pink: agentes instalados (claude, codex, ACP)\nimport { criarReplica, listAgents, mesmoAgente, resolveSubagent, thothPersona } from \"./pink-roteamento.mjs\"; // Pink: MEUS AGENTES, persona do Thoth ou comum (a regra do pink_tarefa)"
+    },
+    {
+      "id": "subagent-roteamento-lookup",
+      "file": "examples/extensions/subagent/index.ts",
+      "count": 1,
+      "find": "\tconst agent = agents.find((a) => a.name === agentName);",
+      "replace": "\t// Pink: primeiro os agentes que já estão no snapshot (embutidos, do projeto, MEUS AGENTES): nome exato, depois nome normalizado (sem caixa nem acento). Se nada bate, o roteamento: MEUS AGENTES, persona do Thoth (com o Thoth ligado) ou subagente comum. Réplica só quando o snapshot não tem o agente da persona.\n\tconst direto = agents.find((a) => a.name === agentName) ?? agents.find((a) => mesmoAgente(a, agentName));\n\tconst roteado = direto ? undefined : resolveSubagent(agentName, { agentes: listAgents(), persona: (nome: string) => thothPersona(nome), thothConectado: () => Reflect.get(globalThis, \"__pinkThothConfigured\")?.() === true });\n\tconst porPersona = roteado?.fonte === \"thoth\" ? agents.find((a) => mesmoAgente(a, roteado.persona.slug)) : undefined; // a persona já tem agente no snapshot: usa ele, sem réplica\n\tif (roteado?.fonte === \"thoth\" && !porPersona) criarReplica(roteado.persona, listAgents()); // a réplica vira o agente do Pink na próxima chamada; esta usa a persona que já leu\n\tconst agent: AgentConfig | undefined = direto ?? porPersona ?? (roteado && (agents.find((a) => a.name === roteado.agente.name) ?? { name: roteado.agente.name, description: roteado.agente.description, systemPrompt: roteado.agente.body, source: \"user\", filePath: roteado.agente.file ?? \"\", model: roteado.agente.model || undefined }));"
     },
     {
       "id": "subagent-external-agents-run",
