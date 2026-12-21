@@ -6,10 +6,14 @@ import path from "node:path";
 
 const [file, scratch] = process.argv.slice(2);
 // o módulo é TypeScript: carrega uma cópia temporária .mjs ao lado, como o driver do f50
-const copy = file.replace(/\.ts$/, ".historico.driver.mjs");
+const copy = file.replace(/\.ts$/, ".historico.driver.mts");
 fs.copyFileSync(file, copy);
-const ui = await import(pathToFileURL(copy).href);
-fs.unlinkSync(copy);
+let ui;
+try {
+  ui = await import(pathToFileURL(copy).href);
+} finally {
+  fs.rmSync(copy, { force: true });
+}
 
 const plain = { fg: (_n, t) => t, bg: (_n, t) => t };
 const out = {};

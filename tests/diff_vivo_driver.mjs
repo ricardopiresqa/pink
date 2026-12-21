@@ -151,12 +151,14 @@ const out = {};
 	const dir = repo("esc");
 	modifyA(dir);
 	const r = await rig(dir, [edit("a.txt")]);
-	const before = liveIntervals.size;
+	// conta só os timers criados nesta abertura: painéis de cenários anteriores (não fechados) podem ser descartados por STALE_MS no meio
+	const antes = new Set(liveIntervals);
+	const novos = () => [...liveIntervals].filter((id) => !antes.has(id)).length;
 	await r.open();
 	await waitFor(() => /@@/.test(r.text()));
-	const opened = liveIntervals.size - before;
+	const opened = novos();
 	r.press("\x1b");
-	const afterEsc = liveIntervals.size - before;
+	const afterEsc = novos();
 	const closed = r.customs[0].comp.closedCalls ?? 0;
 	await r.open();
 	out.d7_esc = { timerOpened: opened, timerAfterEsc: afterEsc, closed, reopened: r.customs.length };

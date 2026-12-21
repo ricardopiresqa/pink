@@ -5,10 +5,14 @@ import fs from "node:fs";
 
 const file = process.argv[2];
 // o módulo é TypeScript: carrega uma cópia temporária .mjs ao lado, como o driver do f50
-const copy = file.replace(/\.ts$/, ".etapas.driver.mjs");
+const copy = file.replace(/\.ts$/, ".etapas.driver.mts");
 fs.copyFileSync(file, copy);
-const ui = await import(pathToFileURL(copy).href);
-fs.unlinkSync(copy);
+let ui;
+try {
+  ui = await import(pathToFileURL(copy).href);
+} finally {
+  fs.rmSync(copy, { force: true });
+}
 
 // tema que emite códigos de cor (como o real), para provar que NO_COLOR tira os das etapas
 const colored = { fg: (_n, text) => `\x1b[2m${text}\x1b[22m`, bg: (_n, text) => text };

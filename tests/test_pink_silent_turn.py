@@ -65,8 +65,8 @@ Funcionalidade: aviso de turno sem resposta
     Entao a nota traz "Status: blocked" e "resposta vazia: o subagente terminou sem texto"
 
 # criterio 4 - versao e changelog
-  Cenario: versao 1.0.60 no rebrand.json, no pacote e no CHANGELOG
-    Entao as tres versoes batem e "## [1.0.60]" esta no CHANGELOG.md
+  Cenario: versao do rebrand.json, do pacote e do CHANGELOG
+    Entao as tres versoes batem e "## [<versao>]" esta no CHANGELOG.md
 """
 
 from __future__ import annotations
@@ -243,7 +243,6 @@ def test_criterio_2_subagente_vazio_vira_status_blocked(silent_facts: dict) -> N
 def test_criterio_4_versao_batendo_em_rebrand_pacote_e_changelog(silent_facts: dict, package_dir: Path) -> None:
     spec = json.loads((ROOT / "rebrand.json").read_text(encoding="utf-8"))
     version = spec["package_json"]["set"]["version"]
-    assert version == "1.0.60"
     built_pkg = json.loads((package_dir / "package.json").read_text(encoding="utf-8"))
     assert built_pkg["version"] == version
     assert f"## [{version}]" in (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")

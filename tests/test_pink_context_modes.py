@@ -345,7 +345,8 @@ def test_model_label_says_pergunta_tudo_only_in_ask_mode(modes_out: dict) -> Non
 
 def test_model_label_shows_the_external_agent_while_agente_is_on(modes_out: dict) -> None:  # card 1dfwh7kgfjr
     strip = lambda s: __import__("re").sub(r"\x1b\[[0-9;]*m", "", s)  # noqa: E731
-    assert strip(modes_out["labelExternal"]) == "Build · opencode · opencode/deepseek"  # o Build fica, o modelo do Pink sai
+    # o Build fica, o modelo do Pink sai; desde c48871c (1.0.74-1.0.88) o modelo sai pelo nome curto (shortModel: o que vem depois da última "/")
+    assert strip(modes_out["labelExternal"]) == "Build · opencode · deepseek"
     assert strip(modes_out["labelExternalDefault"]) == "Build · claude · modelo padrão"
     assert strip(modes_out["labelGlobal"]) == "Build · codex · gpt-6-sol"  # o /agente liga pelo globalThis
     assert "Build" in strip(modes_out["labelBack"]) and "codex" not in strip(modes_out["labelBack"])

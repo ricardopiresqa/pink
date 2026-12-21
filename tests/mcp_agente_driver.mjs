@@ -170,6 +170,11 @@ starts.length = 0; stdinRecebido = undefined;
 const cx = await srv.runPink("faz algo", scratch, startFalso, agentOf("codex/gpt-5", [], "Corpo X"));
 out.codexCli = { error: cx.error, command: base(starts[0]?.command), args: starts[0]?.args, stdin: stdinRecebido };
 
+// com edita: true o codex grava na pasta (workspace-write)
+starts.length = 0; stdinRecebido = undefined;
+const cxe = await srv.runPink("faz algo", scratch, startFalso, agentOf("codex/gpt-5", [], "Corpo X"), true);
+out.codexEditaCli = { error: cxe.error, command: base(starts[0]?.command), args: starts[0]?.args, stdin: stdinRecebido };
+
 starts.length = 0; stdinRecebido = undefined;
 const oc = await srv.runPink("faz algo", scratch, startFalso, agentOf("opencode/anthropic/claude-x"));
 out.opencodeCli = { error: oc.error, command: base(starts[0]?.command), shell: starts[0]?.shell, args: starts[0]?.args };

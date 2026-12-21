@@ -3,10 +3,14 @@ import { pathToFileURL } from "node:url";
 import fs from "node:fs";
 
 const file = process.argv[2];
-const copy = file.replace(/\.ts$/, ".hasmessages.driver.mjs");
+const copy = file.replace(/\.ts$/, ".hasmessages.driver.mts");
 fs.copyFileSync(file, copy);
-const ui = await import(pathToFileURL(copy).href);
-fs.unlinkSync(copy);
+let ui;
+try {
+  ui = await import(pathToFileURL(copy).href);
+} finally {
+  fs.rmSync(copy, { force: true });
+}
 
 const ctxWith = (entries) => ({ sessionManager: { getEntries: () => entries } });
 const out = {};

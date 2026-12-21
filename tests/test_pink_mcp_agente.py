@@ -126,6 +126,14 @@ def test_claude_roda_pelo_cli_com_a_tarefa_pela_entrada_padrao(obs: dict) -> Non
 def test_codex_roda_exec_com_o_corpo_e_a_tarefa_pela_entrada_padrao(obs: dict) -> None:
     c = obs["codexCli"]
     assert c["error"] is False and c["command"] == "codex.exe"
+    # desde 1.0.100: sem edita o codex roda read-only; so com edita: true vira workspace-write (pink-mcp-server.mjs:134)
+    assert c["args"] == ["exec", "-m", "gpt-5", "-s", "read-only", "--skip-git-repo-check", "-"]
+    assert c["stdin"] == "Corpo X\n\nfaz algo"
+
+
+def test_codex_com_edita_grava_na_pasta_workspace_write(obs: dict) -> None:
+    c = obs["codexEditaCli"]
+    assert c["error"] is False and c["command"] == "codex.exe"
     assert c["args"] == ["exec", "-m", "gpt-5", "-s", "workspace-write", "--skip-git-repo-check", "-"]
     assert c["stdin"] == "Corpo X\n\nfaz algo"
 

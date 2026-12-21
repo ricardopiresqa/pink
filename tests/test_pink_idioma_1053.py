@@ -342,6 +342,10 @@ def test_round4_sessao_externa_claude_abre_com_historico_sem_home(cli: Path, fak
     write_models(home, fake_provider)
     (home / "work").mkdir()  # sem .pink: sem pergunta de confiança
     claude_session(home, home / "work")
+    # 1.0.54/1.0.55 (18abb05): sessão mexida há menos de IN_USE_MS (2 min) pergunta "Esta sessão está aberta em outro lugar";
+    # esta sessão está parada, então a mexida vai para uma hora atrás (o teste não cobre a pergunta)
+    for arquivo in (home / ".claude").rglob("*.jsonl"):
+        os.utime(arquivo, (time.time() - 3600, time.time() - 3600))
     screens = run_tui(cli, home, [(None, 7.0), ("/resume\r", 4.0), ("\r", 12.0)], extra_env={"PINK_LANG": "pt"}, columns=110, rows=40)
     assert "Conversa sintetica de Claude" in text(screens[1]), text(screens[1])  # listada no /resume
     opened = text(screens[2])
@@ -377,8 +381,11 @@ def test_round4_nova_sessao_lista_so_as_que_nao_estao_abertas(cli: Path, fake_pr
         return f"\x1b[<0;{x};{y}M\x1b[<0;{x};{y}m"
 
     right = lambda screen: "\n".join(line[29:] for line in screen)  # noqa: E731 - à direita da lateral (28 colunas)
-    open_one = [("\r", 5.0), ("oi pink", 1.0), ("\r" + click(5, 6), 2.0)]  # uma sessão aberta; o "+" na linha 6
-    picker = run_tui(cli_mux(cli), tmp_path, [(None, 7.0)] + open_one, columns=140, rows=36)[-1]
+    open_one = [("\r", 5.0), ("oi pink", 1.0), ("\r", 6.0)]  # uma sessão aberta; 6 s: a resposta termina antes do clique
+    # a linha do "+" depende da altura do cartão na lateral (1.0.116 mudou a altura): acha na tela antes de clicar
+    base = run_tui(cli_mux(cli), tmp_path, [(None, 7.0)] + open_one, columns=140, rows=36)[-1]
+    linha_mais = next(i for i, line in enumerate(base) if "+ nova sessão" in line[:29]) + 1  # linha base 1, como o SGR
+    picker = run_tui(cli_mux(cli), tmp_path, [(None, 7.0)] + open_one + [(click(5, linha_mais), 8.0)], columns=140, rows=36)[-1]
     assert "conversa antiga" in right(picker), right(picker)  # a salva aparece
     assert "oi pink" not in right(picker), right(picker)  # a aberta não aparece no seletor
     row = next(i for i, line in enumerate(picker) if "conversa antiga" in line[29:]) + 1  # linha base 1 do título
@@ -392,7 +399,8 @@ def cli_mux(cli: Path) -> Path:
 
 def test_criterio_build_1053_e_motor_no_build(package_dir: Path) -> None:
     spec = json.loads((ROOT / "rebrand.json").read_text(encoding="utf-8"))
-    assert spec["package_json"]["set"]["version"] == "1.0.53"
+    version = spec["package_json"]["set"]["version"]
+    assert json.loads((package_dir / "package.json").read_text(encoding="utf-8"))["version"] == version
     assert (package_dir / "extensions" / "pink-i18n-core.mjs").is_file()
     assert (package_dir / "extensions" / "pink-i18n-motor.json").is_file()
     assert "i18n_motor" in (ROOT / "build_pink.py").read_text(encoding="utf-8")

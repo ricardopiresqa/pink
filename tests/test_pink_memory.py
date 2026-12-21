@@ -215,6 +215,7 @@ def memory_facts(cli: Path, package_dir: Path, tmp_path_factory: pytest.TempPath
     module = ext / "pink-memory.ts"
     shutil.copyfile(package_dir / "extensions" / "pink-memory.ts", module)
     shutil.copyfile(package_dir / "extensions" / "pink-i18n.ts", module.parent / "pink-i18n.ts")  # as extensoes importam o t() (card 1dfwh7kg5cg)
+    shutil.copyfile(package_dir / "extensions" / "pink-i18n-core.mjs", module.parent / "pink-i18n-core.mjs")
     work = tmp_path_factory.mktemp("memory-projeto")  # pasta do projeto, fora do repositorio
     untrusted = tmp_path_factory.mktemp("memory-nao-confiavel")
     other = tmp_path_factory.mktemp("memory-outro")

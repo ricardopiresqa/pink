@@ -76,6 +76,7 @@ def menus(package_dir: Path, cli: Path, tmp_path_factory: pytest.TempPathFactory
     loader = tmp_path_factory.mktemp("loader")
     for name in ("agents.ts", "external.ts"):
         shutil.copy(package_dir / "examples" / "extensions" / "subagent" / name, loader / name)
+    shutil.copy(package_dir / "extensions" / "pink-roteamento.mjs", loader / "pink-roteamento.mjs")
     engine = loader / "node_modules" / "@earendil-works" / "pi-coding-agent"  # o Pink é o motor: o import aponta para ele
     engine.parent.mkdir(parents=True)
     subprocess.run(["cmd", "/c", "mklink", "/J", str(engine), str(cli.parents[2])], capture_output=True, check=True) if sys.platform == "win32" else engine.symlink_to(cli.parents[2])
