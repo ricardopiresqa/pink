@@ -1,7 +1,7 @@
 // Ajustes do release 1.0.42: topBar com o contexto no formato novo, lateral sem CONTEXTO (hits), tempo limite do
 // pink_tarefa (mcp) e o reset de __pinkLink no model_select do pink-agente.
 // Uso: node ajustes_driver.mjs <extensions dir> <short|default>
-//   short: PINK_MCP_TIMEOUT_MS=50 (o LIMIT é lido no import, então vem antes)
+//   short: PINK_MCP_TIMEOUT_MS=1000 (minimo aceito) (o LIMIT é lido no import, então vem antes)
 //   default: sem a variável; relógio falso avança 5 min
 import { pathToFileURL } from "node:url";
 import { EventEmitter } from "node:events";
@@ -14,18 +14,19 @@ import { register } from "node:module";
 const [dir, mode = "short"] = process.argv.slice(2);
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "ajustes-"));
 process.env.PINK_CODING_AGENT_DIR = scratch; // nunca ~/.pink
-if (mode === "short") process.env.PINK_MCP_TIMEOUT_MS = "50";
+if (mode === "short") process.env.PINK_MCP_TIMEOUT_MS = "1000";
 else delete process.env.PINK_MCP_TIMEOUT_MS;
 
 // examples/extensions/subagent/external.ts não existe na árvore do Pink: o import do pink-agente recebe um stub (como no saida_driver)
 const stubFile = path.join(scratch, "external.mjs");
-fs.writeFileSync(stubFile, "import { DatabaseSync } from \"node:sqlite\";\nexport const closeKept = () => {}, externalAgents = () => [], listModels = () => [], pinkExtras = () => ({}), runExternal = () => {}, subagentEnd = () => false, warmKept = () => {}, remoteDb = (file) => ({ prepare: (sql) => ({ all: async (...p) => { const d = new DatabaseSync(file, { readOnly: true }); try { return d.prepare(sql).all(...p); } finally { d.close(); } }, get: async (...p) => { const d = new DatabaseSync(file, { readOnly: true }); try { return d.prepare(sql).get(...p) ?? undefined; } finally { d.close(); } } }), close() {} });\n");
+fs.writeFileSync(stubFile, "import { DatabaseSync } from \"node:sqlite\";\nexport const closeKept = () => {}, externalAgents = () => [], listModels = () => [], pinkExtras = () => ({}), runExternal = () => {}, subagentEnd = () => false, steerClaude = () => false, viaAgent = () => undefined, warmKept = () => {}, setKeptModel = () => false, remoteDb = (file) => ({ prepare: (sql) => ({ all: async (...p) => { const d = new DatabaseSync(file, { readOnly: true }); try { return d.prepare(sql).all(...p); } finally { d.close(); } }, get: async (...p) => { const d = new DatabaseSync(file, { readOnly: true }); try { return d.prepare(sql).get(...p) ?? undefined; } finally { d.close(); } } }), close() {} });\n");
 process.env.SAIDA_STUB = stubFile;
 register(new URL("./saida_hooks.mjs", import.meta.url));
 const ui = await import(pathToFileURL(path.join(dir, "pink-ui.ts")).href);
 const mcp = await import(pathToFileURL(path.join(dir, "pink-mcp-server.mjs")).href);
 
 const out = {};
+const AGENTE = { name: "Padrao", model: "openrouter/x/y", fallback: [], body: "", skills: [] }; // runPink recebe o agente desde a 1.0.100
 const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
 if (mode === "short") {
@@ -60,7 +61,7 @@ if (mode === "short") {
 		child.kill = () => setImmediate(() => child.emit("close", null));
 		return child;
 	};
-	const res = await mcp.runPink("tarefa", process.cwd(), start);
+	const res = await mcp.runPink("tarefa", process.cwd(), start, AGENTE);
 	out.timeoutShort = { text: res.text, error: res.error };
 } else {
 	// relógio falso: só setTimeout; o limite padrão é de 5 min
@@ -73,7 +74,7 @@ if (mode === "short") {
 		child.kill = () => setImmediate(() => { closed = true; child.emit("close", null); });
 		return child;
 	};
-	const pending = mcp.runPink("tarefa", process.cwd(), start);
+	const pending = mcp.runPink("tarefa", process.cwd(), start, AGENTE);
 	let settled = false;
 	pending.then(() => { settled = true; });
 	mock.timers.tick(299_000);

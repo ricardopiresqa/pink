@@ -74,11 +74,11 @@ def test_agente_invalido_na_lista_sai_pelo_mesmo_regex(facts: dict) -> None:
 
 def test_salvar_grava_o_agente_e_a_dona_pelo_arquivo() -> None:
     # a dona vai pelo arquivo dela (não pelo índice): ao reabrir, a ligação se refaz pelo caminho
-    assert "(agent ? { file, cwd, agent, ...(owner?.file ? { owner: owner.file } : {}) } : { file, cwd })" in MUX_SRC
+    assert "...(agent ? { agent, ...(owner?.file ? { owner: owner.file } : {}) } : {})" in MUX_SRC
 
 
 def test_reabertura_por_queda_mantem_o_agente_e_a_dona() -> None:
-    assert "Object.assign(fresh, { crashes, title: session.title, attention: true, agent: session.agent, owner: session.owner });" in MUX_SRC
+    assert "Object.assign(fresh, { crashes, title: session.title, attention: true, agent: session.agent, owner: session.owner, pin: session.pin });" in MUX_SRC
     assert "for (const other of sessions) if (other.owner === session) other.owner = fresh;" in MUX_SRC
 
 

@@ -39,6 +39,7 @@ def test_codigo_1_e_0_nao_reabrem(facts: dict) -> None:
 
 def test_ntstatus_de_falha_reabre_mas_ctrl_c_nao(facts: dict) -> None:
     assert facts["cAccess"] == 1  # 0xC0000005
+    assert facts["cBreak"] == 1  # 0x80000003
     assert facts["cCtrlC"] is None  # 0xC000013A
 
 
@@ -85,7 +86,7 @@ def test_fim_do_arquivo_reabre_com_supervisao_e_roda_direto_com_a_marca() -> Non
     source = MUX.read_text(encoding="utf-8")
     assert 'process.env.PINK_MUX_SUPERVISED !== "1" && wantsMux(' in source
     assert 'supervised ? { PINK_MUX_SUPERVISED: "1" } : {}' in source
-    assert "process.exit(supervised ? supervise(" in source
+    assert "const status = supervised ? supervise(" in source
     assert "else if (invoked) await main();" in source
 
 

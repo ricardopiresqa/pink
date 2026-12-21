@@ -227,16 +227,16 @@ def test_lateral_altura_de_sobra_mostra_cartao_de_4_linhas_com_respiro() -> None
     assert linhas[5].strip("▌ ") == "", linhas
     assert all(not l["raw"].count(";m") for l in roomy["lines"]), "codigo de cor com ';' final"
     hits = roomy["hits"]
-    assert {"y": 2, "from": 0, "to": 30, "action": "select:0"} in [{k: h[k] for k in ("y", "from", "to", "action")} for h in hits], hits
+    assert {"y": 2, "from": 0, "to": 19, "action": "select:0"} in [{k: h[k] for k in ("y", "from", "to", "action")} for h in hits], hits
     assert {"y": 5, "from": 0, "to": 30, "action": "select:0"} in [{k: h[k] for k in ("y", "from", "to", "action")} for h in hits], hits
-    assert {"y": 7, "from": 0, "to": 30, "action": "select:1"} in [{k: h[k] for k in ("y", "from", "to", "action")} for h in hits], hits
+    assert {"y": 7, "from": 0, "to": 19, "action": "select:1"} in [{k: h[k] for k in ("y", "from", "to", "action")} for h in hits], hits
     assert {"y": 10, "from": 0, "to": 30, "action": "select:1"} in [{k: h[k] for k in ("y", "from", "to", "action")} for h in hits], hits
 
 
 def test_lateral_altura_menor_cai_para_2_e_depois_1_linha() -> None:
     tall = _lateral("tall")
     um = _lateral("um")
-    assert "sessao1" in tall["lines"][2]["text"] and "pasta1" in tall["lines"][3]["text"], tall["lines"][:4]
+    assert "sessao1" in tall["lines"][3]["text"] and "pasta1" in tall["lines"][4]["text"], tall["lines"][:5]  # 1.0.107: card grande com rolagem
     assert "sessao1" in um["lines"][2]["text"] and "pasta1" not in "".join(l["text"] for l in um["lines"]), um["lines"]
     assert len(um["lines"]) == um["rows"], um["rows"]
 

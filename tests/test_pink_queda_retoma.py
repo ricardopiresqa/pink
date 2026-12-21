@@ -1,5 +1,5 @@
 """Retomada depois de queda (Pink, card 1dfwh7kh4bu): o mux reabre a sessão que caiu com PINK_CRASH_REOPEN=1, e o
-session_start retoma o pedido cortado (com agente: send auto; sem agente: sendUserMessage). Positivos, negativos (turno
+session_start só avisa que o pedido foi cortado, sem reenviar (com ou sem agente). Positivos, negativos (turno
 concluído, abortado pela pessoa, outro agente, sem a env) e a env que não vaza para a abertura seguinte.
 
 Fatos de tests/queda_driver.mjs (node), que roda as fontes extensions/pink-agente.ts com agente, ctx e ui falsos e
@@ -72,20 +72,16 @@ def test_resumeText_de_queda_tem_a_frase_propria_e_o_pedido(queda: dict) -> None
     assert queda["resumeCrashed"] != queda["resumePlain"]
 
 
-# session_start com agente: aviso e um pedido de retomada (auto)
-def test_queda_com_agente_avisa_e_manda_o_pedido_de_retomada(queda: dict) -> None:
-    run = queda["posAgent"]["run"]
+# session_start com agente: só o aviso, nada é reenviado
+def test_queda_com_agente_avisa_e_nao_reenvia(queda: dict) -> None:
     assert queda["posAgent"]["notice"] is True
-    assert run["agent"] == "codex"
-    assert "Pedido atual:\nO Pink caiu enquanto você trabalhava" in run["text"]
-    assert run["text"].endswith("Pedido: faça X")
+    assert queda["posAgent"]["runs"] == 0
 
 
-# session_start sem agente: sendUserMessage com o pedido
-def test_queda_sem_agente_manda_o_pedido_pelo_sendUserMessage(queda: dict) -> None:
+# session_start sem agente: só o aviso, sem sendUserMessage
+def test_queda_sem_agente_avisa_e_nao_reenvia(queda: dict) -> None:
     assert queda["posNative"]["notice"] is True
-    assert len(queda["posNative"]["users"]) == 1
-    assert queda["posNative"]["users"][0].endswith("Pedido: faça Y")
+    assert queda["posNative"]["users"] == []
 
 
 # negativos

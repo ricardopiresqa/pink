@@ -4,7 +4,7 @@
   "package_json": {
     "set": {
       "name": "@thothdev/pink",
-      "version": "1.0.100",
+      "version": "1.0.118",
       "description": "Open-source AI coding agent for the terminal that also drives Claude Code, Codex, OpenCode and other agents, with parallel sessions, visible plan and changes, and real undo.",
       "keywords": ["ai", "ai-agent", "ai-coding", "coding-agent", "coding-assistant", "agentic-ai", "llm", "cli", "tui", "terminal", "developer-tools", "claude-code", "codex", "opencode", "gemini", "qwen", "mcp", "multi-agent"],
       "homepage": "https://pink.thothdev.ia.br",
@@ -1892,6 +1892,27 @@
   ],
   "replacements": [
     {
+      "id": "bash-timeout-default",
+      "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
+      "find": "{onData:handleData,signal,timeout,env:spawnContext.env}",
+      "replace": "{onData:handleData,signal,timeout:timeout??120,env:spawnContext.env}",
+      "count": 1
+    },
+    {
+      "id": "bash-timeout-schema",
+      "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
+      "find": "Timeout in seconds (optional, no default timeout)",
+      "replace": "Timeout in seconds (optional, default 120; pass a larger value for long builds or tests)",
+      "count": 1
+    },
+    {
+      "id": "bash-timeout-description",
+      "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
+      "find": "Optionally provide a timeout in seconds.",
+      "replace": "Optionally provide a timeout in seconds (default 120; pass a larger timeout for long builds or tests).",
+      "count": 1
+    },
+    {
       "id": "chatgpt-agent-name",
       "file": "dist/bundle/chunks/openai-chatgpt.js",
       "find": "AGENT_NAME_HINT=\"Pi\"",
@@ -2191,6 +2212,20 @@
       "file": "dist/modes/interactive/interactive-mode.js",
       "find": "            const hintText = theme.fg(\"dim\", `↳ ${dequeueHint} to edit all queued messages`);",
       "replace": "            const hintText = theme.fg(\"dim\", globalThis.__pinkQueue ? globalThis.__pinkQueue.hint(dequeueHint) : `↳ ${dequeueHint} to edit all queued messages`);",
+      "count": 1
+    },
+    {
+      "id": "selector-scroll-bundle",
+      "file": "dist/bundle/chunks/chunk-MM3LKT73.js",
+      "find": "updateList(){this.listContainer.clear();for(let i=0;i<this.options.length;i++){let text=i===this.selectedIndex",
+      "replace": "updateList(){this.listContainer.clear();let total=this.options.length,room=Math.max(5,(process.stdout.rows||24)-12),from=Math.max(0,Math.min(this.selectedIndex-(room>>1),total-room));for(let i=from;i<Math.min(total,from+room);i++){let text=i===this.selectedIndex",
+      "count": 1
+    },
+    {
+      "id": "selector-scroll-module",
+      "file": "dist/modes/interactive/components/extension-selector.js",
+      "find": "        for (let i = 0; i < this.options.length; i++) {\n            const isSelected = i === this.selectedIndex;",
+      "replace": "        // Pink: lista maior que a tela rola, seguindo a seleção (/themes, /sessions)\n        const total = this.options.length;\n        const room = Math.max(5, (process.stdout.rows || 24) - 12);\n        const from = Math.max(0, Math.min(this.selectedIndex - (room >> 1), total - room));\n        for (let i = from; i < Math.min(total, from + room); i++) {\n            const isSelected = i === this.selectedIndex;",
       "count": 1
     },
     {

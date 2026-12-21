@@ -80,13 +80,13 @@ def test_corte_pela_altura_tira_so_o_que_nao_cabe(short: dict) -> None:
 
 # 3. pink_tarefa: o tempo estourado devolve o aviso
 def test_tempo_estourado_com_limite_curto_devolve_o_aviso(short: dict) -> None:
-    assert short["timeoutShort"]["text"].startswith("O Pink não respondeu em ")
+    assert "O Pink não respondeu em " in short["timeoutShort"]["text"]
     assert short["timeoutShort"]["error"] is True
 
 
 def test_limite_padrao_e_de_5_minutos(default: dict) -> None:
     assert default["beforeFiveMin"] == {"settled": False, "closed": False}  # 4 min 59 s: ainda espera
-    assert default["fiveMin"]["text"].startswith("O Pink não respondeu em 5 min e foi parado.")
+    assert "O Pink não respondeu em 5 min e foi parado." in default["fiveMin"]["text"]
     assert default["fiveMin"]["error"] is True
 
 

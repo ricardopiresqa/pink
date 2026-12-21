@@ -13,7 +13,7 @@ const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "tifa-codex-"));
 process.env.PINK_CODING_AGENT_DIR = path.join(scratch, "agent");
 // pink-agente.ts importa examples/extensions/subagent/external.ts (fora do repo): stub gravado na pasta temporaria
 const stub = path.join(scratch, "external.mjs");
-fs.writeFileSync(stub, "export const closeKept = () => {}, externalAgents = () => [], listModels = () => [], pinkExtras = () => ({}), runExternal = () => {}, subagentEnd = () => false, warmKept = () => {}, setKeptModel = () => false, viaAgent = () => undefined, remoteDb = () => ({ prepare: () => ({ all: async () => [], get: async () => undefined }), close() {} });\n");
+fs.writeFileSync(stub, "export const closeKept = () => {}, externalAgents = () => [], listModels = () => [], pinkExtras = () => ({}), runExternal = () => {}, subagentEnd = () => false, steerClaude = () => false, warmKept = () => {}, setKeptModel = () => false, viaAgent = () => undefined, remoteDb = () => ({ prepare: () => ({ all: async () => [], get: async () => undefined }), close() {} });\n");
 // subagent/background.ts (idleLimitMs) também falta no repo: sem ele o import do pink-agente.ts quebra (ERR_MODULE_NOT_FOUND)
 const bgStub = path.join(scratch, "background.mjs");
 fs.writeFileSync(bgStub, "export const idleLimitMs = () => 60000;\n"); // prazo longo: a inatividade não encerra nada no meio do teste

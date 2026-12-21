@@ -12,7 +12,7 @@ const root = process.argv[2];
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "queda-"));
 process.env.PINK_CODING_AGENT_DIR = path.join(scratch, "agent");
 const stubFile = path.join(scratch, "external.mjs");
-fs.writeFileSync(stubFile, "import { DatabaseSync } from \"node:sqlite\";\nexport const closeKept = () => {}, externalAgents = () => [], listModels = () => [], pinkExtras = () => ({}), runExternal = () => {}, subagentEnd = () => false, warmKept = () => {}, remoteDb = (file) => ({ prepare: (sql) => ({ all: async (...p) => { const d = new DatabaseSync(file, { readOnly: true }); try { return d.prepare(sql).all(...p); } finally { d.close(); } }, get: async (...p) => { const d = new DatabaseSync(file, { readOnly: true }); try { return d.prepare(sql).get(...p) ?? undefined; } finally { d.close(); } } }), close() {} });\n");
+fs.writeFileSync(stubFile, "import { DatabaseSync } from \"node:sqlite\";\nexport const closeKept = () => {}, externalAgents = () => [], listModels = () => [], pinkExtras = () => ({}), runExternal = () => {}, subagentEnd = () => false, steerClaude = () => false, viaAgent = () => undefined, warmKept = () => {}, setKeptModel = () => false, remoteDb = (file) => ({ prepare: (sql) => ({ all: async (...p) => { const d = new DatabaseSync(file, { readOnly: true }); try { return d.prepare(sql).all(...p); } finally { d.close(); } }, get: async (...p) => { const d = new DatabaseSync(file, { readOnly: true }); try { return d.prepare(sql).get(...p) ?? undefined; } finally { d.close(); } } }), close() {} });\n");
 register(new URL("./saida_hooks.mjs", import.meta.url), { data: { stub: stubFile } });
 const mod = await import(pathToFileURL(path.join(root, "extensions", "pink-agente.ts")).href);
 const fsx = fs;
@@ -71,12 +71,12 @@ out.resumePlain = mod.resumeText("faça X");
 {
   const b = boot({ last: codex, entries: [pedido("codex", "faça X")], crashed: true });
   await start(b);
-  out.posAgent = { run: b.runs.at(-1) ?? null, notice: b.notes.some((n) => n.text.includes("caiu no meio do pedido")), envLeft: process.env.PINK_CRASH_REOPEN ?? null };
+  out.posAgent = { runs: b.runs.length, notice: b.notes.some((n) => n.text.includes("caiu no meio de um pedido")), envLeft: process.env.PINK_CRASH_REOPEN ?? null };
 }
 {
   const b = boot({ entries: [user("faça Y")], crashed: true });
   await start(b);
-  out.posNative = { users: b.users, notice: b.notes.some((n) => n.text.includes("caiu no meio do pedido")) };
+  out.posNative = { users: b.users, notice: b.notes.some((n) => n.text.includes("caiu no meio de um pedido")) };
 }
 
 // ---- session_start: negativos

@@ -58,5 +58,6 @@ def test_done_warning_comes_when_the_last_background_job_ends(facts):
 
 def test_card_flashes_amber_when_done_and_pink_when_asking_but_not_the_open_one(facts):
     assert facts["done"] and facts["ask"]
-    # a sessão ativa (índice 3) também tem attention, mas a que está na tela não pisca: só o card 1 (2 linhas dele)
-    assert facts["activeNotFlashing"] == 2
+    # a sessão ativa (índice 3) também tem attention, mas a que está na tela não pisca: só o card 1 (as 2 linhas dele
+    # mais as 2 de respiro com fundo, 1.0.86: com altura de sobra o card tem 4 linhas com fundo)
+    assert facts["activeNotFlashing"] == 4

@@ -781,9 +781,11 @@ export function definicoesClaude(): { defs: Map<string, { description: string; p
 	const agentes = listAgents();
 	for (const agent of agentes) {
 		const nome = String(agent.name);
-		if (!NOME_CLAUDE.test(nome)) pulados.push(`${nome}: nome fora do padrão (letras sem acento, números, _ e -)`);
+		const chave = nome.replace(/ +/g, "-"); // "Red XIII" → Red-XIII; o prompt leva o nome original
+		if (!NOME_CLAUDE.test(chave)) pulados.push(`${nome}: nome fora do padrão (letras, números, espaço, _ e -; até 64)`);
 		else if (agentesQueResolvem(agentes, nome).length !== 1 || agentesQueResolvem(agentes, nome)[0] !== agent) pulados.push(`${nome} (${agent.file}): o nome não resolve de forma única: outro agente tem o mesmo nome ou arquivo, sem diferenciar caixa nem acento`);
-		else defs.set(nome, { description: String(agent.description), prompt: promptSubagente(nome), tools: [PINK_TOOL] });
+		else if (defs.has(chave)) pulados.push(`${nome} (${agent.file}): a chave ${chave} já é de outro agente`);
+		else defs.set(chave, { description: String(agent.description), prompt: promptSubagente(nome), tools: [PINK_TOOL] });
 	}
 	if (thothConectadoPadrao()) {
 		let arquivos: string[] = [];
@@ -843,14 +845,30 @@ export function claudeLaunch(agent: ExternalAgent, resume?: Resume, stream = fal
 	}
 	// "permitir tudo" no Pink: sem isto o claude -p recusa em silêncio a ferramenta que não foi liberada
 	if ((globalThis as any).__pinkPermissionMode === "all") extra.push("--permission-mode", "bypassPermissions");
-	const args = [...agent.args, ...(stream ? ["--input-format", "stream-json"] : []), "--include-partial-messages", ...(agent.model ? ["--model", agent.model] : []), ...(agent.effort ? ["--effort", agent.effort] : []), ...extra, ...(resume?.id ? ["--resume", resume.id, ...(resume.fork ? ["--fork-session"] : [])] : [])];
+	// sem --thinking-display o thinking_delta vem vazio no -p; CLI antiga sem a flag recusaria
+	const args = [...agent.args, ...(stream ? ["--input-format", "stream-json"] : []), "--include-partial-messages", "--thinking-display", "summarized",...(agent.model ? ["--model", agent.model] : []), ...(agent.effort ? ["--effort", agent.effort] : []), ...extra, ...(resume?.id ? ["--resume", resume.id, ...(resume.fork ? ["--fork-session"] : [])] : [])];
 	return { scratch, args };
 }
 
 // claude mantido aberto no /agente (owner 2026-12-11: "a sessão do sekhmet caiu"): com um claude -p por mensagem o processo
 // saía no fim da resposta e levava junto os workers em segundo plano. Agora fica aberto entre as mensagens, como no terminal;
 // a resposta que ele dá sozinho (um worker terminou) chega pelo resume.late. Fecha com closeKept (off, troca, saída do Pink).
-type ClaudeTurn = { result: any; emit: () => void; done: () => void };
+type ClaudeTurn = { result: any; emit: () => void; done: () => void; steered?: boolean; grace?: any };
+// quanto o turno espera depois do "result" quando uma mensagem entrou no meio dele
+const STEER_GRACE_MS = 3000;
+
+// ctrl+enter: escreve a mensagem no claude aberto no meio da resposta. false = não há turno em que escrever
+export function steerClaude(resume: Resume | undefined, text: string): boolean {
+	const live = resume?.live as any;
+	if (!live?.claude || !live.turn || live.child.exitCode != null || live.child.killed) return false;
+	try {
+		live.child.stdin.write(userLine(text));
+	} catch {
+		return false;
+	}
+	live.turn.steered = true;
+	return true;
+}
 type ClaudeConn = { claude: true; child: any; exited: Promise<number>; key: string; turn?: ClaudeTurn; late?: any; lateTimer?: any; lateBuffer?: any };
 const claudeKey = (agent: ExternalAgent) => JSON.stringify([agent.command, agent.model, agent.effort, agent.extras, (globalThis as any).__pinkPermissionMode === "all"]);
 export const userLine = (text: string) => `${JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "text", text }] } })}\n`;
@@ -906,9 +924,14 @@ export function openClaude(agent: ExternalAgent, cwd: string, start: typeof spaw
 			// sem turno aberto: o agente respondeu sozinho (worker terminou); vira uma resposta à parte na conversa
 			const target = turn?.result ?? (conn.late ??= resume.late?.fresh());
 			if (!target) continue;
+			// o claude abriu outra resposta (a mensagem do meio ficou para depois): o turno segue até o "result" dela
+			if (turn?.grace && !event?.parent_tool_use_id && (event?.subtype === "init" || event?.type === "stream_event" || event?.type === "assistant")) (clearTimeout(turn.grace), (turn.grace = undefined));
 			applyClaudeEvent(event, target, turn?.emit ?? (() => resume.late?.touch?.())); // sem turno aberto a lateral também se atualiza
 			if (event?.type !== "result") continue;
-			if (turn) turn.done();
+			// com mensagem enviada no meio, este "result" pode não ser o último: o claude a absorve nesta resposta ou abre outra em
+			// seguida. shortcut: espera um tempo fixo pela outra; se ela demorar mais, chega como resposta à parte (late)
+			if (turn?.steered) (turn.steered = false), (turn.grace = setTimeout(turn.done, STEER_GRACE_MS));
+			else if (turn) turn.done();
 			else {
 				resume.late?.deliver(conn.late);
 				conn.late = undefined;
@@ -951,6 +974,7 @@ async function runClaudeKept(agent: ExternalAgent, task: string, cwd: string, si
 	const finished = new Promise<void>((resolve) => (conn.turn = { result, emit, done: resolve }));
 	const stop = () => {
 		aborted = true;
+		if (conn.turn) conn.turn.steered = false; // interrompido: o "result" fecha o turno na hora
 		// Esc: interrompe só a resposta (os workers seguem, como no terminal); preso, fecha o processo depois de 8 s
 		try {
 			conn.child.stdin.write(`${JSON.stringify({ type: "control_request", request_id: `pink-${Date.now()}`, request: { subtype: "interrupt" } })}\n`);
@@ -1234,10 +1258,11 @@ async function runCodexKept(agent: ExternalAgent, task: string, cwd: string, sig
 	}
 	const live = conn;
 	let aborted = false;
+	let timer: ReturnType<typeof setTimeout> | undefined;
 	const stop = () => {
 		aborted = true;
 		if (live.main && live.turnId) void live.client.request("turn/interrupt", { threadId: live.main, turnId: live.turnId });
-		const timer = setTimeout(() => (closeKept(resume, true), live.turn?.done(1)), 8000); // preso: fecha e a próxima abre de novo pelo id
+		timer = setTimeout(() => (closeKept(resume, true), live.turn?.done(1)), 8000); // preso: fecha e a próxima abre de novo pelo id
 		timer.unref?.();
 	};
 	if (signal?.aborted) stop();
@@ -1245,6 +1270,7 @@ async function runCodexKept(agent: ExternalAgent, task: string, cwd: string, sig
 	try {
 		result.exitCode = await codexTurn(live, task, cwd, result, emit, ask, resume, agent.model, agent.extras, agent.effort);
 	} finally {
+		clearTimeout(timer); // senão fecharia o processo no meio da mensagem seguinte
 		signal?.removeEventListener?.("abort", stop);
 	}
 	if (aborted && signal?.aborted) throw new Error("Subagent was aborted");

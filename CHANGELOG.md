@@ -3,6 +3,83 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.118] - 2026-12-19
+
+- Bash do modelo: sem `timeout`, o comando agora para em 120 segundos (antes podia esperar sem limite, e um `find /` travava a sessão). O modelo pode passar um `timeout` maior para builds e testes longos. O `!` digitado por você não muda.
+
+## [1.0.117] - 2026-12-15
+
+- Listas de escolha (/themes, /sessions e as outras) maiores que a tela agora rolam com ↑↓, seguindo o item marcado, em vez de ficar cortadas.
+
+## [1.0.116] - 2026-12-15
+
+- Lateral: com respiro, o horário, o ☆ e o × sobem uma linha (para a linha de cima do nome); o nome e o estado ficam com a largura toda.
+
+## [1.0.115] - 2026-12-15
+
+- Lateral: o horário e o ☆ × ganharam 2 colunas de folga à direita, sem encostar na borda (o × continua na coluna do último dígito do horário).
+
+## [1.0.114] - 2026-12-15
+
+- Lateral: o fechar virou × (menor) e ☆ × ficam colados à direita, o × na coluna do último dígito do horário.
+
+## [1.0.113] - 2026-12-15
+
+- Lateral: ☆ e ✕ quase colados (1 espaço entre eles); a área de clique de cada um continua grande.
+
+## [1.0.112] - 2026-12-15
+
+- Lateral: ☆ e ✕ ficaram mais perto um do outro.
+
+## [1.0.111] - 2026-12-15
+
+- Lateral: o ☆ e o ✕ perderam o quadrado de fundo; a área de clique continua grande.
+
+## [1.0.110] - 2026-12-14
+
+- Sessão que cai com o erro 0x80000003 (falha do Node) é reaberta sozinha, em vez de sumir da lateral.
+- Lateral: fixar (☆) e fechar (✕) viraram botões grandes, de duas linhas de altura; o horário foi para a linha do estado.
+
+## [1.0.109] - 2026-12-14
+
+- A bolinha da lateral gira também quando o agente trabalha sozinho depois de responder (quando um subagente em 2º plano termina).
+
+## [1.0.108] - 2026-12-14
+
+- A tela do Pink se redesenha sozinha a cada 2 s e ao receber foco: não fica mais quebrada depois de queda e reabertura.
+
+## [1.0.107] - 2026-12-14
+
+- Agente com espaço no nome (ex.: Red XIII) passa a entrar como subagente no claude.
+- Sessão fechada no × não volta a abrir, mesmo que o processo saia com erro ao fechar.
+- Lateral: os cards ficam sempre grandes; quando não cabem, a lista rola com a roda do mouse.
+- Lateral: fixar sessão (☆/★) e arrastar para reposicionar; fixadas ficam no topo, na ordem escolhida, e as demais sobem abaixo delas ao responder. Vale também depois de reabrir.
+
+## [1.0.106] - 2026-12-13
+
+- Sessão que cai continua reabrindo, mas não reenvia sozinha o pedido interrompido: avisa que caiu no meio de um pedido e é só mandar "continue".
+
+## [1.0.105] - 2026-12-13
+
+- Cada sessão reabre com o próprio agente e modelo (antes pegava o último escolhido em outra sessão).
+
+## [1.0.104] - 2026-12-13
+
+- A resposta que o claude dá sozinho (quando um subagente em segundo plano termina) aparece ao vivo no /agente.
+- No /agente com o agente trabalhando, Ctrl+Enter envia a mensagem na hora (Enter continua enfileirando, Esc interrompe).
+
+## [1.0.103] - 2026-12-13
+
+- O raciocínio do claude aparece ao vivo no /agente (antes a tela ficava parada enquanto ele pensava).
+
+## [1.0.102] - 2026-12-13
+
+- A barra da caixa de texto e o estágio de implementação seguem o acento do tema enquanto o agente trabalha (antes rosa fixo).
+
+## [1.0.101] - 2026-12-13
+
+- A barra lateral de sessões usa o mesmo acento do chat no tema "system" e em terminal de 256 cores (antes caía no rosa fixo) e repinta quando o acento muda.
+
 ## [1.0.100] - 2026-12-12
 
 - Tema único: a escolha em /themes vale em todas as sessões do mux. O estado fica num diretório privado (ACL só para o usuário no Windows), é limpo ao fechar e os diretórios parados são recolhidos na inicialização.

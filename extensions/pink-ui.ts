@@ -438,7 +438,16 @@ export function breathe(now = Date.now(), period = 1600, base = PINK_RGB) {
 	return mix(base, dark, (1 - Math.cos((2 * Math.PI * (step % period)) / period)) / 2);
 }
 
-// a cor da barra da caixa diz o modo de permissão (owner 2026-11-29); "aceita edições" é o padrão e fica rosa
+// accent do tema só quando é truecolor: índice ANSI ou tema sem a cor devolve undefined (quem chama fica estático no accent)
+const accentRgb = (theme) => {
+	try {
+		return String(theme?.getFgAnsi?.("accent") ?? "").match(/38;2;(\d{1,3});(\d{1,3});(\d{1,3})/)?.slice(1).map(Number);
+	} catch {
+		return undefined;
+	}
+};
+
+// a cor da barra da caixa diz o modo de permissão (owner 2026-11-29); "aceita edições" é o padrão e segue o accent do tema
 // Renoir: plano em lavanda (a família das etapas de leitura) e "permite tudo" em magenta, porque vermelho é erro
 export const MODE_RGB = { ask: [255, 179, 0], plan: [180, 160, 255], all: [236, 72, 153] };
 
@@ -586,8 +595,11 @@ export function stageLines(theme, trail, { now = Date.now(), still: stopped = st
 		if (done) return fit(` ${index < lit ? mark(stage) : theme.fg("dim", "·")} ${theme.fg("muted", spec.label)}`, width);
 		if (index < lit) return fit(` ${mark(stage)} ${theme.fg("muted", spec.label)}`, width);
 		const icon = spec.frames[stopped ? 0 : Math.floor(now / FRAME_MS) % spec.frames.length];
-		const label = stopped ? spec.color(`${spec.label}...`) : `${shimmer(spec.label, spec.color.rgb, now)}${spec.color("...")}`;
-		return fit(` ${spec.color(icon)} ${label}${status ? theme.fg("dim", ` (${status})`) : ""}`, width);
+		// "build" segue o accent do tema; sem RGB, fica estático no accent
+		const accent = spec === STAGES.build ? accentRgb(theme) : undefined;
+		const color = spec !== STAGES.build ? spec.color : accent ? rgb(...accent) : (text) => theme.fg("accent", text);
+		const label = stopped || !color.rgb ? color(`${spec.label}...`) : `${shimmer(spec.label, color.rgb, now)}${color("...")}`;
+		return fit(` ${color(icon)} ${label}${status ? theme.fg("dim", ` (${status})`) : ""}`, width);
 	});
 	return done ? [...lines, fit(` ${GREEN(`✓ ${ready}`)}`, width)] : lines;
 }
@@ -603,7 +615,7 @@ globalThis.__pinkQueue = {
 	hint: (key) => t(`  └ Na fila · entra no próximo passo · ${key} edita`, `  └ En cola · entra en el próximo paso · ${key} edita`, `  └ Queued · goes in at the next step · ${key} edits`),
 };
 export const QUEUE_HINT = t("  └ Na fila · sai quando o agente terminar", "  └ En cola · sale cuando el agente termine", "  └ Queued · sent when the agent finishes");
-export const WORK_HINTS = t("esc interromper · enter ou ctrl+enter entram na fila", "esc interrumpir · enter o ctrl+enter entran en cola", "esc interrupt · enter or ctrl+enter queue");
+export const WORK_HINTS = t("esc interromper · enter entra na fila · ctrl+enter envia já", "esc interrumpir · enter entra en cola · ctrl+enter envía ya", "esc interrupt · enter queues · ctrl+enter sends now");
 export const BOX_HINTS = t("Enter enviar · shift+tab pensar · ctrl+t ver pensamento", "Enter enviar · shift+tab pensar · ctrl+t ver razonamiento", "Enter send · shift+tab think · ctrl+t show thinking");
 
 export function frameColumns(width, { home = false, on = true, sessions = true } = {}) {
@@ -1252,7 +1264,18 @@ export function live(fn, fallback) {
 
 export const PINK_GLOBALS = ["__pinkLeaveHome", "__pinkFrame", "__pinkAssistantFooter", "__pinkUserBar", "__pinkStrong", "__pinkThinkingLabel", "__pinkSkipThinking", "__pinkBullet"];
 
-// cor do tema em rrggbb (truecolor); sem ela, o fallback fixo da lateral (shortcut: 256 cores caem no fallback, pedem a tabela)
+// índice ANSI (0-255) de uma cor do tema: tema "system" sem as cores do terminal (filho do mux) e terminal de 256 cores
+export function ansiIndex(ansi: string): number | undefined {
+	const match = ansi.match(/\x1b\[(?:[34]8;5;(\d{1,3})|(3[0-7]|4[0-7]|9[0-7]|10[0-7]))m/);
+	if (!match) return undefined;
+	const code = Number(match[2]);
+	const index = match[1] !== undefined ? Number(match[1]) : (code % 10) + (code >= 90 ? 8 : 0);
+	return index <= 255 ? index : undefined;
+}
+// cor aproximada de um índice, só para os fundos da lateral (a cor do acento em si vai pelo índice)
+const indexRgb = (index: number) => index < 16 ? ANSI16[index].slice(1) : index < 232 ? [36, 6, 1].map((step) => CUBE[Math.floor((index - 16) / step) % 6]) : Array(3).fill(8 + 10 * (index - 232));
+
+// cor do tema em rrggbb (truecolor, ou aproximada do índice); sem ela, o fallback fixo da lateral
 export function themeHex(theme: any, name: string, fallback: string, bg = false): string {
 	let ansi = "";
 	try {
@@ -1261,7 +1284,9 @@ export function themeHex(theme: any, name: string, fallback: string, bg = false)
 		/* tema sem a cor */
 	}
 	const rgb = ansi.match(/(?:38|48);2;(\d{1,3});(\d{1,3});(\d{1,3})/);
-	return rgb && [rgb[1], rgb[2], rgb[3]].every((v) => Number(v) <= 255) ? [rgb[1], rgb[2], rgb[3]].map((v) => Number(v).toString(16).padStart(2, "0")).join("") : fallback;
+	const index = rgb ? undefined : ansiIndex(ansi);
+	const values = rgb ? [rgb[1], rgb[2], rgb[3]].map(Number) : index === undefined ? undefined : indexRgb(index);
+	return values && values.every((v) => v <= 255) ? values.map((v) => v.toString(16).padStart(2, "0")).join("") : fallback;
 }
 
 // tema único nas sessões do mux (1.0.100): o mux grava a escolha num arquivo de estado (PINK_THEME_STATE); cada filho observa
@@ -1356,8 +1381,13 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 			let theme: any;
 			try { theme = ctx.ui?.theme; } catch { return; /* ctx antigo (sessão trocada): o session_start novo manda o tema certo, sem cores de fallback */ }
 			const value = `pink-theme=${[themeHex(theme, "accent", "ff6eb4"), themeHex(theme, "muted", "a8a8b8"), themeHex(theme, "borderMuted", "4a4a5c"), themeHex(theme, "userMessageBg", "201e26", true), themeHex(theme, "error", "ff7878")].join(",")},${theme?.appearance === "light" ? "light" : "dark"}`;
-			if (value !== themeSent) (themeSent = value), signal(`\x1b]9;${value}\x07`);
+			// accent por índice: vai também o número, para a lateral emitir a mesma cor do terminal que o chat
+			let index: number | undefined;
+			try { index = ansiIndex(String(theme?.getFgAnsi?.("accent") ?? "")); } catch { /* tema sem a cor */ }
+			const signalled = index === undefined ? value : `${value},${index}`;
+			if (signalled !== themeSent) (themeSent = signalled), signal(`\x1b]9;${signalled}\x07`);
 		};
+		let accentSeen: string | undefined; // accent do último quadro desenhado (ver pinkRender)
 		const scheduleTheme = () => {
 			clearTimeout(themeTimer);
 			themeTimer = setTimeout(sendTheme, 150);
@@ -1431,6 +1461,7 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 	};
 	pink.on("agent_end", runEnded);
 	pink.events?.on?.("pink:agent_settled", runEnded);
+	pink.events?.on?.("pink:late_work",(data: any) => signal(data?.working ? "\x1b]9;4;3\x07" : "\x1b]9;4;0\x07\x07"));
 
 	// a moldura só existe na tela cheia; no modo regular do Pink (--tui-mode regular) fica o rodapé de uma linha
 	const framed = () => (state.tui?.mode ?? "fullscreen") === "fullscreen";
@@ -1479,7 +1510,7 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 			if (step && !this.pinkKeys?.matches?.(data, "app.message.dequeue")) return void openNeighbour(step);
 			// Enter e ctrl+enter enviam a caixa: a gravação do ditado para antes, e a transcrição que chegar depois não põe o texto de volta
 			if ((matchesKey?.(data, "enter") || data === "\r" || matchesKey?.(data, "ctrl+enter")) && String(this.getText?.() ?? "").trim() && !(Number(this.renderedAutocompleteHeight) > 0)) globalThis.__pinkMicrofone?.abandon?.();
-			// ctrl+enter: com o /agente trabalhando, entra na fila como o Enter (sem interromper); no Pink, é o Enter, que já entra no meio
+			// ctrl+enter: com o /agente trabalhando, envia na hora (pink-agente); no Pink, é o Enter, que já entra no meio
 			if (matchesKey?.(data, "ctrl+enter")) {
 				const text = String(this.getText?.() ?? "");
 				if (globalThis.__pinkAgentSendNow?.(text)) return void this.setText("");
@@ -1524,6 +1555,9 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 			const outer = state.home ? Math.min(width, HOME_WIDTH) : width;
 			const margin = state.home ? Math.floor((width - outer) / 2) : 0;
 			const theme = ctx.ui.theme;
+			// o motor repinta quando as cores do terminal chegam (tema "system") sem avisar a extensão: a lateral segue o quadro
+			const accent = theme.getFgAnsi?.("accent");
+			if (accent !== accentSeen) (accentSeen = accent), scheduleTheme();
 			const label = modelLabel({ theme, model: ctx.model, thinking: pink.getThinkingLevel?.(), agent: PINK.agent, permission: PINK.permission, link: globalThis.__pinkLink });
 			const text = outer - 4;
 			// o rótulo fica embaixo, na linha das dicas: à direita da 1ª linha ele estreitava o editor e o pedido quebrava em
@@ -1542,8 +1576,9 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 			// tela inicial: a linha de atalhos embaixo já tem as dicas; na caixa ficam só o modelo e o microfone (owner 2026-11-28)
 			const box = inputBox({ theme, content, width: outer, label, inline, mic: bar?.text, ...(working ? { hints: WORK_HINTS } : state.home ? { hints: "" } : {}),
 				...(() => {
-					const tint = MODE_RGB[currentMode()];  // a cor da barra é a do modo; só no padrão ela é rosa
-					return working && !still() ? { barRgb: breathe(Date.now(), 1600, tint ?? PINK_RGB) } : tint ? { barRgb: tint } : {};  // a barra respira só com o agente trabalhando
+					const tint = MODE_RGB[currentMode()];  // a cor da barra é a do modo; no padrão, o accent do tema
+					const base = working && !still() ? tint ?? accentRgb(theme) : undefined;  // a barra respira só com o agente trabalhando
+					return base ? { barRgb: breathe(Date.now(), 1600, base) } : tint ? { barRgb: tint } : {};
 				})() });
 			state.micHits = bar && box.micAt ? { y: box.micAt.y, spans: bar.spans.map((span) => ({ ...span, from: margin + box.micAt.x + span.from, to: margin + box.micAt.x + span.to })) } : undefined;
 			state.boxAt = { x: margin + 2, width: Math.max(1, text) };

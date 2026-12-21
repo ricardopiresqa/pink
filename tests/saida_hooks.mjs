@@ -5,5 +5,6 @@ export function initialize(data) {
 }
 export async function resolve(specifier, context, next) {
   if (specifier.endsWith("subagent/external.ts")) return { url: pathToFileURL(stub).href, shortCircuit: true };
+  if (specifier.endsWith("subagent/background.ts")) return { url: new URL("../extensions/pink-subagent-bg.ts", import.meta.url).href, shortCircuit: true };
   return next(specifier, context);
 }

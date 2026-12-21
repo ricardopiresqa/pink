@@ -333,13 +333,18 @@ out.status = status.filter(Boolean).slice(0, 3);
 input("devagar");
 await new Promise((r) => setTimeout(r, 20));
 await input("fila antes");
-out.sendNow =globalThis.__pinkAgentSendNow("agora"); // ctrl+enter: entra na fila, sem abortar
+out.abortAfterEnter = devagarSignal.aborted; // Enter: só enfileira
+out.sendNow =globalThis.__pinkAgentSendNow("agora"); // ctrl+enter: envia na hora (sem claude aberto: interrompe e manda em seguida)
 out.abortAfterSendNow = devagarSignal.aborted;
-out.interruptBusy = globalThis.__pinkAgentInterrupt(); // Esc: aborta
-out.abortAfterEsc = devagarSignal.aborted;
 release(); // o run falso ignora o sinal; solta o "devagar" como o abort faria
 await new Promise((r) => setTimeout(r, 20));
 out.afterSendNow = runs.slice(-2).map((r) => r.text);
+input("devagar");
+await new Promise((r) => setTimeout(r, 20));
+out.interruptBusy = globalThis.__pinkAgentInterrupt(); // Esc: aborta
+out.abortAfterEsc = devagarSignal.aborted;
+release();
+await new Promise((r) => setTimeout(r, 20));
 out.interruptIdle = globalThis.__pinkAgentInterrupt();
 out.sendNowFree = globalThis.__pinkAgentSendNow("livre"); // agente livre: false, e o Pink manda pelo Enter
 answers.push("codex", "GPT mini — gpt-mini", "high");
@@ -451,7 +456,7 @@ out.unavailableEffort = { notices: notifications.slice(noticeStart), before: [be
 	process.on("unhandledRejection", (e) => rejections.push(String(e?.message ?? e)));
 	const programEvents = [];
 	globalThis.__pinkProgramStatus = { handleEvent: (event) => programEvents.push([event.type, event.message?.stopReason ?? null]) };
-	await commands.agente.handler("claude", ctx);
+	await commands.agente.handler("claude sonnet", ctx); // modelo novo = conversa nova, com tela (a anterior veio sem)
 	// 1. subagente em segundo plano: depois do fim da mensagem ele segue na lateral, rodando
 	await input("bg", ctx);
 	await delay(2100);
@@ -460,7 +465,14 @@ out.unavailableEffort = { notices: notifications.slice(noticeStart), before: [be
 	const late = globalThis.__lastResume.late.fresh();
 	late.subagents.b1.end = Date.now();
 	late.subagents.b1.state = "done";
+	// a bolinha da lateral: o 1º sinal da resposta tardia liga e a entrega desliga
+	const lateWork = [];
+	pi.events = { emit: (name, data) => name === "pink:late_work" && lateWork.push(data.working) };
+	globalThis.__lastResume.late.touch();
+	globalThis.__lastResume.late.touch();
 	globalThis.__lastResume.late.deliver(late);
+	out.lateWork = lateWork.slice();
+	delete pi.events;
 	await input("after", ctx);
 	await delay(20);
 	out.afterSeen = subsSeen.at(-1);
@@ -554,7 +566,9 @@ def test_claude_stream_json_becomes_subagent_messages(ext: dict) -> None:
     c = ext["claude"]
     assert c["stop"] == "stop" and c["model"] == "claude-fake" and c["exit"] == 0 and c["error"] is None
     assert c["parts"][0] == ["text:Vou ler.", "Read:a.ts"]
-    assert c["parts"][1] == ["text:eco: -faça algo args=-p --output-format stream-json --verbose --include-partial-messages"]  # a tarefa entrou pela entrada padrão
+    assert c["parts"][1] == ["text:eco: -faça algo args=-p --output-format stream-json --verbose --include-partial-messages --thinking-display summarized"]  # a tarefa entrou pela entrada padrão
+    codex = [s["args"] for s in ext["spawned"] if "codex" in s["cmd"]]  # flags do claude não vão no codex
+    assert codex and not any(f in args for args in codex for f in ("--include-partial-messages", "--thinking-display"))
     assert c["usage"] == {"input": 12, "output": 4, "cacheRead": 100, "cacheWrite": 0, "cost": 0, "contextTokens": 0, "turns": 2}
     assert c["emits"] == 2
     assert ext["claudeLogin"]["stop"] == "error" and "faça login" in ext["claudeLogin"]["error"]
@@ -613,6 +627,21 @@ def test_permission_says_what_the_agent_wants_to_do(package_dir: Path) -> None:
     assert bash == "Rodar um comando: bash\nComando: npm i left-pad\nMotivo: Instala a dependência\nSim vale só para esta vez."
     assert edit == "Editar arquivo: edit\nArquivo: C:/p/a.ts\nSim vale só para esta vez."
     assert empty == "Executar uma ação.\nO agente não disse mais nada sobre esta ação.\nSim vale só para esta vez."
+
+
+def test_agent_name_with_space_becomes_a_claude_subagent_and_accent_is_skipped(package_dir: Path, tmp_path: Path) -> None:
+    (tmp_path / "agents").mkdir()
+    for file, name in (("a.md", "Red XIII"), ("b.md", "Red-XIII"), ("c.md", "Revisão")):
+        (tmp_path / "agents" / file).write_text(f"---\nname: {name}\ndescription: d\n---\ncorpo\n", encoding="utf-8")
+    url = (package_dir / "examples" / "extensions" / "subagent" / "external.ts").as_uri()
+    code = "const m = await import(process.argv[1]); const r = m.definicoesClaude(); console.log(JSON.stringify([[...r.defs].map(([k, v]) => [k, v.prompt]), r.pulados]));"
+    env = {**os.environ, "PINK_CODING_AGENT_DIR": str(tmp_path)}
+    done = subprocess.run(["node", "--input-type=module", "-e", KEEP(code), url], capture_output=True, text=True, encoding="utf-8", env=env, timeout=60, check=False)
+    assert done.returncode == 0, done.stderr[-2000:]
+    defs, skipped = json.loads(done.stdout.strip().splitlines()[-1])
+    assert [k for k, _ in defs] == ["Red-XIII"]
+    assert 'agente="Red XIII"' in defs[0][1]
+    assert len(skipped) == 2 and skipped[0].startswith("Red-XIII (") and skipped[1].startswith("Revisão:")
 
 
 def test_opencode_subagents_are_read_from_its_child_sessions(package_dir: Path, tmp_path: Path) -> None:
@@ -903,7 +932,7 @@ def test_a_dying_agent_gives_a_clear_error_and_cancel_kills_it(ext: dict) -> Non
 
 
 def test_the_conversation_continues_between_calls(ext: dict) -> None:
-    assert ext["claudeResume"]["id"] == "claude-sess" and ext["claudeResume"]["last"].endswith("args=-p --include-partial-messages --resume claude-sess")
+    assert ext["claudeResume"]["id"] == "claude-sess" and ext["claudeResume"]["last"].endswith("args=-p --include-partial-messages --thinking-display summarized --resume claude-sess")
     assert ext["codexResume"] == {"id": "th1", "model": "gpt-retomado"}
     assert ext["acpResume"]["id"] == "s-antiga" and all("HISTORICO" not in str(p) for p in ext["acpResume"]["parts"])  # o histórico repetido não aparece
 
@@ -954,10 +983,11 @@ def test_agente_refuses_a_second_message_while_busy_picks_from_a_menu_and_turns_
     assert session["headless"] == 2
 
 
-def test_agente_ctrl_enter_queues_without_interrupting_and_esc_still_interrupts(session: dict) -> None:
-    # owner 2026-12-11: ctrl+enter com o agente trabalhando entra na fila como o Enter (sem abortar, como o Claude CLI/Desktop);
-    # a fila sai quando ele termina, numa mensagem só. Só o Esc interrompe; com o agente livre o ctrl+enter cai no Enter
-    assert session["sendNow"] is True and session["abortAfterSendNow"] is False
+def test_agente_ctrl_enter_sends_now_and_esc_still_interrupts(session: dict) -> None:
+    # ctrl+enter com o agente trabalhando envia na hora (claude aberto: stdin no meio do turno; outros, como aqui:
+    # interrompe e manda em seguida, junto da fila). Enter só enfileira, Esc interrompe; livre, o ctrl+enter cai no Enter
+    assert session["abortAfterEnter"] is False
+    assert session["sendNow"] is True and session["abortAfterSendNow"] is True
     assert session["interruptBusy"] is True and session["abortAfterEsc"] is True
     assert session["afterSendNow"] == ["devagar", "fila antes\n\nagora"]
     assert session["sendNowFree"] is False
@@ -1064,8 +1094,8 @@ def test_agente_model_menu_direct_choice_and_validation(session: dict) -> None:
 
 
 def test_the_chosen_model_reaches_each_agent(ext: dict) -> None:
-    assert ext["claudeModel"].endswith("args=-p --include-partial-messages --model opus")
-    assert ext["claudeEffort"].endswith("args=-p --include-partial-messages --model opus --effort high")
+    assert ext["claudeModel"].endswith("args=-p --include-partial-messages --thinking-display summarized --model opus")
+    assert ext["claudeEffort"].endswith("args=-p --include-partial-messages --thinking-display summarized --model opus --effort high")
     assert ext["codexEffort"] == "high"  # turn/start.effort: vale para este turno e os seguintes
     assert ext["codexModel"] == "gpt-mini"
     assert ext["acpModel"] == ["stop", "b/2"]
@@ -1095,7 +1125,7 @@ def test_pink_extras_skip_thoth_servers_and_carry_rules_skills_and_the_pink_serv
 
 
 def test_each_agent_receives_the_pink_side(ext: dict, session: dict) -> None:
-    assert ext["claudeExtras"] == {"flags": ["--include-partial-messages", "--mcp-config", "--allowedTools", "--append-system-prompt-file"], "mcpGone": True}  # arquivo com cabeçalhos apagado no fim
+    assert ext["claudeExtras"] == {"flags": ["--include-partial-messages", "--thinking-display", "--mcp-config", "--allowedTools", "--append-system-prompt-file"], "mcpGone": True}  # arquivo com cabeçalhos apagado no fim
     assert ext["codexExtras"] == {"dev": True, "config": ["mcp_servers.playwright", "mcp_servers.web", "mcp_servers.pink"]}
     assert ext["acpExtras"] == {"servers": ["playwright", "pink"], "first": ["# Pink", "primei"]}  # sem http no agente; regras antes da 1ª mensagem
     assert session["extrasSeen"] == "regras do pink"  # o /agente liga o agente com o Pink junto
@@ -1209,6 +1239,12 @@ def test_the_subagent_patches_are_in_the_package(package_dir: Path) -> None:
 def test_background_subagent_stays_in_the_side_until_its_end_and_does_not_come_back(session: dict) -> None:
     assert session["bgRunning"] == [["tifa", True, None]]
     assert session["afterSeen"] == []  # o encerrado pela resposta tardia não volta na mensagem seguinte
+
+
+def test_late_answer_spins_and_stops_the_mux_dot(session: dict) -> None:
+    assert session["lateWork"] == [True, False]  # o 2º sinal não repete
+    ui = (Path(__file__).resolve().parents[1] / "extensions" / "pink-ui.ts").read_text(encoding="utf-8")
+    assert 'pink.events?.on?.("pink:late_work"' in ui
 
 
 def test_pending_background_subagent_expires_after_the_idle_limit(session: dict) -> None:

@@ -10,7 +10,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { closeKept, externalAgents, listModels, pinkExtras, remoteDb, runExternal, setKeptModel, subagentEnd, viaAgent, warmKept } from "../examples/extensions/subagent/external.ts";
+import { closeKept, externalAgents, listModels, pinkExtras, remoteDb, runExternal, setKeptModel, steerClaude, subagentEnd, viaAgent, warmKept } from "../examples/extensions/subagent/external.ts";
 import { deleteExternal, freshModified, historyOfAny, inUse, LABELS, lastAskFound, listExternal, missingTurns, parseExternal, sessionInfo, type External } from "./pink-sessoes-externas.ts";
 import { idleLimitMs } from "../examples/extensions/subagent/background.ts";
 import { bulleted, elapsedLabel, fit, runLabel, shortModel, stallNote, streamedTokens, thinkingLabel, cleanLine as clean, tailLine, thinkingNow, stripThothRules, thothConfigured, toolSummary, userBarLines, BAR, workingLabel, clearDone, showDone, stageLines, trailOf, framedAsk, outputTail, tailRows, exitFailed, QUEUE_HINT, agentMark } from "./pink-ui.ts";
@@ -20,7 +20,15 @@ import { bulleted, elapsedLabel, fit, runLabel, shortModel, stallNote, streamedT
 export const lastFile = (dir = process.env.PINK_CODING_AGENT_DIR || path.join(os.homedir(), ".pink", "agent")) => path.join(dir, "agente-ultimo.json");
 export type LastAgent = { agent: string; model?: string; effort?: string };
 export function readLast(file = lastFile()): LastAgent | undefined {
-	const data = readJson(file);
+	return validLast(readJson(file));
+}
+// cada sessão do Pink guarda a própria escolha (null = modelo logado); o arquivo global só vale para sessão sem nada gravado
+const CHOICE = "pink-agente-escolha";
+export function sessionChoice(branch: any[] | undefined): LastAgent | null | undefined {
+	const entry = [...(branch ?? [])].reverse().find((e: any) => e?.type === "custom" && e.customType === CHOICE);
+	return entry ? (validLast(entry.data) ?? null) : undefined;
+}
+function validLast(data: any): LastAgent | undefined {
 	const name = /^[\w./:@-]+$/; // a mesma regra do /agente: o modelo e o esforço vão para a linha de comando do agente
 	if (typeof data?.agent !== "string" || !name.test(data.agent)) return undefined;
 	if (data.model !== undefined && !(typeof data.model === "string" && name.test(data.model))) return undefined;
@@ -668,7 +676,7 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 			if (out !== seen) (seen = out), (since = now);
 			return runLabel({ ms: now - started, output: out }) + stallNote(now - since);
 		};
-		(globalThis as any).__pinkAgentBusy = true; // a caixa mostra "esc interromper · enter ou ctrl+enter entram na fila" (pink-ui)
+		(globalThis as any).__pinkAgentBusy = true; // a caixa mostra as dicas de trabalho, WORK_HINTS (pink-ui)
 		// a área dos widgets já deixa uma linha em branco antes: a linha vazia do topo do Loader sai
 		if (tui?.Loader) {
 			ui.setWidget(WIDGET, (screen: any, theme: any) => {
@@ -779,8 +787,26 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 	let screenRef: any;
 	let lateLive: any; // resposta do agente sem turno aberto (subagente em segundo plano): a lateral lista os subagentes dela
 	let carried: any; // subagentes em segundo plano ainda rodando quando a mensagem acabou: passam para a resposta tardia
+	// o widget ao vivo do turno: as etapas e os passos do agente
+	const working = (result: any, cwd: string) => (width: number, theme: any, status: string) => [...stageLines(theme ?? { fg: (_name: string, text: string) => text }, trailOf(result), { width, status }), ...liveLines(result, width, cwd)];
+	// o fim do widget, o mesmo do modelo logado: os ✓ acendem e "Pronto · tempo · tokens"; com erro, a última etapa leva ✗
+	const done = (ui: any, result: any, started: number, failed: boolean) => {
+		const trail = trailOf(result);
+		if (failed) trail[trail.length - 1] = { ...trail.at(-1)!, failed: true } as any;
+		showDone(ui, trail, runLabel({ ms: Date.now() - started, output: outputOf(result) }));
+	};
+	let lateShown: { ui: any; result: any; started: number } | undefined; // resposta sem pedido com o widget ao vivo aberto
+	const closeLate = (failed: boolean) => {
+		const open = lateShown;
+		if (!open) return;
+		lateShown = undefined;
+		pink.events?.emit?.("pink:late_work", { working: false });
+		idle();
+		done(open.ui, open.result, open.started, failed);
+	};
 	// encerra o que ficou pendente (agente desligado, processo morreu): nenhum subagente fica rodando para sempre
 	const endPending = () => {
+		closeLate(true);
 		for (const bag of [carried, lateLive?.subagents]) for (const id of Object.keys(bag ?? {})) subagentEnd({ subagents: bag }, id, true);
 		carried = undefined;
 		lateLive = undefined;
@@ -814,13 +840,20 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		pendingTimer.unref?.();
 	};
 	const showQueue = (_ui: any) => screenRef?.requestRender?.();
-	// ctrl+enter com o agente trabalhando entra na fila, igual ao Enter: não interrompe (como o Claude CLI/Desktop). A fila sai quando ele termina, numa mensagem só; quem interrompe é o Esc (__pinkAgentInterrupt). Livre: false, e o Pink manda pelo Enter.
+	// ctrl+enter com o agente trabalhando envia na hora: o claude aberto recebe no meio da resposta; os outros são interrompidos
+	// e a mensagem sai em seguida, na mesma conversa (junto do que já estava na fila). Enter só enfileira. Livre: false, e o Pink manda pelo Enter.
 	(globalThis as any).__pinkAgentSendNow = (text: string) => {
 		if (!active?.controller) return false;
 		const value = String(text ?? "").trim();
 		if (!value) return false; // texto vazio: a caixa não é esvaziada e o Pink manda pelo Enter
-		(active.queue ??= []).push(value);
-		screenRef?.requestRender?.(); // a fila aparece já, como no Enter (pink.on("input") chama showQueue)
+		if (steerClaude(active.resume, value)) {
+			const name = active.agent.name;
+			pink.sendMessage({ customType: "pink-agente-pedido", display: true, content: `› ${name}: ${value}`, details: { agent: name, text: value, session: active.resume?.id } });
+		} else {
+			(active.queue ??= []).push(value);
+			active.controller.abort(); // a fila sai assim que a rodada fecha (fim de send)
+		}
+		screenRef?.requestRender?.();
 		return true;
 	};
 	// Esc com o agente trabalhando: interrompe ele. Antes o Esc ia para a conversa, que não sabe do /agente: dois Esc abriam a árvore
@@ -950,11 +983,21 @@ export default function (pink: any, list: typeof externalAgents = externalAgents
 		},
 		touch: () => {
 			pendingSeen = Date.now();
+			// primeiro sinal da resposta sem pedido: o mesmo widget do turno (com um turno da pessoa, o dele manda)
+			if (!lateShown && lateLive && ctx.hasUI && active?.resume === resume && !active.controller) {
+				const result = lateLive;
+				clearDone(ctx.ui);
+				busy(ctx.ui, () => outputOf(result), working(result, ctx.cwd));
+				(globalThis as any).__pinkAgentBusy = false; // sem turno não há o que interromper nem enfileirar
+				lateShown = { ui: ctx.ui, result, started: Date.now() };
+				pink.events?.emit?.("pink:late_work", { working: true }); // só a bolinha da lateral (agent_start dispararia hook, /goal e aviso)
+			}
 			screenRef?.requestRender?.();
 		},
 		end: endPending,
 		ask: () => (globalThis as any).__pinkExternalAsk,
 		deliver: (result: any) => {
+			closeLate(result.stopReason === "error");
 			if (lateLive === result) (lateLive = undefined), (carried = dropEnded(result.subagents)); // o encerrado sai: a próxima resposta não o mostra de novo
 			if (active?.resume !== resume) return; // agente desligado ou trocado: não cai em outra conversa
 			pink.sendMessage({ customType: "pink-agente", display: true, content: render(result, ctx.cwd), details: { agent: name, session: resume.id, model: result.model, usage: result.usage, steps: steps(result, ctx.cwd), changes: fileChanges(result, ctx.cwd), output: outputOf(result) } });
@@ -1012,6 +1055,7 @@ const settle = () => {
 			result = fresh();
 			current.live = result; // os subagentes desta mensagem (liveAgents)
 			lateLive = undefined; // o que chegou sozinho antes entra nesta mensagem (pink-external-agents)
+			lateShown = undefined; // o turno assume o widget
 			if (carried) Object.assign((result.subagents ??= {}), dropEnded(carried) ?? {}); // os que ainda rodam, da mensagem anterior, seguem nesta
 			carried = undefined;
 			const started = Date.now();
@@ -1022,7 +1066,7 @@ const settle = () => {
 			};
 			status();
 			// o rastro de etapas do modelo logado, em cima dos passos do agente; o fechamento do pedido anterior sai
-			if (ctx.hasUI) clearDone(ctx.ui), busy(ctx.ui, () => outputOf(result), (width, theme, status) => [...stageLines(theme ?? { fg: (_name: string, text: string) => text }, trailOf(result), { width, status }), ...liveLines(result, width, ctx.cwd)]);
+			if (ctx.hasUI) clearDone(ctx.ui), busy(ctx.ui, () => outputOf(result), working(result, ctx.cwd));
 			if (ctx.hasUI) watchChildren(ctx.ui);
 			// "permitir tudo" (/permissoes): o que o agente pede é aceito sem perguntar
 			// pergunta de permissão aberta: o agente fica calado esperando a pessoa, e o vigia não pode tomar isso por trava
@@ -1091,12 +1135,7 @@ const settle = () => {
 			if (pending) pendingSeen = Date.now(), armPending(); // o prazo de inatividade conta a partir do fim desta mensagem
 			if (current.controller === controller) current.controller = undefined;
 			if (active === current || !active) idle();
-			// o mesmo fechamento do modelo logado: os ✓ acendem e "Pronto · tempo · tokens"; com erro, a última etapa leva ✗
-			if (ctx.hasUI && (active === current || !active)) {
-				const trail = trailOf(result);
-				if (result.stopReason === "error") trail[trail.length - 1] = { ...trail.at(-1)!, failed: true } as any;
-				showDone(ctx.ui, trail, runLabel({ ms: Date.now() - started, output: outputOf(result) }));
-			}
+			if (ctx.hasUI && (active === current || !active)) done(ctx.ui, result, started, result.stopReason === "error");
 			Reflect.get(globalThis, "__pinkTela")?.hide?.(); // o agente terminou: apaga o contorno da tela
 			if (active === current) {
 				ctx.ui?.setStatus?.(STATUS, `${t("agente", "agente", "agent")}: ${label(current.agent)}`);
@@ -1230,6 +1269,7 @@ const settle = () => {
 
 	// liga o agente (o /agente, o /model com agente e a volta ao último usado ao abrir o Pink)
 	// from: sessão de outro agente escolhida no /resume (pink-sessoes-externas); fork: ela está aberta em outro lugar agora
+	const remember = (value: LastAgent | null) => pink.appendEntry?.(CHOICE, value ?? {});
 	const activate = async (agent: any, model: string, effort: string, ctx: any, restored = false, from?: { id: string; fork?: boolean }): Promise<void> => {
 		// troca no meio de uma execução (owner 2026-12-11): não cancela. Mesmo agente com o claude aberto troca o modelo ao vivo;
 		// o resto (outro agente, codex, opencode) troca quando a resposta atual terminar
@@ -1239,7 +1279,10 @@ const settle = () => {
 				const next = { ...current.agent, model: model || undefined, effort: effort || undefined };
 				if (setKeptModel(current.resume, next)) {
 					current.agent = next;
-					if (!next.persona) writeLast({ agent: agent.name, ...(model ? { model } : {}), ...(effort ? { effort } : {}) });
+					if (!next.persona) {
+						writeLast({ agent: agent.name, ...(model ? { model } : {}), ...(effort ? { effort } : {}) });
+						remember({ agent: agent.name, ...(model ? { model } : {}), ...(effort ? { effort } : {}) });
+					}
 					(globalThis as any).__pinkExternalAgent = { name: next.name, model: next.model, effort: next.effort };
 					ctx.ui?.setStatus?.(STATUS, `${t("agente", "agente", "agent")}: ${label(next)}`);
 					return void ctx.ui?.notify?.(t(`Modelo trocado para ${label(next)}. ${current.controller ? "A execução continua, já com ele." : ""}`, `Modelo cambiado a ${label(next)}. ${current.controller ? "La ejecución sigue, ya con él." : ""}`, `Model switched to ${label(next)}. ${current.controller ? "The run goes on with it." : ""}`).trim(), "info");
@@ -1265,7 +1308,10 @@ const settle = () => {
 		active = { agent: { ...agent, ...(model ? { model } : {}), ...(effort ? { effort } : {}), extras: side }, resume: { keep: true, ...(saved ? { id: saved } : {}), ...(from?.fork ? { fork: true } : {}) } }; // keep: o processo do agente ACP fica aberto entre as mensagens; id: retoma a conversa
 		active.resume.late = lateTurn(active.agent.name, active.resume, ctx);
 		warm(active.agent, ctx.cwd, active.resume); // já liga o agente: a primeira mensagem não espera a partida a frio
-		if (!agent.persona) writeLast({ agent: agent.name, ...(model ? { model } : {}), ...(effort ? { effort } : {}) }); // a persona volta pela sessão dela, não vira o "último usado"
+		if (!agent.persona) { // a persona volta pela sessão dela, não vira o "último usado"
+			writeLast({ agent: agent.name, ...(model ? { model } : {}), ...(effort ? { effort } : {}) });
+			remember({ agent: agent.name, ...(model ? { model } : {}), ...(effort ? { effort } : {}) });
+		}
 		(globalThis as any).__pinkExternalAgent = { name: active.agent.name, model: active.agent.model, effort: active.agent.effort }; // rótulo da caixa (pink-ui)
 		(globalThis as any).__pinkLink = undefined; // o "sem cota" era do agente anterior (owner 2026-11-29: ficava depois de trocar)
 		ctx.ui?.setStatus?.(STATUS, `${t("agente", "agente", "agent")}: ${label(active.agent)}`);
@@ -1319,6 +1365,7 @@ const settle = () => {
 				const was = active?.agent.name;
 				stop(ctx);
 				writeLast(undefined); // reabrir o Pink volta ao modelo logado
+				remember(null);
 				ctx.ui?.notify?.(was ? t(`Voltou ao Pink (${was} desligado).`, `Volviste a Pink (${was} apagado).`, `Back to Pink (${was} off).`) : t("Nenhum agente ligado.", "Ningún agente encendido.", "No agent on."), "info");
 				return;
 			}
@@ -1333,6 +1380,7 @@ const settle = () => {
 					const was = active?.agent.name;
 					stop(ctx);
 					writeLast(undefined);
+					remember(null);
 					return ctx.ui?.notify?.(t(`Voltou ao Pink (${was} desligado).`, `Volviste a Pink (${was} apagado).`, `Back to Pink (${was} off).`), "info");
 				}
 			}
@@ -1378,6 +1426,7 @@ const settle = () => {
 			if (!levels.includes(level)) return unknown(ctx, "/esforco", level, levels.map((value) => ({ value })));
 			if (active !== current) return; // trocaram ou desligaram o agente com o menu aberto
 			current.agent = { ...current.agent, effort: level };
+			if (!current.agent.persona) remember({ agent: name, ...(current.agent.model ? { model: current.agent.model } : {}), effort: level });
 			(globalThis as any).__pinkExternalAgent = { name, model: current.agent.model, effort: level };
 			ctx.ui?.setStatus?.(STATUS, `${t("agente", "agente", "agent")}: ${label(current.agent)}`);
 			ctx.ui?.notify?.(t(`Esforço do ${name}: ${level}. Vale a partir da próxima mensagem, na mesma conversa.`, `Esfuerzo de ${name}: ${level}. Vale desde el próximo mensaje, en la misma conversación.`, `${name} effort: ${level}. Applies from the next message, same conversation.`), "info");
@@ -1408,10 +1457,10 @@ const settle = () => {
 	// volta ao modelo do Pink; com o agente trabalhando, ele termina primeiro (owner 2026-12-11: trocar não cancela) e a fila
 	// vai para o modelo do Pink
 	const backToPink = (ctx: any) => {
-		if (!active) return;
+		if (!active) return void remember(null);
 		const current = active;
 		const was = current.agent.name;
-		const done = () => ctx?.ui?.notify?.(t(`Voltou ao Pink (${was} desligado).`, `Volviste a Pink (${was} apagado).`, `Back to Pink (${was} off).`), "info");
+		const done = () => (remember(null), ctx?.ui?.notify?.(t(`Voltou ao Pink (${was} desligado).`, `Volviste a Pink (${was} apagado).`, `Back to Pink (${was} off).`), "info"));
 		if (current.controller) {
 			current.pendingSwitch = async () => (stop(ctx), done());
 			return void ctx?.ui?.notify?.(t(`${was} termina o que está fazendo e depois o Pink assume.`, `${was} termina lo que está haciendo y luego Pink sigue.`, `${was} finishes the current run, then Pink takes over.`), "info");
@@ -1523,22 +1572,20 @@ const settle = () => {
 		const crashed = process.env.PINK_CRASH_REOPEN === "1";
 		delete process.env.PINK_CRASH_REOPEN; // só esta abertura; filhos e /new não herdam
 		if (!active && ctx?.hasUI && ctx?.mode === "tui" && ["startup", "reload"].includes(event?.reason) && !process.argv.includes("--model")) {
-			const last = readLast();
+			const own = sessionChoice(ctx.sessionManager?.getBranch?.());
+			const last = own === undefined ? readLast() : own;
 			const agent = last && list().find((item) => item.name === last.agent);
 			if (agent) {
 				await activate(agent, last!.model ?? "", last!.effort ?? "", ctx, true);
 				void syncFromAgent(ctx);
-			}
-		}
+			} else if (own === undefined && !last) remember(null); // nasceu no modelo logado: outra sessão não muda isso depois
+		} else if (event?.reason === "new") remember(null);
 		if (!crashed) return;
-		// o mux reabriu depois de uma queda (owner 2026-11-29: "a sessão tem que voltar ao que estava fazendo"): o pedido
-		// cortado volta uma vez, com a ordem de conferir o feito; auto = o vigia não insiste se travar de novo
+		// o mux reabriu depois de uma queda: o dono decidiu que o pedido cortado não é reenviado sozinho, só avisado
 		const branch = ctx?.sessionManager?.getBranch?.();
 		const ask = active ? interruptedAsk(branch, active.agent.name) : interruptedNative(branch);
-		if (!ask?.trim()) return; // pedido vazio: nada a retomar
-		ctx?.ui?.notify?.(t("O Pink caiu no meio do pedido e reabriu: retomando de onde parou.", "Pink se cayó en medio del pedido y reabrió: retomando desde donde quedó.", "Pink crashed mid-request and reopened: resuming where it stopped."), "warning");
-		if (active) void send(resumeText(ask, true), ctx, true);
-		else pink.sendUserMessage?.(resumeText(ask, true));
+		if (!ask?.trim()) return; // pedido vazio: nada foi interrompido
+		ctx?.ui?.notify?.(t("O Pink caiu no meio de um pedido e reabriu. Mande \"continue\" para seguir.", "Pink se cayó en medio de un pedido y reabrió. Envía \"continúa\" para seguir.", "Pink crashed mid-request and reopened. Send \"continue\" to carry on."), "warning");
 	});
 
 	pink.on("session_shutdown", () => {

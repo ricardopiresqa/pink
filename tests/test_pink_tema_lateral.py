@@ -58,3 +58,32 @@ def test_o_que_pink_ui_emite_e_lido_pelo_mux(obs: dict) -> None:
     assert obs["emitido"] == "pink-theme=22aa44,888888,333333,101820,ff0000,dark"
     assert obs["emitidoLido"] == {"accent": "22aa44", "muted": "888888", "border": "333333", "bg": "101820", "error": "ff0000", "appearance": "dark"}
     assert obs["emitidoPaleta"] == "38;2;34;170;68"
+
+
+@pytest.mark.parametrize(("sufixo", "indice", "sgr"), [
+    (",5", 5, "35"), (",13", 13, "95"), (",200", 200, "38;5;200"),
+    ("", None, "38;2;34;170;68"), (",0", 0, "30"), (",255", 255, "38;5;255"),
+])
+def test_indice_do_sinal_define_a_cor_da_lateral(tmp_path, sufixo, indice, sgr):
+    """Dado um sinal de tema; quando o mux o lê; então usa o índice ou RGB na lateral."""
+    script = """
+import { pathToFileURL } from 'node:url';
+const mux = await import(pathToFileURL(process.argv[2]).href);
+const theme = mux.themeSignal('pink-theme=22aa44,888888,333333,101820,ff0000,dark' + process.argv[3]);
+console.log(JSON.stringify({index: theme.index ?? null, pink: mux.sidebarPalette(theme).pink}));
+"""
+    run = subprocess.run(["node", "--input-type=module", "-e", script, "driver", str(ROOT / "mux" / "pink.mjs"), sufixo],
+                         cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", timeout=30, check=True)
+    assert json.loads(run.stdout) == {"index": indice, "pink": sgr}
+
+
+def test_indice_256_e_rejeitado(tmp_path):
+    """Dado índice 256; quando o mux lê o sinal; então rejeita o tema inteiro."""
+    script = """
+import { pathToFileURL } from 'node:url';
+const {themeSignal} = await import(pathToFileURL(process.argv[2]).href);
+console.log(JSON.stringify(themeSignal('pink-theme=22aa44,888888,333333,101820,ff0000,dark,256') === undefined));
+"""
+    run = subprocess.run(["node", "--input-type=module", "-e", script, "driver", str(ROOT / "mux" / "pink.mjs")],
+                         cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", timeout=30, check=True)
+    assert json.loads(run.stdout) is True

@@ -131,7 +131,7 @@ def test_supervisor_so_adiciona_relatorio_se_ainda_nao_tem_fonte() -> None:
     texto = MUX.read_text(encoding="utf-8")
     # cada opção só entra se o execArgv ainda não a tem (--report-directory do usuário não fica duplicado)
     assert 'has("--report-on-fatalerror") ? [] : ["--report-on-fatalerror", ...(has("--report-directory") ? [] : [`--report-directory=${reportDir}`])]' in texto
-    assert "[...process.execArgv, ...report, process.argv[1], ...args]" in texto
+    assert "[...process.execArgv, ...guard, ...report, process.argv[1], ...args]" in texto
     assert "[...process.execArgv, CLI, ...args]" in texto
 
 

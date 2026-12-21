@@ -74,3 +74,41 @@ def test_a3_ctx_velho_nao_envia_o_tema(obs: dict) -> None:
 
 def test_a3_controle_com_ctx_vivo_envia_o_tema_para_o_teste_nao_passar_por_vazio() -> None:
     assert _run("controle")["controleEnvia"] is True
+
+
+def test_accent_ansi_e_enviado_com_indice_e_truecolor_sem_indice(tmp_path):
+    """Dado um accent ANSI ou RGB; quando a sessão inicia; então o sinal preserva índice e cor."""
+    script = r"""
+import { pathToFileURL } from 'node:url';
+const ui = await import(pathToFileURL(process.argv[1]).href);
+const mux = await import(pathToFileURL(process.argv[2]).href);
+const colors = ['\x1b[35m', '\x1b[95m', '\x1b[38;5;200m', '\x1b[38;2;34;170;68m'];
+let accent = colors[0];
+const theme = {appearance: 'dark', getFgAnsi: name => name === 'accent' ? accent : '', getBgAnsi: () => ''};
+const handlers = {};
+const pink = new Proxy({on: (event, fn) => ((handlers[event] ??= []).push(fn)), exec: async () => ({stdout: ''})},
+                       {get: (obj, key) => key in obj ? obj[key] : () => undefined});
+const ctx = {cwd: process.cwd(), hasUI: false, ui: new Proxy({theme}, {get: (obj, key) => key in obj ? obj[key] : () => undefined})};
+const captured = [], original = process.stdout.write, tty = process.stdout.isTTY;
+process.env.PINK_MUX_CHILD = '1';
+process.stdout.write = text => (captured.push(String(text)), true);
+Object.defineProperty(process.stdout, 'isTTY', {value: true, configurable: true});
+ui.install(pink, ctx, {CustomEditor: class {}, SessionManager: class {}, version: 'test'});
+for (accent of colors) {
+  for (const fn of handlers.session_start ?? []) await fn({}, ctx);
+  await new Promise(resolve => setTimeout(resolve, 250));
+}
+process.stdout.write = original;
+Object.defineProperty(process.stdout, 'isTTY', {value: tty, configurable: true});
+const signals = captured.flatMap(text => [...text.matchAll(/\x1b\]9;(pink-theme=[^\x07]*)\x07/g)].map(m => m[1]));
+console.log(JSON.stringify(signals.map(signal => {const t = mux.themeSignal(signal); return [t.accent, t.index ?? null, mux.sidebarPalette(t).pink]})));
+"""
+    env = {k: v for k, v in os.environ.items() if k not in ("PINK_SUBAGENT", "PINK_MUX_CHILD")}
+    env.setdefault("PINK_DEPS_DIR", r"C:\Users\rixar\.thoth\pink\node_modules")
+    run = subprocess.run(["node", "--no-deprecation", "--input-type=module", "-e", script,
+                          str(ROOT / "extensions" / "pink-ui.ts"), str(ROOT / "mux" / "pink.mjs")],
+                         cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8", timeout=30, check=True)
+    assert json.loads(run.stdout) == [
+        ["bc3fbc", 5, "35"], ["d670d6", 13, "95"], ["ff00d7", 200, "38;5;200"],
+        ["22aa44", None, "38;2;34;170;68"],
+    ]
