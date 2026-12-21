@@ -362,20 +362,25 @@ def test_round4_nova_sessao_lista_so_as_que_nao_estao_abertas(cli: Path, fake_pr
     sys.path[:0] = [str(Path(__file__).resolve().parent)]
     from f50_tui_probe import run_tui
 
-    write_models(tmp_path, fake_provider)
-    (tmp_path / ".pink" / "agent" / "settings.json").write_text(json.dumps({"defaultProvider": "fake", "defaultModel": "ok"}), encoding="utf-8")
-    old = tmp_path / "antiga"
-    old.mkdir()
-    (tmp_path / "outra").mkdir()
-    saved = tmp_path / ".pink" / "agent" / "sessions" / "--antiga--" / "2026-11-14T10-00-00-000Z_5f0c2d4e-1111-4222-8333-944455556666.jsonl"
-    saved.parent.mkdir(parents=True)
-    saved.write_text(
-        json.dumps({"type": "session", "version": 3, "id": "5f0c2d4e-1111-4222-8333-944455556666", "timestamp": "2026-11-14T10:00:00.000Z", "cwd": str(old)}) + "\n"
-        + json.dumps({"type": "message", "id": "a1b2c3d4", "parentId": None, "timestamp": "2026-11-14T10:00:01.000Z", "message": {"role": "user", "content": [{"type": "text", "text": "conversa antiga"}], "timestamp": 1763114401000}}) + "\n",
-        encoding="utf-8",
-    )
-    future = time.time() + 86400
-    os.utime(saved, (future, future))
+    def casa(nome: str) -> Path:
+        # cada rodada tem a sua casa: a conversa "oi pink" de uma rodada não entra no seletor da outra
+        home = tmp_path / nome
+        write_models(home, fake_provider)
+        (home / ".pink" / "agent" / "settings.json").parent.mkdir(parents=True, exist_ok=True)
+        (home / ".pink" / "agent" / "settings.json").write_text(json.dumps({"defaultProvider": "fake", "defaultModel": "ok"}), encoding="utf-8")
+        old = home / "antiga"
+        old.mkdir()
+        (home / "outra").mkdir()
+        saved = home / ".pink" / "agent" / "sessions" / "--antiga--" / "2026-11-14T10-00-00-000Z_5f0c2d4e-1111-4222-8333-944455556666.jsonl"
+        saved.parent.mkdir(parents=True)
+        saved.write_text(
+            json.dumps({"type": "session", "version": 3, "id": "5f0c2d4e-1111-4222-8333-944455556666", "timestamp": "2026-11-14T10:00:00.000Z", "cwd": str(old)}) + "\n"
+            + json.dumps({"type": "message", "id": "a1b2c3d4", "parentId": None, "timestamp": "2026-11-14T10:00:01.000Z", "message": {"role": "user", "content": [{"type": "text", "text": "conversa antiga"}], "timestamp": 1763114401000}}) + "\n",
+            encoding="utf-8",
+        )
+        future = time.time() + 86400  # no futuro: não conta como aberta (IN_USE_MS)
+        os.utime(saved, (future, future))
+        return home
 
     def click(x: int, y: int) -> str:
         return f"\x1b[<0;{x};{y}M\x1b[<0;{x};{y}m"
@@ -383,13 +388,17 @@ def test_round4_nova_sessao_lista_so_as_que_nao_estao_abertas(cli: Path, fake_pr
     right = lambda screen: "\n".join(line[29:] for line in screen)  # noqa: E731 - à direita da lateral (28 colunas)
     open_one = [("\r", 5.0), ("oi pink", 1.0), ("\r", 6.0)]  # uma sessão aberta; 6 s: a resposta termina antes do clique
     # a linha do "+" depende da altura do cartão na lateral (1.0.116 mudou a altura): acha na tela antes de clicar
-    base = run_tui(cli_mux(cli), tmp_path, [(None, 7.0)] + open_one, columns=140, rows=36)[-1]
+    base = run_tui(cli_mux(cli), casa("base"), [(None, 7.0)] + open_one, columns=140, rows=36)[-1]
     linha_mais = next(i for i, line in enumerate(base) if "+ nova sessão" in line[:29]) + 1  # linha base 1, como o SGR
-    picker = run_tui(cli_mux(cli), tmp_path, [(None, 7.0)] + open_one + [(click(5, linha_mais), 8.0)], columns=140, rows=36)[-1]
+    home_a = casa("a")
+    picker = run_tui(cli_mux(cli), home_a, [(None, 7.0)] + open_one + [(click(5, linha_mais), 8.0)], columns=140, rows=36)[-1]
     assert "conversa antiga" in right(picker), right(picker)  # a salva aparece
     assert "oi pink" not in right(picker), right(picker)  # a aberta não aparece no seletor
     row = next(i for i, line in enumerate(picker) if "conversa antiga" in line[29:]) + 1  # linha base 1 do título
-    opened = run_tui(cli_mux(cli), tmp_path, [(None, 7.0)] + open_one + [(click(35, row), 12.0)], columns=140, rows=36)[-1]
+    home_b = casa("b")
+    opened = run_tui(cli_mux(cli), home_b, [(None, 7.0)] + open_one + [(click(5, linha_mais), 8.0), (click(35, row), 12.0)], columns=140, rows=36)[-1]
+    assert "Nova sessão" in right(picker), right(picker)  # título do seletor
+    assert "Nova sessão" not in right(opened), right(opened)  # o seletor fechou: o texto abaixo é da conversa, não da lista
     assert "conversa antiga" in right(opened), right(opened)  # o clique em resume:0 abriu a salva
 
 
