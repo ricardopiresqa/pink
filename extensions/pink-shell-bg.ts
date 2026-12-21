@@ -45,7 +45,7 @@ const muxWrite = (text: string) => {
 };
 
 export const BACKGROUND_GUIDELINE =
-	"Set run_in_background: true for commands that run long or never end (dev servers, watchers, long builds or test suites): you get an id at once and the result arrives later as a message. Do not poll or sleep waiting for it; use background_watch to be told when a line appears (for example a server's ready line), background_output to peek and background_stop to end it. To wait for a pattern in a log file, run a background command that ends when it appears (bash: tail -n0 -F file | grep -m1 'pattern'; PowerShell: Get-Content file -Wait -Tail 0 | Select-String 'pattern' | Select-Object -First 1).";
+	"Set run_in_background: true for commands that run long or never end (dev servers, watchers, long builds or test suites): you get an id at once and the result arrives later as a message. A background command has no automatic time limit unless you pass timeout (the 120 s default applies only to foreground runs). Do not poll or sleep waiting for it; use background_watch to be told when a line appears (for example a server's ready line), background_output to peek and background_stop to end it. To wait for a pattern in a log file, run a background command that ends when it appears (bash: tail -n0 -F file | grep -m1 'pattern'; PowerShell: Get-Content file -Wait -Tail 0 | Select-String 'pattern' | Select-Object -First 1).";
 
 export function createShellJobs(pink: any, { now = Date.now, write = muxWrite } = {}) {
 	const jobs = new Map<number, Job>();
@@ -245,7 +245,7 @@ export function withBackground(base: any, make: (cwd: string, trusted: boolean) 
 		...base,
 		parameters: Type.Object({
 			...base.parameters.properties,
-			run_in_background: Type.Optional(Type.Boolean({ description: "Run in the background: returns at once with an id; the result arrives later as a message. For long or endless commands." })),
+			run_in_background: Type.Optional(Type.Boolean({ description: "Run in the background: returns at once with an id; the result arrives later as a message. For long or endless commands. No automatic time limit unless timeout is passed." })),
 		}),
 		promptGuidelines: [...(base.promptGuidelines ?? []), BACKGROUND_GUIDELINE],
 		async execute(toolCallId: string, params: any, signal: AbortSignal, onUpdate: any, ctx: any) {
@@ -255,7 +255,8 @@ export function withBackground(base: any, make: (cwd: string, trusted: boolean) 
 			// sem tela (pink -p) não há quem receba o aviso depois: recusa em vez de rodar na frente um servidor que nunca acaba
 			if (!ctx?.hasUI)
 				return { content: [{ type: "text", text: t("run_in_background só funciona na sessão interativa. Rode sem ele apenas se o comando terminar sozinho.", "run_in_background solo funciona en la sesión interactiva. Ejecútalo sin él solo si el comando termina solo.", "run_in_background only works in the interactive session. Run without it only if the command ends by itself.") }], details: undefined, isError: true };
-			const started = jobs.start(shell, tool, toolCallId, rest, ctx);
+			// sem timeout o bundle corta em 120 s; em segundo plano isso mata servidores e watchers. 2147483 s é o maior valor que o setTimeout aceita (×1000 ms)
+			const started = jobs.start(shell, tool, toolCallId, { ...rest, timeout: rest.timeout ?? 2147483 }, ctx);
 			return { content: [{ type: "text", text: started.text }], details: undefined, isError: started.error };
 		},
 	};
