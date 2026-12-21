@@ -4,7 +4,7 @@
   "package_json": {
     "set": {
       "name": "@thothdev/pink",
-      "version": "1.0.119",
+      "version": "1.0.120",
       "description": "Open-source AI coding agent for the terminal that also drives Claude Code, Codex, OpenCode and other agents, with parallel sessions, visible plan and changes, and real undo.",
       "keywords": ["ai", "ai-agent", "ai-coding", "coding-agent", "coding-assistant", "agentic-ai", "llm", "cli", "tui", "terminal", "developer-tools", "claude-code", "codex", "opencode", "gemini", "qwen", "mcp", "multi-agent"],
       "homepage": "https://pink.thothdev.ia.br",
@@ -3058,6 +3058,34 @@
       "file": "dist/bundle/chunks/chunk-T726RZZU.js",
       "find": "this.setCursorCol(result.cursorCol),this.cancelAutocomplete(),this.onChange?.(this.getText())},",
       "replace": "this.setCursorCol(result.cursorCol),this.cancelAutocomplete(),this.onChange?.(this.getText()),/^\\/[^\\s/]+ $/.test(this.state.lines[this.state.cursorLine]??\"\")&&this.tryTriggerAutocomplete()},",
+      "count": 1
+    },
+    {
+      "id": "autocomplete-stale-enter-sends",
+      "file": "dist/bundle/chunks/chunk-T726RZZU.js",
+      "find": "if(kb.matches(data,\"tui.select.confirm\")){let selected=this.autocompleteList.getSelectedItem();",
+      "replace": "if(kb.matches(data,\"tui.select.confirm\")&&this.pinkEnterSends())this.cancelAutocomplete();else if(kb.matches(data,\"tui.select.confirm\")){let selected=this.autocompleteList.getSelectedItem();",
+      "count": 1
+    },
+    {
+      "id": "autocomplete-stale-tab-waits",
+      "file": "dist/bundle/chunks/chunk-T726RZZU.js",
+      "find": "if(kb.matches(data,\"tui.input.tab\")){let selected=this.autocompleteList.getSelectedItem();",
+      "replace": "if(kb.matches(data,\"tui.input.tab\")){if(this.pinkAutocompleteStale())return;let selected=this.autocompleteList.getSelectedItem();",
+      "count": 1
+    },
+    {
+      "id": "autocomplete-stale-record-and-check",
+      "file": "dist/bundle/chunks/chunk-T726RZZU.js",
+      "find": "this.autocompleteState=state}cancelAutocompleteRequest(){",
+      "replace": "this.autocompleteState=state,this.autocompleteBeforeCursor=(this.state.lines[this.state.cursorLine]||\"\").slice(0,this.state.cursorCol)}pinkAutocompleteStale(){let l=this.state.lines[this.state.cursorLine]||\"\";return!!this.autocompleteList&&l.startsWith(\"/\")&&l.slice(0,this.state.cursorCol)!==this.autocompleteBeforeCursor}pinkEnterSends(){let s=this.autocompleteList?.getSelectedItem?.();return this.pinkAutocompleteStale()||!!s&&(this.state.lines[this.state.cursorLine]||\"\").startsWith(\"/\")&&s.value===this.autocompletePrefix}cancelAutocompleteRequest(){",
+      "count": 1
+    },
+    {
+      "id": "autocomplete-stale-click-waits",
+      "file": "dist/bundle/chunks/chunk-T726RZZU.js",
+      "find": "list.onSelect=selected=>{if(!this.autocompleteProvider)return;",
+      "replace": "list.onSelect=selected=>{if(!this.autocompleteProvider||this.pinkAutocompleteStale())return;",
       "count": 1
     },
     {

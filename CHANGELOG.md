@@ -3,6 +3,10 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.120] - 2026-12-21
+
+- Enter com a lista de sugestões velha: se você digitou mais depois de a lista aparecer (por exemplo `/agente opencode fake/modelo` com o agente lento), o Enter agora envia o que está na caixa, em vez de trocar o texto pelo item da lista e perder o comando. Se a lista está em dia e o item já está completo (`/agente opencode fake/modelo`), o Enter também envia, em vez de só completar. Com a lista velha, Tab e clique não aplicam nada e a busca segue. Menções com `@` numa mensagem comum não mudam.
+
 ## [1.0.119] - 2026-12-21
 
 - Comandos do modelo em segundo plano (bash e PowerShell) sem `timeout` não têm mais limite automático: rodam até acabar ou até ser parados. Corrige a 1.0.118, que cortava dev servers e watchers aos 120 segundos. Com `timeout`, vale o valor que você passou. O limite de 120 segundos em primeiro plano já valia para o PowerShell desde a 1.0.118, o que as notas daquela versão não citavam. O `!` digitado por você não muda.

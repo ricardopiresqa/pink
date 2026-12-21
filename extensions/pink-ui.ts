@@ -1509,7 +1509,7 @@ export function install(pink, ctx, { CustomEditor, SessionManager, version = "",
 			const step = matchesKey?.(data, "alt+up") ? -1 : matchesKey?.(data, "alt+down") ? 1 : 0;
 			if (step && !this.pinkKeys?.matches?.(data, "app.message.dequeue")) return void openNeighbour(step);
 			// Enter e ctrl+enter enviam a caixa: a gravação do ditado para antes, e a transcrição que chegar depois não põe o texto de volta
-			if ((matchesKey?.(data, "enter") || data === "\r" || matchesKey?.(data, "ctrl+enter")) && String(this.getText?.() ?? "").trim() && !(Number(this.renderedAutocompleteHeight) > 0)) globalThis.__pinkMicrofone?.abandon?.();
+			if ((matchesKey?.(data, "enter") || data === "\r" || matchesKey?.(data, "ctrl+enter")) && String(this.getText?.() ?? "").trim() && !(Number(this.renderedAutocompleteHeight) > 0 && !this.pinkEnterSends?.())) globalThis.__pinkMicrofone?.abandon?.();
 			// ctrl+enter: com o /agente trabalhando, envia na hora (pink-agente); no Pink, é o Enter, que já entra no meio
 			if (matchesKey?.(data, "ctrl+enter")) {
 				const text = String(this.getText?.() ?? "");
