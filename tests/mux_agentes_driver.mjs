@@ -30,19 +30,16 @@ out.sig = {
 // 2. lateral: grupo de agentes depois das sessões normais; hits com o índice original
 const sess = (title, extra = {}) => ({ title, cwd: "C:/projetos/app", file: `${title.replace(/\W/g, "")}.jsonl`, started: 0, ...extra });
 const sessions = [sess("pink - alfa"), sess("pink - agente", { agent: "revisor" }), sess("pink - beta")];
-const side = mux.sidebar({ sessions, active: 0, width: mux.sidebarWidth(140), rows: 30 });
-const text = side.lines.map(strip);
-out.groupTitleIdx = text.findIndex((line) => line.includes("SESSÕES DE AGENTES"));
-const at = (word) => text.findIndex((line) => line.includes(word));
-out.normalFirst = at("alfa") > 0 && at("alfa") < at("beta") && at("beta") < at("SESSÕES DE AGENTES");
-out.agentAfterNormal = at("SESSÕES DE AGENTES") > at("beta") && at("agente") > at("SESSÕES DE AGENTES");
-out.hitsAgentSelect = side.hits.filter((h) => h.action === "select:1").length > 0;
-out.hitsAgentClose = side.hits.some((h) => h.action === "close:1");
-const plainSide = mux.sidebar({ sessions: [sess("pink - a"), sess("pink - b")], active: 0, width: mux.sidebarWidth(140), rows: 30 });
-out.noAgentsTitle = plainSide.lines.map(strip).some((line) => line.includes("SESSÕES DE AGENTES"));
-const compact = mux.sidebar({ sessions, active: 0, width: mux.sidebarWidth(50), rows: 30 });
-out.compactAg = compact.lines.map(strip).some((line) => line.includes(" Ag"));
-
+// abas: principais, depois um separador (undefined) e as de agente; hits com o indice original da sessao
+const ordem = (active) => mux.tabOrder(sessions, active).items;
+out.normalFirst = ordem(0).indexOf(0) < ordem(0).indexOf(2);
+out.agentAfterNormal = ordem(0).indexOf(1) > ordem(0).indexOf(2) && ordem(0).includes(undefined);
+const side = mux.tabBand({ sessions, active: 0, width: 140, rows: 2 });
+const sideAg = mux.tabBand({ sessions, active: 1, width: 140, rows: 2 });
+out.hitsAgentSelect = side.hits.some((h) => h.action === "select:1");
+out.hitsAgentClose = sideAg.hits.some((h) => h.action === "close:1") && !side.hits.some((h) => h.action === "close:1");
+const plainItems = mux.tabOrder([sess("pink - a"), sess("pink - b")], 0).items;
+out.noAgentsSeparator = !plainItems.includes(undefined);
 // 3. lista salva: restauração devolve .agent; agente inválido sai pelo mesmo regex na reabertura
 const dirCwd = path.join(scratch, "pasta");
 fs.mkdirSync(dirCwd, { recursive: true });

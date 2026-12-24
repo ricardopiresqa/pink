@@ -172,24 +172,29 @@ out.goal = {
 	notMet: verdict("META NÃO ATINGIDA: <o que falta>.")?.met,
 };
 
-// 6) lateral do mux (1.0.98): o erro que chega sobe (surface, como o handler de program ao mudar o estado); ver tira só o destaque e a posição fica
-const s = { attention: false, exited: false, program: { state: "error" } };
-mux.surface(s);
-out.muxBefore = mux.surfacedAt(s);
-mux.markSeen(s);
-out.muxSeen = mux.surfacedAt(s); // igual ao muxBefore: ver não muda a posição
-out.muxAttentionSeen = s.attention; // false: o destaque saiu
-out.muxIcon = mux.icon(s, 0);
-s.program = { state: "blocked" };
-s.seenState = undefined; // o estado mudou: o handler do mux sobe de novo
-mux.surface(s);
-out.muxNewBlock = mux.surfacedAt(s);
-mux.markSeen(s);
-out.muxBlockedSeenWaits = mux.waitsForYou({ ...s, attention: false });
-out.muxBlockedSeen = mux.surfacedAt(s);
-s.attention = true; // um sino novo: sobe acima da posição anterior
-mux.surface(s);
-out.muxBell = mux.surfacedAt(s);
+// 6) faixa de abas (1.0.122+): a ordem é fixa (criterio 4); erro não sobe a aba; ver tira só o destaque; bloqueio segue esperando
+const ordem = (sessions) => mux.tabBand({ sessions, active: 0, width: 80, rows: 2 }).lines.map((l) => l.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")).join("\n");
+const a = { title: "", attention: false, exited: false, program: { state: "idle" } };
+const b = { title: "", attention: false, exited: false, program: { state: "idle" } };
+// a faixa mostra "Sessão N" (o title nao aparece aqui): a ordem e a posicao de cada aba
+const ord = (sessions) => { const t = ordem(sessions); return [t.indexOf("Sessão 1"), t.indexOf("Sessão 2")]; };
+const antes = ord([a, b]);
+b.program = { state: "error" }; b.attention = true;
+const depois = ord([a, b]);
+out.muxOrdemFixaComErro = antes[0] >= 0 && antes[0] < antes[1] && depois[0] >= 0 && depois[0] < depois[1] && antes[0] === depois[0] && antes[1] === depois[1];
+out.muxBefore = mux.waitsForYou(b); // erro novo: a aba pede atenção
+mux.markSeen(b);
+out.muxAttentionSeen = b.attention; // false: o destaque saiu
+out.muxSeen = mux.waitsForYou(b); // ver tirou o destaque, então não espera mais
+out.muxIcon = mux.icon(b, 0);
+b.program = { state: "blocked" };
+b.attention = false;
+out.muxNewBlock = mux.waitsForYou(b); // bloqueio novo: volta a esperar por você
+mux.markSeen(b);
+out.muxBlockedSeenWaits = mux.waitsForYou(b); // bloqueado segue mostrando a pergunta pendente
+out.muxBlockedSeen = ord([a, b])[1] > ord([a, b])[0]; // ordem fixa mesmo com bloqueio
+b.attention = true; // um sino novo
+out.muxBell = mux.waitsForYou(b);
 
 // 7) prazo da meta no meio da rodada: se o ctx lançar, o agente externo ainda é abortado (A7)
 {

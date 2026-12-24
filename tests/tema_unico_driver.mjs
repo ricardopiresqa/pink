@@ -40,7 +40,7 @@ const TRECHO_ABRIR = trecho("const here = sessions.findIndex", "out.write(`\\x1b
 
 // fábrica: o corpo é o do mux (estado + OSC + lateral + abertura); só as dependências vêm de fora
 const fabricaSrc = (estado) => `"use strict";
-const { mkdtempSync, writeFileSync, renameSync, unlinkSync, rmSync, utimesSync, randomBytes, logMux, setTimeout, clearTimeout, themeRunBase, themeChoiceSignal, nextThemeState, recolherTemasAntigos, restringirAcl, path, sidebarPalette, sessions, samePath, select, open, runPlain, argv, existsSync } = deps;
+const { mkdtempSync, writeFileSync, renameSync, unlinkSync, rmSync, utimesSync, randomBytes, logMux, setTimeout, clearTimeout, themeRunBase, themeChoiceSignal, nextThemeState, recolherTemasAntigos, restringirAcl, quitSignal, path, sidebarPalette, sessions, samePath, select, open, runPlain, argv, existsSync } = deps;
 ${estado}
 const oscHandler = (data) => {
 ${TRECHO_OSC}
@@ -98,7 +98,7 @@ const criaMux = (opt = {}) => {
 		mkdtempSync: fs.mkdtempSync, writeFileSync: fs.writeFileSync, renameSync: renameFake, unlinkSync: fs.unlinkSync, rmSync: rmFake, utimesSync: fs.utimesSync,
 		randomBytes: opt.aleatorio ?? randomBytes, logMux: (t) => { logs.push(t); todosLogs.push(t); }, setTimeout: relogio.set, clearTimeout: relogio.clear,
 		themeRunBase: mux.themeRunBase, themeChoiceSignal: mux.themeChoiceSignal, nextThemeState: mux.nextThemeState,
-		recolherTemasAntigos: mux.recolherTemasAntigos, restringirAcl: mux.restringirAcl, path,
+		recolherTemasAntigos: mux.recolherTemasAntigos, restringirAcl: mux.restringirAcl, quitSignal: mux.quitSignal, path,
 		sidebarPalette: opt.sidebar ?? ((t) => ({ tema: t })), sessions: opt.sessions ?? [], samePath, select: () => {},
 		open: opt.open ?? (() => {}), runPlain: opt.runPlain ?? (() => "PLAIN"), argv: [], existsSync: fs.existsSync,
 	});

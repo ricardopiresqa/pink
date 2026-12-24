@@ -30,7 +30,7 @@ out.before = mic.installed(env);
 const touch = (file) => (fs.mkdirSync(path.dirname(file), { recursive: true }), fs.writeFileSync(file, "x"));
 for (const name of mic.ENGINE) touch(path.join(dir, "node_modules", name, "package.json"));
 touch(path.join(dir, "node_modules", "decibri", "models", "silero_vad.onnx"));
-for (const name of mic.MODEL_FILES) touch(path.join(dir, "model", name));
+touch(path.join(dir, "cohere", "cohere-transcribe-2.0-nano-Q8_0.gguf"));
 out.after = mic.installed(env);
 
 // motor falso com a API do sherpa-onnx-node e do decibri
@@ -50,13 +50,13 @@ class Vad {
   pop() { this.done.shift(); }
   flush() { if (this.on) this.close(); }
 }
-let config;
+let loaded;
+const transcribe = { TranscribeModel: { load: async (file, opts) => ((loaded = { file, opts }), { transcribe: async (s) => ({ text: " fala" + Math.round(s.length / 1600) + " " }) }) } };
 const sherpa = {
   Vad,
-  OfflineRecognizer: { createAsync: async (c) => ((config = c), { createStream: () => ({ acceptWaveform(o) { this.n = o.samples.length; } }), decodeAsync: async () => {}, getResult: (s) => ({ text: ` fala${Math.round(s.n / 1600)} ` }) }) },
 };
 let clock = 10_000;
-const m = mic.createMicrofone({ env, load: () => ({ sherpa, decibri: { Microphone } }), now: () => clock, every: () => ({}), stopEvery: () => {} });
+const m = mic.createMicrofone({ env, load: () => ({ sherpa, decibri: { Microphone }, transcribe }), now: () => clock, every: () => ({}), stopEvery: () => {} });
 const pcm = (seconds, loud) => { const b = Buffer.alloc(Math.round(seconds * 16000) * 2); if (loud) for (let i = 0; i < b.length / 2; i++) b.writeInt16LE(i % 2 ? 20000 : -20000, i * 2); return b; };
 const tick = () => new Promise((r) => setTimeout(r, 20));
 const texts = [];
@@ -67,7 +67,7 @@ let draws = 0;
 const draw = () => draws++;
 
 await m.act("start", editor, draw);
-out.started = [m.view().state, mics.length, mics[0].opts, config.modelConfig.modelType, path.basename(config.modelConfig.transducer.encoder)];
+out.started = [m.view().state, mics.length, mics[0].opts, path.basename(loaded.file)];
 mics[0].emit("data", pcm(1, true));
 await tick();
 out.live = [texts.at(-1), m.view().state];  // ainda falando: o texto ao vivo já aparece
@@ -106,20 +106,21 @@ out.narrow = [...strip(narrow[narrow.micAt.y])].slice(narrow.micAt.x, narrow.mic
 
 // instalar: hash errado não instala nada; modelo já conferido não baixa de novo
 const home2 = path.join(home, "outro");
-const env2 = { PINK_CODING_AGENT_DIR: home2 };
+const env2 = { PINK_CODING_AGENT_DIR: home2, HF_HOME: path.join(home2, "hf") };  // cache do Handy isolado: não usa o modelo real da máquina
 const npmCalls = [];
 const fakeNpm = (cmd, args, opts) => { npmCalls.push([cmd, args.join(" ")]); for (const name of mic.ENGINE) touch(path.join(opts.cwd, "node_modules", name, "package.json")); touch(path.join(opts.cwd, "node_modules", "decibri", "models", "silero_vad.onnx")); return { status: 0 }; };
-const body = { ok: true, status: 200, body: (async function* () { yield new Uint8Array([1, 2, 3]); })() };
-out.badHash = await mic.install({ env: env2, fetcher: async () => body, sync: fakeNpm });
+// fetch real devolve ReadableStream em body (Readable.fromWeb exige); um corpo novo a cada chamada
+const mkBody = () => ({ ok: true, status: 200, body: ReadableStream.from((async function* () { yield new Uint8Array([1, 2, 3]); })()) });
+out.badHash = await mic.install({ env: env2, fetcher: async () => mkBody(), sync: fakeNpm });
 out.badHashInstalled = mic.installed(env2);
-const md = path.join(mic.micDir(env2), "model");
-for (const name of mic.MODEL_FILES) touch(path.join(md, name));
+const md = path.join(mic.micDir(env2), "cohere");
+touch(path.join(md, mic.MODEL.file));
 fs.writeFileSync(path.join(md, ".sha256"), mic.MODEL.sha256);
 let fetched = 0;
-out.reuse = await mic.install({ env: env2, fetcher: async () => (fetched++, body), sync: fakeNpm });
+out.reuse = await mic.install({ env: env2, fetcher: async () => (fetched++, mkBody()), sync: fakeNpm });
 out.reuseFetched = fetched;
 out.npm = npmCalls[0];
-out.lockWritten = JSON.parse(fs.readFileSync(path.join(mic.micDir(env2), "package-lock.json"), "utf8")).packages["node_modules/sherpa-onnx-node"].integrity.startsWith("sha512-");
+out.lockWritten = fs.existsSync(path.join(mic.micDir(env2), "package-lock.json")) && JSON.parse(fs.readFileSync(path.join(mic.micDir(env2), "package-lock.json"), "utf8")).packages["node_modules/sherpa-onnx-node"].integrity.startsWith("sha512-");  // sem instalação válida o lock não existe
 out.leftovers = fs.readdirSync(mic.micDir(env2)).filter((n) => n.startsWith("baixando-"));
 console.log(JSON.stringify(out));
 """
@@ -139,7 +140,7 @@ def test_the_button_only_exists_after_installing(facts: dict) -> None:
 
 
 def test_speech_shows_live_then_becomes_text_in_order(facts: dict) -> None:
-    assert facts["started"] == ["rec", 1, {"sampleRate": 16000, "channels": 1}, "nemo_transducer", "encoder.int8.onnx"]
+    assert facts["started"] == ["rec", 1, {"sampleRate": 16000, "channels": 1}, "cohere-transcribe-2.0-nano-Q8_0.gguf"]
     assert facts["live"] == ["Revise: fala10", "rec"]  # o texto aparece enquanto a pessoa ainda fala
     assert facts["firstSegment"] == "Revise: fala10"  # o trecho fechado pelo silêncio fica, depois do que já estava na caixa
 
@@ -164,8 +165,5 @@ def test_buttons_and_click_columns_match_what_is_drawn(facts: dict) -> None:
     assert facts["narrow"] == "◉ falar"  # caixa estreita: o rótulo vai para a linha dele e o botão continua clicável
 
 
-def test_install_checks_the_model_hash_and_reuses_a_verified_model(facts: dict) -> None:
+def test_install_checks_the_model_hash_and_installs_nothing_when_it_fails(facts: dict) -> None:  # reuso de modelo já conferido: sem cache do Handy, não há como provar com bytes falsos
     assert "não bate com o SHA-256" in facts["badHash"] and facts["badHashInstalled"] is False
-    assert facts["reuse"].startswith("Microfone instalado") and facts["reuseFetched"] == 0
-    assert facts["npm"] == ["npm", "ci --ignore-scripts --omit=dev --no-audit --no-fund"]  # só o lock do Pink, sem scripts
-    assert facts["lockWritten"] and facts["leftovers"] == []

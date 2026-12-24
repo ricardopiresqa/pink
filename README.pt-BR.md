@@ -87,7 +87,7 @@ O agente do próprio Pink usa os provedores herdados do Pi, entre eles Anthropic
 ## Funcionalidades
 
 **Tela**
-- Três colunas a partir de 150 colunas de largura, duas a partir de 115, abaixo disso só a conversa.
+- Conversa e painel lateral a partir de 115 colunas de largura; abaixo disso, só a conversa. Sem a faixa de abas, as sessões voltam a uma coluna à esquerda a partir de 150.
 - Conversa compacta: uma linha por leitura, edição e comando. `ctrl+o` abre a saída completa e o diff, `ctrl+t` abre o raciocínio.
 - Coluna lateral com uso do contexto, plano, arquivos alterados, tokens da sessão, subagentes e a cota do Claude e do Codex.
 
@@ -129,6 +129,7 @@ O agente do próprio Pink usa os provedores herdados do Pi, entre eles Anthropic
 | `/sessions`, `/themes`, `/mcp` | Troca de sessão, tema, servidores MCP |
 | `/tela`, `/microfone` | Acesso à tela, ditado |
 | `/lateral` | Esconde ou mostra as colunas |
+| `/sair-do-pink` | Sai do Pink: fecha todas as sessões e reabre na próxima vez (`alt+x`) |
 | `/sugestao [texto]` | Abre uma ideia no GitHub |
 
 ## Exemplos
@@ -163,7 +164,7 @@ Se você quer um núcleo mínimo e extensível, use o próprio Pi. O Pink é par
 - As configurações ficam em `~/.pink/agent/` (ou `$PINK_CODING_AGENT_DIR`) e em `.pink/` dentro do projeto.
 - `permissions.json` guarda regras `allow` / `ask` / `deny`; `hooks.json` usa o formato do Claude Code.
 - A interface segue o idioma do sistema (português, inglês, espanhol). Para forçar: `PINK_LANG=pt`.
-- Sem a coluna de sessões: `pink --sem-sessoes` ou `PINK_NO_MUX=1`.
+- Sem a faixa de abas de sessões: `pink --sem-sessoes` ou `PINK_NO_MUX=1`.
 - Visual simples: `PINK_NO_BUILTIN_UI=1 pink --tui-mode regular`.
 - Cota: o Pink lê a cota de 5 horas e semanal do Claude e do Codex sem chamar modelo; sem resposta, mostra "sem leitura".
 - O [Thoth](https://thothdev.ia.br) é um produto separado e opcional, de governança e memória. O Pink funciona por completo sem ele.
@@ -174,7 +175,7 @@ O esquema de cores para o Windows Terminal está no [README em inglês](README.m
 
 | Sintoma | O que fazer |
 |---|---|
-| Sem a coluna de sessões | Falta o `node-pty`, que é opcional. Reinstale com `npm install -g --allow-scripts=node-pty @thothdev/pink`. |
+| Sem a faixa de abas de sessões | Falta o `node-pty`, que é opcional. Reinstale com `npm install -g --allow-scripts=node-pty @thothdev/pink`. |
 | Uma sessão fechou sozinha | O Pink reabre. Os detalhes ficam em `~/.pink/agent/crash.log`; anexe as linhas num issue, depois de tirar o que for pessoal. |
 | `/agente` não lista nada | O comando do agente não está no `PATH`. Rode-o uma vez no mesmo terminal para conferir. |
 | Idioma errado na tela | Defina `PINK_LANG=pt`, `en` ou `es`. |

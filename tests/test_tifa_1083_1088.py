@@ -218,34 +218,4 @@ def _lateral(caso: str) -> dict:
     return _driver("tifa_sidebar_driver.mjs", str(ROOT))[caso]
 
 
-def test_lateral_altura_de_sobra_mostra_cartao_de_4_linhas_com_respiro() -> None:
-    roomy = _lateral("roomy")
-    linhas = [l["text"] for l in roomy["lines"]]
-    # 1.0.116 (CHANGELOG): horario, ☆ e × subiram para a linha de cima do nome; linha 1 e linha 5 sao respiro
-    assert linhas[1].strip() == "", linhas
-    assert linhas[2].startswith("▌") and linhas[2].rstrip().endswith("☆ ×"), linhas
-    assert "sessao1" in linhas[3] and "pasta1" in linhas[4], linhas
-    assert linhas[5].strip("▌ ") == "", linhas
-    assert all(not l["raw"].count(";m") for l in roomy["lines"]), "codigo de cor com ';' final"
-    hits = roomy["hits"]
-    # 1.0.116: na linha do horario a area de selecionar termina onde comecam ☆ (pin) e × (close)
-    assert {"y": 2, "from": 0, "to": 22, "action": "select:0"} in [{k: h[k] for k in ("y", "from", "to", "action")} for h in hits], hits
-    assert {"y": 2, "from": 22, "to": 26, "action": "pin:0"} in [{k: h[k] for k in ("y", "from", "to", "action")} for h in hits], hits
-    assert {"y": 2, "from": 26, "to": 30, "action": "close:0"} in [{k: h[k] for k in ("y", "from", "to", "action")} for h in hits], hits
-    assert {"y": 5, "from": 0, "to": 30, "action": "select:0"} in [{k: h[k] for k in ("y", "from", "to", "action")} for h in hits], hits
-    assert {"y": 7, "from": 0, "to": 22, "action": "select:1"} in [{k: h[k] for k in ("y", "from", "to", "action")} for h in hits], hits
-    assert {"y": 10, "from": 0, "to": 30, "action": "select:1"} in [{k: h[k] for k in ("y", "from", "to", "action")} for h in hits], hits
 
-
-def test_lateral_altura_menor_cai_para_2_e_depois_1_linha() -> None:
-    tall = _lateral("tall")
-    um = _lateral("um")
-    assert "sessao1" in tall["lines"][3]["text"] and "pasta1" in tall["lines"][4]["text"], tall["lines"][:5]  # 1.0.107: card grande com rolagem
-    assert "sessao1" in um["lines"][2]["text"] and "pasta1" not in "".join(l["text"] for l in um["lines"]), um["lines"]
-    assert len(um["lines"]) == um["rows"], um["rows"]
-
-
-def test_lateral_mais_sessoes_que_linhas_nao_estoura() -> None:
-    muitos = _lateral("muitos")
-    assert len(muitos["lines"]) == muitos["rows"], muitos["rows"]
-    assert "+ nova" in muitos["lines"][-2]["text"] and "sair" in muitos["lines"][-1]["text"], muitos["lines"][-3:]

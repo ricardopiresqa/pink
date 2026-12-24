@@ -301,11 +301,10 @@ def test_criterio_6_clique_em_es_grava_o_arquivo_e_titulo_vira_sesiones(cli: Pat
     write_models(home, fake_provider)
     write_saved(home / ".pink", "en")
     mux = cli.parent.parent / "mux" / "pink.mjs"
-    click_es = "\x1b[<0;24;1M\x1b[<0;24;1m"  # hit lang:es fica na linha 0 da lateral, colunas 22-24 (base 0): clique em x=24 (base 1)
-    screens = run_tui(mux, home, [(None, 7.0), (click_es, 4.0)], columns=140, rows=36)
-    assert screens[0][0].lstrip().startswith("SESSIONS"), screens[0][0]
-    assert (home / ".pink" / "agent" / "idioma").read_text(encoding="utf-8").strip() == "es"
-    assert screens[-1][0].lstrip().startswith("SESIONES"), screens[-1][0]
+    screens = run_tui(mux, home, [(None, "✱ pink"), ("/idioma es", 2.0), ("\r", 4.0)], columns=140, rows=36)  # digita só com a faixa do Pink na tela
+    assert "+ new session" in screens[0][0], screens[0][0]
+    assert (home / ".pink" / "agent" / "idioma").read_text(encoding="utf-8").strip() == "es", "\n".join(screens[-1][:4])
+    assert "+ nueva sesión" in screens[-1][0], screens[-1][0]
 
 
 def test_criterio_7_a_mesma_decisao_de_confianca_em_pt_e_en(runs: dict) -> None:
@@ -385,18 +384,19 @@ def test_round4_nova_sessao_lista_so_as_que_nao_estao_abertas(cli: Path, fake_pr
     def click(x: int, y: int) -> str:
         return f"\x1b[<0;{x};{y}M\x1b[<0;{x};{y}m"
 
-    right = lambda screen: "\n".join(line[29:] for line in screen)  # noqa: E731 - à direita da lateral (28 colunas)
+    right = lambda screen: "\n".join(screen)  # noqa: E731 - sem coluna lateral: a tela inteira
     open_one = [("\r", 5.0), ("oi pink", 1.0), ("\r", 6.0)]  # uma sessão aberta; 6 s: a resposta termina antes do clique
     # a linha do "+" depende da altura do cartão na lateral (1.0.116 mudou a altura): acha na tela antes de clicar
     base = run_tui(cli_mux(cli), casa("base"), [(None, 7.0)] + open_one, extra_env={"PINK_LANG": "pt"}, columns=140, rows=36)[-1]
-    linha_mais = next(i for i, line in enumerate(base) if "+ nova sessão" in line[:29]) + 1  # linha base 1, como o SGR
+    # a faixa de abas tem o "+ nova sessão" em qualquer linha e coluna: acha na tela (base 1 no SGR)
+    linha_mais, col_mais = next((i + 1, line.index("+ nova sessão") + 1) for i, line in enumerate(base) if "+ nova sessão" in line)
     home_a = casa("a")
-    picker = run_tui(cli_mux(cli), home_a, [(None, 7.0)] + open_one + [(click(5, linha_mais), 8.0)], extra_env={"PINK_LANG": "pt"}, columns=140, rows=36)[-1]
+    picker = run_tui(cli_mux(cli), home_a, [(None, 7.0)] + open_one + [(click(col_mais, linha_mais), 8.0)], extra_env={"PINK_LANG": "pt"}, columns=140, rows=36)[-1]
     assert "conversa antiga" in right(picker), right(picker)  # a salva aparece
     assert "oi pink" not in right(picker), right(picker)  # a aberta não aparece no seletor
-    row = next(i for i, line in enumerate(picker) if "conversa antiga" in line[29:]) + 1  # linha base 1 do título
+    row, col_titulo = next((i + 1, line.index("conversa antiga") + 1) for i, line in enumerate(picker) if "conversa antiga" in line)  # base 1
     home_b = casa("b")
-    opened = run_tui(cli_mux(cli), home_b, [(None, 7.0)] + open_one + [(click(5, linha_mais), 8.0), (click(35, row), 12.0)], extra_env={"PINK_LANG": "pt"}, columns=140, rows=36)[-1]
+    opened = run_tui(cli_mux(cli), home_b, [(None, 7.0)] + open_one + [(click(col_mais, linha_mais), 8.0), (click(col_titulo, row), 12.0)], extra_env={"PINK_LANG": "pt"}, columns=140, rows=36)[-1]
     assert "Nova sessão" in right(picker), right(picker)  # título do seletor
     assert "Nova sessão" not in right(opened), right(opened)  # o seletor fechou: o texto abaixo é da conversa, não da lista
     assert "conversa antiga" in right(opened), right(opened)  # o clique em resume:0 abriu a salva

@@ -55,11 +55,9 @@ def test_hits_de_select_e_close_continuam_com_o_indice_original(facts: dict) -> 
 
 
 def test_sem_agentes_nao_ha_titulo_do_grupo(facts: dict) -> None:
-    assert facts["noAgentsTitle"] is False
+    assert facts["noAgentsSeparator"] is True
 
 
-def test_compacto_mostra_ag(facts: dict) -> None:
-    assert facts["compactAg"] is True
 
 
 # 3. lista salva
@@ -78,7 +76,7 @@ def test_salvar_grava_o_agente_e_a_dona_pelo_arquivo() -> None:
 
 
 def test_reabertura_por_queda_mantem_o_agente_e_a_dona() -> None:
-    assert "Object.assign(fresh, { crashes, title: session.title, attention: true, agent: session.agent, owner: session.owner, pin: session.pin });" in MUX_SRC
+    assert "Object.assign(fresh, { crashes, title: session.title, attention: true, agent: session.agent, owner: session.owner, order: session.order });" in MUX_SRC
     assert "for (const other of sessions) if (other.owner === session) other.owner = fresh;" in MUX_SRC
 
 

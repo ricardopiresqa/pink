@@ -354,7 +354,9 @@ def test_model_label_shows_the_external_agent_while_agente_is_on(modes_out: dict
 
 def test_hints_line_mentions_alt_m_and_the_only_shortcut_is_alt_m(modes_out: dict) -> None:
     assert "alt+m modo" in modes_out["hints"]
-    assert modes_out["shortcuts"] == ["alt+m"]  # nenhuma tecla nova em shift+tab
+    # alt+x (criterio 7 de pink-abas-no-topo: sair do Pink) foi registrado depois; modo continua so em alt+m
+    assert sorted(modes_out["shortcuts"]) == ["alt+m", "alt+x"]
+    assert "shift+tab" not in modes_out["shortcuts"]  # nenhuma tecla nova em shift+tab
     assert modes_out["altDesc"].startswith("Troca o modo de permissão")
 
 

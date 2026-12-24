@@ -8,7 +8,7 @@ const mux = await import(pathToFileURL(path.join(root, "mux", "pink.mjs")).href)
 const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, "");
 const sess = (i, extra = {}) => ({ title: `pink - sessao${i} - pasta${i}`, started: Date.parse("2026-12-11T10:0" + i + ":00"), cwd: `C:\\proj\\pasta${i}`, ...extra });
 const caso = (nome, sessions, active, rows, width = 30, extra = {}) => {
-	const r = mux.sidebar({ sessions, active, width, rows, ...extra });
+	const r = mux.tabBand({ sessions, active, width, rows, ...extra });
 	return { nome, rows, width, lines: r.lines.map((l) => ({ raw: l, text: strip(l) })), hits: r.hits };
 };
 const out = {};

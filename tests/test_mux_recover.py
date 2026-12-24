@@ -85,7 +85,7 @@ def test_quedas_espacadas_nao_formam_laco(facts: dict) -> None:
 def test_fim_do_arquivo_reabre_com_supervisao_e_roda_direto_com_a_marca() -> None:
     source = MUX.read_text(encoding="utf-8")
     assert 'process.env.PINK_MUX_SUPERVISED !== "1" && wantsMux(' in source
-    assert 'supervised ? { PINK_MUX_SUPERVISED: "1" } : {}' in source
+    assert 'supervised ? { PINK_MUX_SUPERVISED: "1", PINK_SAIR_MARCA:' in source
     assert "const status = supervised ? supervise(" in source
     assert "else if (invoked) await main();" in source
 

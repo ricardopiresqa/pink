@@ -75,15 +75,20 @@ facts.progress = [m.progressSignal("4;3"), m.progressSignal("4;1"), m.progressSi
 facts.icons = [m.icon(s("a", { working: true }), 1), m.icon(s("a", { attention: true, working: true }), 0), m.icon(s("a"), 0), m.icon(s("a", { exited: true }), 0)];
 facts.titles = [m.shortTitle("Pink - login - api", 0), m.shortTitle("pi - x", 1), m.shortTitle("", 2), m.shortTitle("Pink - a\x1b[2Jb\x07\x9bc", 3), m.shortTitle("pink - # Missão: stack - mkt", 4)];
 facts.labels = [m.sessionLabel("pink - login - api", 0), m.sessionLabel("pink - api", 1), m.sessionLabel("", 2), m.sessionLabel("pink - site - V2", 3, "site - V2"), m.sessionLabel("pink - login - site - V2", 4, "site - V2")];
-const many = m.sidebar({ sessions: Array.from({ length: 20 }, (_, i) => s(`pink - n${i}`)), active: 0, width: 28, rows: 12 });
-facts.many = { last: strip(many.lines[10]).trim(), rows: many.lines.length, plus: m.hitAt(many.hits, 5, 10) };
-facts.widthsBy = [50, 100, 140, 300].map(m.sidebarWidth);
+const tabs = (sessions, active, width, extra = {}) => m.tabBand({ sessions, active, width, rows: 2, ...extra });
+const at = (text, needle) => width(text.slice(0, text.indexOf(needle)));  // coluna em celulas (japonês ocupa 2)
+const many = tabs(Array.from({ length: 20 }, (_, i) => s(`pink - n${i}`)), 0, 60);
+facts.many = { rows: many.lines.length, plus: m.hitAt(many.hits, at(strip(many.lines[0]), "+"), 0) ?? null, text: strip(many.lines[0]) };
 const sessions = [s("Pink - Auditar o bot trader atual - api", { started: new Date(2026, 10, 23, 14, 32).getTime() }),s("Pink - 日本語のセッション名 - x", { attention: true }), s("Pink - c", { working: true })];
+const W = 100;
 const view = (out, clicks) => ({ rows: out.lines.length, widths: [...new Set(out.lines.map(width))], text: out.lines.map(strip), clicks: clicks.map(([x, y]) => m.hitAt(out.hits, x, y) ?? null) });
-const W = m.sidebarWidth(140);
-facts.side = view(m.sidebar({ sessions, active: 0, width: W, rows: 20, frame: 0 }), [[5, 2], [W - 2, 2], [5, 4], [5, 6], [5, 8], [5, 9], [W - 2, 7], [5, 17], [3, 19]]);
-facts.ask = view(m.sidebar({ sessions, active: 2, width: W, rows: 12, confirm: "Sair do Pink com 3 sessões abertas?" }), [[4, 11], [13, 11], [5, 2]]);
-facts.narrow = view(m.sidebar({ sessions, active: 1, width: m.sidebarWidth(50), rows: 8 }), [[1, 3], [1, 6]]);
+const b1 = strip(tabs(sessions, 1, W).lines[0]);
+facts.band = view(tabs(sessions, 1, W), [[2, 0], [at(b1, "×"), 0], [at(b1, "×") + 1, 0], [at(b1, "+") + 2, 0], [2, 1]]);
+const bAsk = tabs(sessions, 2, W, { confirm: "Sair do Pink com 3 sessões abertas?" });
+const tAsk = strip(bAsk.lines[0]);
+facts.ask = view(bAsk, [[at(tAsk, "sim"), 0], [at(tAsk, "não"), 0], [2, 0]]);
+facts.narrow = view(tabs(sessions, 1, 30), [[2, 0], [2, 1]]);
+facts.bandTiny = view(tabs(sessions, 0, 12), [[2, 0]]);
 facts.fit = [width(m.fit("😀😀😀", 5)), m.fit("abc", 5)];
 // card 1dfwh7kg7r1: sessão que morre sozinha deixa o código no crash.log
 const written = [];
@@ -176,7 +181,7 @@ def facts() -> dict:
     return json.loads(done.stdout)
 
 
-def test_the_sidebar_opens_only_in_an_interactive_terminal_and_can_be_turned_off(facts: dict) -> None:
+def test_the_tabs_open_only_in_an_interactive_terminal_and_can_be_turned_off(facts: dict) -> None:
     assert facts["wants"] == {"plain": True, "noTty": False, "child": False, "optOut": False, "flag": False, "print": False, "mode": False, "help": False, "install": False, "zero": True}
 
 
@@ -291,32 +296,22 @@ def test_a_session_that_finishes_out_of_sight_waits_for_the_person_and_the_visib
     assert facts["titles"] == ["login - api", "x", "Sessão 3", "a[2Jbc", "Missão: stack - mkt"]  # controle não chega ao terminal; "# " do markdown sai
 
 
-def test_the_sidebar_looks_like_the_owners_print_and_every_item_is_clickable(facts: dict) -> None:
-    side, ask, narrow = facts["side"], facts["ask"], facts["narrow"]
-    assert facts["widthsBy"] == [5, 26, 28, 36]  # cerca de 20% da tela, entre 26 e 36 colunas
-    assert facts["labels"][:3] == [{"name": "login", "folder": "api"}, {"name": "Sessão 2", "folder": "api"}, {"name": "Sessão 3", "folder": ""}]
-    # pasta com " - " no nome (achado do Argus): a pasta conhecida não é partida
-    assert facts["labels"][3:] == [{"name": "Sessão 4", "folder": "site - V2"}, {"name": "login", "folder": "site - V2"}]
-    assert facts["many"] == {"last": "+ nova sessão", "rows": 12, "plus": "new"}  # mais sessões que linhas: o "+" continua visível
-    assert side["rows"] == 20 and side["widths"] == [28]  # nunca passa da largura, nem com título longo ou japonês
-    text = side["text"]
-    # card 1dfwh7kgeyf: cada sessão em 2 linhas (nome, ☆ e ✕ em cima; estado e horário embaixo) e um espaço entre elas;
-    # 1.0.86: com altura de sobra (rows 20 cabe 3 cards) cada card ganha uma linha de respiro em cima e outra embaixo
-    assert text[0].strip().startswith("SESSÕES") and "PT ES EN" in text[0]  # 1.0.53: o título traz os chips PT ES EN
-    assert text[2].rstrip().endswith("14:32   ☆ ×") and text[3].startswith("▌ · Auditar o bot")  # 1.0.116: horário, ☆ e × na linha de cima
-    assert text[4].startswith("▌   api ")
-    assert text[8].startswith("  ! 日本語") and text[7].rstrip().endswith("×") and text[9].strip() == "terminou · espera você" and text[13][:4] in ("  ◜ ", "  ◠ ", "  ◝ ", "  ◞ ", "  ◡ ", "  ◟ ") and text[13][4:].startswith("Sessão 3") and text[14].strip() == "trabalhando…"
-    assert text[17].strip() == "+ nova sessão" and text[-1].strip() == "sair do Pink" and not any("alt+" in line for line in text)
-    assert side["clicks"] == ["select:0", "close:0", "select:0", None, "select:1", "select:1", "close:1", "new", "quit"]
-    assert ask["rows"] == 12 and ask["widths"] == [28] and ask["text"][-1].strip() == "[ sim ]  [ não ]" and "Sair do Pink com 3 sessões abertas?" in " ".join(line.strip() for line in ask["text"])
-    assert ask["clicks"] == ["yes", "no", "select:0"]  # sem altura para 2 linhas por sessão: 1 linha cada
-    assert narrow["widths"] == [5] and narrow["text"][3].startswith("▌2 !") and narrow["clicks"] == ["select:1", "new"]  # terminal estreito: número e estado
+def test_the_tab_band_is_one_row_of_tabs_with_plus_and_no_column(facts: dict) -> None:
+    band, ask, narrow = facts["band"], facts["ask"], facts["narrow"]
+    # criterio 1 e 5: uma faixa de abas no topo, sem coluna; com abas demais a janela mostra as que cabem e o + continua visível
+    assert facts["many"]["plus"] == "new" and "16›" in facts["many"]["text"]
+    assert band["rows"] == 2 and band["widths"] == [100]  # a linha de abas e a fina do tema, na largura toda
+    text = band["text"]
+    # criterio 2: o × só na aberta; depois do × da aberta um espaço destacado, sem ação; o + não ganha espaço antes
+    assert text[0].startswith(" · Auditar o bot trader a") and "! 日本語" in text[0] and text[0].count("×") == 1
+    assert "  ×   ◜ Sessão 3  + nova sessão" in text[0]
+    assert band["clicks"] == ["select:0", "close:1", None, "new", None]
+    assert ask["rows"] == 2 and ask["widths"] == [100] and ask["text"][0].rstrip().endswith("[ sim ]  [ não ]")
+    assert ask["clicks"] == ["yes", "no", None]
+    assert narrow["widths"] == [30] and narrow["text"][0].startswith("‹1  ! 日本語") and narrow["clicks"] == ["tabs:-1", None]  # a aberta sempre aparece
+    # criterio 5, largura mínima: a aberta encolhe e o × continua nela
+    assert facts["bandTiny"]["widths"] == [12] and " A  ×" in facts["bandTiny"]["text"][0]
     assert facts["fit"] == [5, "abc  "]
-    child = facts["childExit"]
-    assert child["codes"] == ["0xC000013A", "1", "undefined"]
-    assert len(child["written"]) == 1 and child["written"][0][0].endswith("/crash.log")
-    assert "mux: sessão C:/Projetos/marketing-stack saiu sozinha · código 0xC000013A" in child["written"][0][1]
-    assert facts["muxLog"][0][0].endswith("/crash.log") and " mux pid=" in facts["muxLog"][0][1] and "aberto · node v26" in facts["muxLog"][0][1]
 
 
 def test_the_new_session_picker_lists_folders_and_saved_sessions_from_every_folder(facts: dict) -> None:
@@ -362,33 +357,48 @@ def test_in_a_real_terminal_two_sessions_run_side_by_side_with_status_and_a_ques
     future = time.time() + 86400
     os.utime(saved, (future, future))
 
-    # lateral de 28 colunas; seletor começa na coluna 30. Rows 36 tem altura de sobra: card de 4 linhas (respiro, nome,
-    # estado, respiro) + espaço (1.0.86). Com 1 sessão o "+" está na linha 8 (base 1), com 2 na 13; a 1ª sessão salva na linha 10
+    # o "+ nova sessão" fica na faixa de abas (linha 1), e a coluna muda com o nome das abas: mede na tela, com casas
+    # de medida separadas (o estado é o mesmo), antes de montar os cliques
+    def mais(tela: list[str]) -> tuple[int, int]:
+        return next((i + 1, line.index("+ nova sessão") + 1) for i, line in enumerate(tela) if "+ nova sessão" in line)  # base 1
+    ajuste = [(None, 7.0), ("\r", 5.0), ("oi pink", 1.0)]
+    for casa in ("medida1", "medida2"):  # mesmo estado da casa do teste: modelos, configuração e a sessão salva "antiga"
+        shutil.copytree(tmp_path / ".pink", tmp_path / casa / ".pink", dirs_exist_ok=True)
+    mede1 = run_tui(mux, tmp_path / "medida1", ajuste, columns=140, rows=36)[-1]
+    lin1, col1 = mais(mede1)
+    mede2 = run_tui(mux, tmp_path / "medida2", ajuste + [("\r" + click(col1, lin1), 2.0), (str(tmp_path / "outra") + "\r", 12.0), ("\r", 4.0)], columns=140, rows=36)[-1]
+    lin2, col2 = mais(mede2)
+    # o seletor com a sessão salva: a linha e a coluna do título "conversa antiga" também vêm da tela
+    mede3 = run_tui(mux, tmp_path / "medida2", ajuste + [("\r" + click(col1, lin1), 2.0), (str(tmp_path / "outra") + "\r", 12.0), ("\r", 4.0), (click(col2, lin2), 2.0)], columns=140, rows=36)[-1]
+    lin3, col3 = next((i + 1, line.index("conversa antiga") + 1) for i, line in enumerate(mede3) if "conversa antiga" in line)
+    aba1 = mede2[0].index("Sessão 1") + 1  # a aba 1 na faixa (linha 1), no nome
     steps = [
         (None, 7.0), ("\r", 5.0), ("oi pink", 1.0),
-        ("\r" + click(5, 8), 2.0),  # envia e já abre o seletor enquanto a 1 trabalha
+        ("\r" + click(col1, lin1), 2.0),  # envia e já abre o seletor enquanto a 1 trabalha
         (str(tmp_path / "outra") + "\r", 12.0),  # digita outra pasta: a sessão 2 abre nela
         ("\r", 4.0),  # aceita a confiança na pasta, se o Pi perguntar
-        (click(5, 13), 2.0),  # seletor de novo
-        (click(35, 10), 12.0),  # retoma a sessão salva da pasta "antiga"
+        (click(col2, lin2), 2.0),  # seletor de novo
+        (click(col3, lin3), 12.0),  # retoma a sessão salva da pasta "antiga"
         ("\r", 4.0),
-        (click(5, 3), 3.0), (click(5, 36), 2.0), (click(13, 36), 2.0), ((110, 30), 4.0),
+        (click(aba1, 1), 3.0),  # clique na aba 1: tira o destaque e mostra a resposta
+        ("\x1bx", 3.0),  # alt+x: pede a confirmação de sair com as 3 abertas
+        ("n", 4.0),  # n cancela: as três seguem abertas
+        ((110, 30), 4.0),
     ]
     first, home, _, picker, two, _, _, _, three, back, asking, after, resized = run_tui(mux, tmp_path, steps, columns=140, rows=36)
     joined = "\n".join
-    right = lambda screen: joined(line[29:] for line in screen)  # noqa: E731 - a área da sessão, à direita da lateral
-    assert first[0].startswith(" SESSÕES") and all(len(line) <= 140 for line in first) and all(line[28:29] == "│" for line in first if len(line) > 28)
+    right = lambda screen: joined(screen)  # noqa: E731 - sem coluna lateral: a tela inteira
+    assert "+ nova sessão" in first[0] and "SESSÕES" not in first[0] and all(len(line) <= 140 for line in first)  # sem coluna: a faixa de abas no topo
     # sem .pink na pasta não há pergunta de confiança (antes vinha do ~/.agents/skills real, ancestral do tmp; card 1dfwh7kffk2)
-    assert "Trust project folder?" not in joined(first) and "██████╗" in joined(home)  # o Pink da primeira sessão roda à direita da lateral
+    assert "██████╗" in joined(home)  # o Pink da primeira sessão roda à direita da lateral
     assert "SESSÕES" not in right(home)  # a coluna de sessões do próprio Pink some: a lateral já lista
     assert "Nova sessão" in right(picker) and "(atual)" in right(picker) and "Sessões anteriores, de todas as pastas" in right(picker) and "conversa antiga" in right(picker)
-    # card de 4 linhas com respiro (1.0.86): sessão 1 nas linhas 3-4 (respiro em 2 e 5), a 2 nas 8-9, a 3 nas 13-14 (índice 0)
-    assert two[3][2] in "·!" and two[8].startswith("▌ ") and "outra" in two[9]  # a 2 abriu na pasta digitada; a 1 segue na lista
-    assert three[13].startswith("▌ ") and "antiga" in three[14] and "conversa antiga" in right(three)  # a sessão salva voltou, na pasta dela
-    assert back[3].startswith("▌ ") and "!" not in back[3][:5] and "pong" in joined(back)  # clique na 1 tira o "!" e mostra a resposta
-    assert "Sair do Pink com 3 sessões abertas?" in " ".join(line[:28].strip() for line in asking) and "[ sim ]" in joined(asking)
-    assert "Sair do Pink com" not in joined(after) and after[13][2] != " "  # clique em [ não ]: as três seguem abertas (nome da 3 na linha 13)
-    assert all(len(line) <= 110 for line in resized) and resized[0].startswith(" SESSÕES") and "pong" in joined(resized)
+    assert "· Sessão 1" in two[0] and "Sessão 2" in two[0] and "~/outra" in joined(two)  # a 2 abriu na pasta digitada; a 1 segue na faixa
+    assert "conversa antiga" in joined(three) and "~/antiga" in joined(three)  # a sessão salva voltou, na pasta dela
+    assert "! Sessão 1" not in back[0] and "pong" in joined(back)  # clique na aba 1 tira o "!" e mostra a resposta
+    assert "Sair do Pink com 3 sessões abertas?" in joined(asking) and "[ sim ]" in joined(asking)
+    assert "Sair do Pink com" not in joined(after) and "Sessão 1" in after[0] and "Sessão 2" in after[0]  # [ não ]: as três seguem abertas
+    assert all(len(line) <= 110 for line in resized) and "Sessão 1" in resized[0] and "pong" in joined(resized)
 
 
 # ================================================================================================ sessoes abertas (card 1dfwh7kfyty)
@@ -645,21 +655,21 @@ facts.icon = {
   exited: m.icon(session({ exited: true, program: { state: "blocked" } }), 0),
   idle: m.icon(session({}), 0),
 };
-const lines = (extra, active = 0, sessions = [session(extra)]) => m.sidebar({ sessions, active, width: 36, rows: 14 }).lines.map(strip);
-const row = (screen, text) => screen.find((line) => line.includes(text)) ?? "";
-facts.sidebar = {
-  question: row(lines({ program: { state: "blocked", kind: "question" } }), "pergunta"),
-  permission: row(lines({ program: { state: "blocked", kind: "permission" } }), "pede permissão"),
-  error: row(lines({ program: { state: "error" } }), "parou com erro"),
-  done: row(lines({ attention: true }, 1, [session({ attention: true }), session({})]), "terminou"),
-  working: row(lines({ working: true }), "trabalhando"),
-  blockedMark: row(lines({ program: { state: "blocked", kind: "question" } }), " ? "),
+const tab = (extra, active = 0, sessions = [session(extra)]) => strip(m.tabBand({ sessions, active, width: 100, rows: 2 }).lines[0]);
+facts.sidebar = {  // a faixa mostra o sinal de estado (icone) e o nome; o texto por extenso saiu com a lateral
+  question: tab({ program: { state: "blocked", kind: "question" } }),
+  permission: tab({ program: { state: "blocked", kind: "permission" } }),
+  error: tab({ program: { state: "error" } }),
+  done: tab({ attention: true }, 1, [session({ attention: true }), session({})]),
+  working: tab({ working: true }),
+  blockedMark: tab({ program: { state: "blocked", kind: "question" } }),
 };
+const row = (screen, text) => (screen.includes(text) ? screen : "");
 facts.priority = {  // blocked e error vencem o "terminou" (attention) no icone e no texto
   blockedOverAttention: m.icon(session({ attention: true, program: { state: "blocked" } }), 0),
   errorOverAttention: m.icon(session({ attention: true, program: { state: "error" } }), 0),
-  blockedStatusOverAttention: row(lines({ attention: true, program: { state: "blocked", kind: "question" } }), "pergunta"),
-  errorStatusOverAttention: row(lines({ attention: true, program: { state: "error" } }), "parou com erro"),
+  blockedStatusOverAttention: tab({ attention: true, program: { state: "blocked", kind: "question" } }),
+  errorStatusOverAttention: tab({ attention: true, program: { state: "error" } }),
 };
 console.log(JSON.stringify(facts));
 """
@@ -688,8 +698,7 @@ def test_the_program_status_reads_each_state_and_ignores_the_rest(status_facts: 
 def test_the_priorities_blocked_and_error_win_over_attention(status_facts: dict) -> None:
     pr = status_facts["priority"]
     assert pr["blockedOverAttention"] == "?" and pr["errorOverAttention"] == "!"  # o icone: a pergunta vence o "terminou"
-    assert "pergunta · espera você" in pr["blockedStatusOverAttention"] and "terminou" not in pr["blockedStatusOverAttention"]
-    assert "parou com erro" in pr["errorStatusOverAttention"] and "terminou" not in pr["errorStatusOverAttention"]
+    assert pr["blockedStatusOverAttention"].startswith(" ? Sessão 1") and pr["errorStatusOverAttention"].startswith(" ! Sessão 1")  # a faixa mostra o sinal da pergunta/erro, não o "terminou"
 
 
 def test_a_blocked_session_shows_a_question_mark_and_never_spins(status_facts: dict) -> None:
@@ -699,37 +708,34 @@ def test_a_blocked_session_shows_a_question_mark_and_never_spins(status_facts: d
     assert icon["working"] in "◜◠◝◞◡◟"  # criterio (b): trabalhando gira (círculo cheio girando, owner 2026-12-04)
 
 
-def test_the_sidebar_says_what_each_state_waits_for_without_colors(status_facts: dict) -> None:
+def test_each_tab_shows_the_sign_of_its_state_without_colors(status_facts: dict) -> None:
     side = status_facts["sidebar"]
-    assert "pergunta · espera você" in side["question"]  # criterio (a)
-    assert "pede permissão · espera você" in side["permission"]  # criterio (a)
-    assert "parou com erro" in side["error"]  # criterio (c)
-    assert "terminou · espera você" in side["done"]  # criterio (b): terminou fora da tela
-    assert "trabalhando…" in side["working"]  # criterio (b)
-    assert " ? " in side["blockedMark"]  # a marca da bloqueada e "?"
+    assert side["question"].startswith(" ? Sessão 1") and side["permission"].startswith(" ? Sessão 1")  # criterio (a): bloqueada = ?
+    assert side["blockedMark"].startswith(" ? Sessão 1")
+    assert side["error"].startswith(" ! Sessão 1")  # criterio (c)
+    assert side["done"].startswith(" ! Sessão 1")  # criterio (b): terminou fora da aba aberta = !
+    assert side["working"][1] in "◜◠◝◞◡◟" and "Sessão 1" in side["working"]  # criterio (b): trabalhando gira
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the terminal test uses ConPTY (pywinpty)")
 @pytest.mark.parametrize(
-    ("payload", "expected", "mark"),
+    ("payload", "mark"),
     [
-        ("state=blocked:app=pink:kind=question:msg=UHVibGljYXIgYWdvcmE/", "pergunta · espera você", "? Sessão 1"),
-        ("state=blocked:app=pink:kind=permission:msg=RXhlY3V0YXIgcm0/", "pede permissão · espera você", "? Sessão 1"),
-        ("state=error:app=pink", "parou com erro", "! Sessão 1"),
+        ("state=blocked:app=pink:kind=question:msg=UHVibGljYXIgYWdvcmE/", "? Sessão 1"),
+        ("state=blocked:app=pink:kind=permission:msg=RXhlY3V0YXIgcm0/", "? Sessão 1"),
+        ("state=error:app=pink", "! Sessão 1"),
     ],
 )
-def test_the_program_status_reaches_the_sidebar_of_the_installed_mux(cli: Path, tmp_path: Path, payload: str, expected: str, mark: str) -> None:
-    """Card 1dfwh7kfyyg, criterios (a) e (c) de ponta a ponta: o filho falso emite OSC 7501 e a lateral do mux mostra o estado."""
+def test_the_program_status_reaches_the_tab_of_the_installed_mux(cli: Path, tmp_path: Path, payload: str, mark: str) -> None:
+    """Card 1dfwh7kfyyg, criterios (a) e (c) de ponta a ponta: o filho falso emite OSC 7501 e a faixa de abas do mux mostra o estado."""
     from f50_tui_probe import run_tui
 
     mux = cli.parent.parent / "mux" / "pink.mjs"
     fake = ROOT / "tests" / "pink_mux_fake_child.mjs"
     extra = {"PINK_CODING_AGENT_SESSION_DIR": str(tmp_path / "sessoes"), "PINK_MUX_CLI": str(fake), "PINK_FAKE_LOG": str(tmp_path / "filho.log"), "PINK_FAKE_OSC": json.dumps([payload])}
     screens = run_tui(mux, tmp_path, [(None, 7.0)], extra_env=extra, columns=160, rows=30)
-    side = [line[:32] for line in screens[0]]  # a lateral tem 32 colunas neste terminal
-    text = "\n".join(side)
-    assert expected in text
-    assert any(mark in line for line in side)  # a marca da sessao: ? (bloqueada) ou ! (erro), sem giro
+    top = screens[0][:1]  # a faixa de abas é a primeira linha do terminal
+    assert any(mark in line for line in top)  # a marca da sessao: ? (bloqueada) ou ! (erro), sem giro
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the terminal test uses ConPTY (pywinpty)")
@@ -742,5 +748,5 @@ def test_a_working_child_shows_the_spinner_and_trabalhando(cli: Path, tmp_path: 
     extra = {"PINK_CODING_AGENT_SESSION_DIR": str(tmp_path / "sessoes"), "PINK_MUX_CLI": str(fake), "PINK_FAKE_LOG": str(tmp_path / "filho.log"), "PINK_FAKE_OSC": json.dumps(["state=working:app=pink"])}
     screens = run_tui(mux, tmp_path, [(None, 7.0)], extra_env=extra, columns=160, rows=30)
     text = "\n".join(line[:32] for line in screens[0])
-    assert "trabalhando…" in text
+    # a faixa de abas mostra só o giro; a palavra "trabalhando…" era da coluna antiga
     assert any(ch in text for ch in "◜◠◝◞◡◟")

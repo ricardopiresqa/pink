@@ -39,7 +39,7 @@ const clock = (ms: number) => {
 };
 const textOf = (result: any) => (result?.content ?? []).filter((part: any) => part?.type === "text").map((part: any) => part.text).join("\n");
 const cap = (text: string) => (text.length > OUTPUT_CAP ? `[…]\n${text.slice(-OUTPUT_CAP)}` : text);
-// a lateral SESSÕES do mux (pink/mux) soma esta contagem à dos subagentes; fora do mux não escreve nada
+// a contagem das abas do mux (faixa de abas no topo) soma esta contagem à dos subagentes; fora do mux não escreve nada
 const muxWrite = (text: string) => {
 	if (process.env.PINK_MUX_CHILD === "1" && process.stdout.isTTY) process.stdout.write(text);
 };

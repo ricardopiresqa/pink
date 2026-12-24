@@ -53,7 +53,7 @@ def cli(built: dict, tmp_path_factory: pytest.TempPathFactory) -> Path:
     npm = shutil.which("npm")
     assert npm, "npm not found"
     prefix = tmp_path_factory.mktemp("pink-prefix")
-    done = subprocess.run([npm, "install", "--prefix", str(prefix), "--no-audit", "--no-fund", built["tarball"]], capture_output=True, text=True, timeout=600, check=False, stdin=subprocess.DEVNULL)
+    done = subprocess.run([npm, "install", "--prefix", str(prefix), "--no-audit", "--no-fund", "--offline", built["tarball"]], capture_output=True, text=True, timeout=600, check=False, stdin=subprocess.DEVNULL)
     assert done.returncode == 0, done.stderr[-400:]
     path = prefix / "node_modules" / "@thothdev" / "pink" / "dist" / "bundle" / "cli.js"
     assert path.is_file()
@@ -553,7 +553,7 @@ def test_the_package_ships_the_interface_and_loads_it_by_default(package_dir: Pa
 # ================================================================================================ the OpenCode functions (owner 2026-10-28)
 def test_the_opencode_commands_are_registered_and_the_palette_lists_them_in_portuguese(ui_facts: dict) -> None:
     oc = ui_facts["opencode"]
-    assert oc["commands"] == ["build", "delete-session", "details", "efeitos", "help", "idioma", "init", "lateral", "modo", "plan", "redo", "session-open", "sessions", "themes", "todos", "undo"]  # efeitos: /efeito; idioma: /idioma (1.0.6x)s (movimento e cor)
+    assert oc["commands"] == ["build", "delete-session", "details", "efeitos", "help", "idioma", "init", "lateral", "modo", "plan", "redo", "sair-do-pink", "session-open", "sessions", "themes", "todos", "undo"]  # efeitos: /efeito; idioma: /idioma (1.0.6x)s (movimento e cor)
     assert oc["events"][-1] == "session_start" and {"agent_start", "tool_call", "before_agent_start"} <= set(oc["events"])
     assert oc["palette"] == {"first": "/new  Nova sessão", "hasUndo": True, "extra": "/minha  Do usuário", "undoOnce": 1}
 

@@ -3,6 +3,36 @@
 O Pink é um fork do Pi (MIT, veja `LICENSE-PI.txt` e `NOTICE.md`). Aqui só entra o que mudou no Pink; a base de cada
 versão está no campo `upstream` do `rebrand.json` do repositório.
 
+## [1.0.124] - 2026-12-24
+
+- Microfone (`/microfone instalar`): a instalação só começa onde há motor (Mac com Apple Silicon, Windows x64, Linux x64 ou arm64 com glibc) e com Node 22 ou mais novo; em outro caso o Pink avisa e não baixa nada. Os pacotes do motor saem do arquivo de versões travadas, conferidos pelo sha512 de cada um.
+- Microfone: se a placa de vídeo derrubar o processo no modo "auto", o Pink marca a queda e usa a CPU até você rodar `/microfone instalar` de novo.
+- Microfone: se outra janela do Pink já estiver instalando, a segunda avisa e não mexe em nada. No Windows, se o motor estiver em uso, o aviso manda fechar o Pink inteiro (`/sair-do-pink`) e rodar a instalação de novo.
+- Microfone: as cópias antigas do motor são apagadas na instalação seguinte, quando têm mais de 2 horas. Se alguma pasta sobrar, o Pink diz qual é.
+- Microfone: uma trava de instalação deixada por uma queda (vazia, ilegível ou com mais de 2 horas) não bloqueia mais a instalação. Uma segunda instalação enquanto outra roda na mesma janela avisa e não mexe em nada.
+- Microfone: fechar o Pink enquanto o modelo carrega, sem queda, não conta como queda da placa de vídeo; na próxima abertura o ditado tenta a aceleração de novo.
+- Microfone: no Windows, a instalação que passa do tempo limite encerra também o npm que ela abriu, e o erro do npm mostra só a linha de código, sem o conselho de ajuda nem o caminho do log.
+- Texto vindo de um arquivo ou de uma página não abre mais a pergunta "Sair do Pink?": os caracteres de controle de 8 bits são removidos antes de chegar ao terminal.
+- `alt+x` e `/sair-do-pink` com o Pink aberto sem a faixa de abas (`--sem-sessoes`, por exemplo) agora avisam que essa saída só existe com a faixa, em vez de não fazer nada.
+
+## [1.0.123] - 2026-12-22
+
+- O ditado do /microfone troca o modelo: o NVIDIA Parakeet sai e entra o Cohere Transcribe 2.0 Nano (Apache-2.0), lido pelo transcribe-cpp (MIT, o mesmo motor do Handy). Nos seis áudios de teste, o erro de palavras caiu de 10,0% para 6,3%. Na máquina com aceleração (Vulkan), cada frase leva de 0,1 a 0,3 s; sem ela, a CPU leva de 0,6 a 1,8 s. O sherpa-onnx fica só no detector de voz (VAD).
+- Quem já tem o Parakeet: o Pink avisa na barra de ditado e no /microfone que há modelo novo. Para trocar, rode /microfone instalar: o modelo novo é conferido antes, e a pasta do Parakeet (~465 MB) só sai com o seu sim, na mesma pergunta. Se o Handy já baixou o Cohere, o Pink usa uma cópia desse arquivo, sem baixar de novo nem alterar o do Handy.
+- A instalação conferida antes de trocar: se o download, o SHA-256 ou o npm falhar, a instalação anterior segue como estava (antes, o npm mexia no motor antes de o modelo ser conferido).
+
+## [1.0.122] - 2026-12-22
+
+- A faixa de abas: o espaço depois do × da aba aberta fica com o fundo do destaque, para o × não colar na borda. Esse espaço não fecha a aba.
+
+## [1.0.121] - 2026-12-22
+
+- A coluna de sessões à esquerda virou uma faixa de abas no topo, como no OpenCode: a conversa ganha a largura toda e a faixa tem uma linha fina embaixo, na cor do tema. Cada aba mostra o sinal de estado (giro, !, ?) e o nome; o × aparece só na aba aberta. A ordem é a de abertura, e responder não muda mais a aba de lugar. Arrastar uma aba para outra do mesmo grupo reordena, e a ordem volta ao reabrir o Pink. Quando não cabe tudo, a faixa mostra só parte das abas, com ‹N e N› para ir à vizinha.
+- Os favoritos (☆/★) saíram.
+- Cada aba usa a largura do próprio nome (teto de 22 colunas); só encolhe quando não cabe, e a aberta tem um espaço sem ação depois do ×.
+- Sair do Pink não reabre mais sozinho: depois da confirmação, uma queda do processo na saída não reabre as sessões (a lista de abertas é mantida). Quedas fora da saída continuam reabrindo, como antes. A lista salva pela versão anterior reabre na mesma ordem.
+- Saíram da tela o PT ES EN e o "sair do Pink". /idioma continua. Para sair do Pink, use alt+x ou /sair-do-pink: fecha todas as sessões e reabre na próxima vez, com a mesma confirmação de antes. /quit continua fechando só a sessão atual.
+
 ## [1.0.120] - 2026-12-21
 
 - Enter com a lista de sugestões velha: se você digitou mais depois de a lista aparecer (por exemplo `/agente opencode fake/modelo` com o agente lento), o Enter agora envia o que está na caixa, em vez de trocar o texto pelo item da lista e perder o comando. Se a lista está em dia e o item já está completo (`/agente opencode fake/modelo`), o Enter também envia, em vez de só completar. Com a lista velha, Tab e clique não aplicam nada e a busca segue. Menções com `@` numa mensagem comum não mudam.

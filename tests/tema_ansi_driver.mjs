@@ -16,15 +16,15 @@ const palAzul = mux.sidebarPalette(temaAzul);
 const palPadrao = mux.sidebarPalette(undefined);
 const sess = (n, extra = {}) => ({ title: `pink - sessao${n} - pasta${n}`, started: Date.parse("2026-12-11T10:00:00"), cwd: `C:\\proj\\pasta${n}`, ...extra });
 const lista = () => [sess(1), sess(2, { attention: true, surfaced: 1 }), sess(3)];
-const ansi = (palette, extra = {}) => mux.sidebar({ sessions: lista(), active: 0, width: 60, rows: 40, blink: true, ...(palette ? { palette } : {}), ...extra }).lines.join("\n");
+const ansi = (palette, extra = {}) => mux.tabBand({ sessions: lista(), active: 0, width: 60, rows: 40, blink: true, ...(palette ? { palette } : {}), ...extra }).lines.join("\n");
 
 // 1) sem tema: a rosa de sempre; com tema: a cor do tema; o ▌ da sessão ativa usa a cor e o fundo dela
 const padrao = ansi(undefined);
 const verde = ansi(palVerde);
 out.semTemaRosa = padrao.includes("38;2;255;110;180") && padrao.includes("48;2;73;36;61");
-out.temaVerdeCor = verde.includes("38;2;34;170;68") && verde.includes("48;2;21;68;43") && verde.includes("48;2;33;40;48");
-out.temaSemRosa = !verde.includes("38;2;255;110;180") && !verde.includes("48;2;73;36;61") && !verde.includes("48;2;32;30;38");
-out.barraAtivaComTema = verde.includes("\x1b[48;2;21;68;43;38;2;34;170;68m▌");
+out.temaVerdeCor = verde.includes("38;2;34;170;68") && verde.includes("48;2;21;68;43");  // a faixa nao tem cartao
+out.temaSemRosa = !verde.includes("38;2;255;110;180") && !verde.includes("48;2;73;36;61");
+out.barraAtivaComTema = verde.includes("\x1b[48;2;21;68;43;1m");  // a aba aberta: fundo do tema
 out.novaSessaoComTema = verde.includes("\x1b[1;38;2;34;170;68m") && verde.includes("nova sess");
 
 // 2) trocar a sessão ativa troca a palette: o mesmo sidebar com outra palette pinta com a outra cor
@@ -50,8 +50,6 @@ out.seletorPadrao = seletorPadrao.includes("38;2;255;110;180");
 // 6) B7: appearance LIGHT vira light (a base da mistura é preta, não branca)
 const light = mux.themeSignal("pink-theme=ff6eb4,a8a8b8,4a4a5c,201e26,ff7878,LIGHT");
 out.lightMinusculo = light?.appearance === "light";
-out.lightCardBg = mux.sidebarPalette(light).cardBg === "48;2;30;28;35";
-out.darkCardBg = mux.sidebarPalette(mux.themeSignal("pink-theme=ff6eb4,a8a8b8,4a4a5c,201e26,ff7878,dark")).cardBg === "48;2;48;46;53";
 
 // 7) seenState removido: markSeen só tira o destaque
 const visto = { attention: true, surfaced: 7 };

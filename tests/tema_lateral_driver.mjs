@@ -25,14 +25,14 @@ const sessoes = (ps) => [
 	{ title: "pink - sessao2 - pasta2", started: Date.parse("2026-12-11T10:00:00"), cwd: "C:\\proj\\pasta2", attention: true, surfaced: 1 },
 	{ title: "pink - sessao3 - pasta3", started: Date.parse("2026-12-11T10:00:00"), cwd: "C:\\proj\\pasta3" },
 ];
-const raw = (palette) => mux.sidebar({ sessions: sessoes(), active: 0, width: 30, rows: 60, blink: true, ...(palette ? { palette } : {}) }).lines.join("\n");
+const raw = (palette) => mux.tabBand({ sessions: sessoes(), active: 0, width: 60, rows: 60, blink: true, ...(palette ? { palette } : {}) }).lines.join("\n");
 const semPalette = raw(undefined);
 const comPaletteDefault = raw(mux.sidebarPalette(undefined));
 const comTema = raw(mux.sidebarPalette(tema));
 out.padraoIgual = semPalette === comPaletteDefault;
 out.padraoTemConstantes = semPalette.includes("38;2;255;110;180") && semPalette.includes("48;2;73;36;61");
-out.temaTemCores = comTema.includes("38;2;34;170;68") && comTema.includes("48;2;21;68;43") && comTema.includes("48;2;33;40;48");
-out.temaSemConstantes = !comTema.includes("38;2;255;110;180") && !comTema.includes("48;2;73;36;61") && !comTema.includes("48;2;32;30;38");
+out.temaTemCores = comTema.includes("38;2;34;170;68") && comTema.includes("48;2;21;68;43");  // a faixa nao tem cartao: so cor da aba e do ativo
+out.temaSemConstantes = !comTema.includes("38;2;255;110;180") && !comTema.includes("48;2;73;36;61");  // o cartao padrao saiu da faixa: nao se mede mais
 out.doneFixo = comTema.includes("48;2;92;66;24") && semPalette.includes("48;2;92;66;24");
 out.textoIgual = strip(semPalette) === strip(comTema); // só a cor muda; o texto e a ordem não
 

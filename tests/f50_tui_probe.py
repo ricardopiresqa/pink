@@ -31,7 +31,7 @@ class TolerantScreen(pyte.Screen):
         return None
 
 
-def run_tui(cli: Path, home: Path, steps: list[tuple[str | None, float]], *, extra_env: dict[str, str] | None = None, columns: int = COLUMNS, rows: int = 50, args: list[str] | None = None) -> list[list[str]]:
+def run_tui(cli: Path, home: Path, steps: list[tuple[str | None, float | str]], *, extra_env: dict[str, str] | None = None, columns: int = COLUMNS, rows: int = 50, args: list[str] | None = None) -> list[list[str]]:
     node = shutil.which("node")
     assert node, "node not found"
     keep = {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "COMSPEC", "PATHEXT", "APPDATA", "LOCALAPPDATA"}
@@ -75,7 +75,12 @@ def run_tui(cli: Path, home: Path, steps: list[tuple[str | None, float]], *, ext
                 process.setwinsize(text[1], text[0])
             elif text is not None:
                 process.write(text)
-            pump(wait)
+            if isinstance(wait, str):  # espera o texto aparecer na tela (até 30 s); se não aparecer, o teste mostra a tela
+                end = time.monotonic() + 30
+                while time.monotonic() < end and not any(wait in line for line in screen.display):
+                    pump(0.2)
+            else:
+                pump(wait)
             captured.append([line.rstrip() for line in screen.display])
     finally:
         alive.clear()

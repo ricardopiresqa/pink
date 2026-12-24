@@ -45,6 +45,18 @@ const call = (name, params, c = ctx) => tools[name].execute(`call-${Math.random(
 const bashRun = (params, c = ctx) => call("bash", params, c);
 const waitFor = async (test, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (test()) return true; await sleep(100); } return test(); };
 const size = (file) => { try { return statSync(file).size; } catch { return -1; } };
+// espera o arquivo parar de crescer (sem escrita por 400 ms), com limite de 10 s; devolve se parou e quantos ms levou
+const stableFor = async (file, limit = 10000) => {
+  const t0 = Date.now();
+  let last = size(file), since = Date.now();
+  while (Date.now() - t0 < limit) {
+    await sleep(100);
+    const now = size(file);
+    if (now !== last) { last = now; since = Date.now(); }
+    else if (Date.now() - since >= 400) return { stopped: true, ms: Date.now() - t0 };
+  }
+  return { stopped: false, ms: Date.now() - t0 };
+};
 const out = { names: Object.keys(tools).sort(), bashName: tools.bash?.name, powershellName: tools.powershell?.name };
 const MARK = `node -e 'console.log(process.env.PINK_TESTE_MARCA ?? "sem")'`;
 
@@ -100,11 +112,13 @@ const loopStart = await bashRun({ command: loop(fileA), run_in_background: true 
 const loopId = Number(/%(\d+)/.exec(text(loopStart))[1]);
 await sleep(700);
 const beforeStop = size(fileA);
+const tStop = Date.now();
 out.stopReply = text(await call("background_stop", { id: loopId }));
-await sleep(1500);
+const parou = await stableFor(fileA);
+out.stopMs = { ms: parou.stopped ? parou.ms : null, limitHit: !parou.stopped, medidoDesdeTool: Date.now() - tStop };
 const afterStop = size(fileA);
 await sleep(1000);
-out.stop = { grewBefore: beforeStop > 0, frozen: size(fileA) === afterStop, message: sent.find((s) => s.message.content.includes(`%${loopId}`) && s.message.content.includes("foi encerrado")) ?? null };
+out.stop = { grewBefore: beforeStop > 0, frozen: parou.stopped && size(fileA) === afterStop, message: sent.find((s) => s.message.content.includes(`%${loopId}`) && s.message.content.includes("foi encerrado")) ?? null };
 
 // 3c. /processos lista e encerra um
 const loopB2 = await bashRun({ command: loop(loopB), run_in_background: true });
@@ -127,13 +141,16 @@ const loopC = `${loopA}.c`;
 await bashRun({ command: loop(loopC), run_in_background: true });
 await sleep(500);
 const beforeShutdown = sent.length;
+const tShut = Date.now();
 handlers.session_shutdown({});
-await sleep(1500);
+const parouShut = await stableFor(loopC);
+out.shutdownMs = { ms: parouShut.stopped ? parouShut.ms : null, limitHit: !parouShut.stopped, medidoDesdeTool: Date.now() - tShut };
 const frozenAt = size(loopC);
-await sleep(800);
-out.shutdown = { sentDuring: sent.length - beforeShutdown, frozen: size(loopC) === frozenAt };
+await sleep(1000);
+out.shutdown = { sentDuring: sent.length - beforeShutdown, frozen: parouShut.stopped && size(loopC) === frozenAt };
 
-console.log(JSON.stringify(out));
+// sai depois de gravar: um processo que nao morreu (loop de teste) nao deixa o driver pendurado ate o timeout
+process.stdout.write(JSON.stringify(out) + "\n", () => process.exit(0));
 """
 
 
@@ -254,12 +271,13 @@ def test_mux_counts_the_jobs_with_the_subagents() -> None:
     driver = r"""
 const m = await import(process.argv[1]);
 const strip = (s) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
-const line = (extra) => m.sidebar({ sessions: [{ title: "", working: false, attention: false, exited: false, ...extra }], active: 0, width: 36, rows: 14 }).lines.map(strip).find((l) => l.includes("em 2º plano")) ?? "";
-console.log(JSON.stringify({ jobs: m.backgroundSignal("pink-jobs=2"), line: line({ jobs: 2 }), sum: line({ subagents: 1, jobs: 2 }) }));
+const gira = (extra) => /[◜◠◝◞◡◟]/.test(m.tabBand({ sessions: [{ title: "", working: false, attention: false, exited: false, ...extra }], active: 0, width: 36, rows: 14 }).lines.map(strip).join("\n"));
+console.log(JSON.stringify({ jobs: m.backgroundSignal("pink-jobs=2"), comJob: gira({ jobs: 2 }), sum: gira({ subagents: 1, jobs: 2 }), semJob: gira({ jobs: 0 }), encerrada: gira({ jobs: 2, exited: true }) }));
 """
     mux = ROOT / "mux" / "pink.mjs"
     done = subprocess.run([node, "--input-type=module", "-e", driver, mux.as_uri()], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False, stdin=subprocess.DEVNULL)
     assert done.returncode == 0, done.stderr[-600:]
     facts = json.loads(done.stdout)
     assert facts["jobs"] == {"kind": "jobs", "count": 2}
-    assert "· 2 em 2º plano" in facts["line"] and "· 3 em 2º plano" in facts["sum"]
+    assert facts["comJob"] is True and facts["sum"] is True  # comando em 2º plano: a aba gira, sozinho ou com subagente
+    assert facts["semJob"] is False and facts["encerrada"] is False  # sem comando, ou sessao encerrada: nao gira

@@ -229,30 +229,30 @@ def test_7_without_a_screen_the_module_does_not_break(facts: dict) -> None:
 
 
 def test_the_mux_shows_the_count_of_background_subagents_and_reads_the_signal() -> None:
-    """Criterio 6: subagentsSignal le o OSC e a lateral mostra "· N em 2º plano" so enquanto a sessao esta viva."""
+    """Criterio 6 (regra atual, dono 2026-12-23): a aba mostra o sinal de trabalhando (círculo girando) com subagente
+    em segundo plano, nao mostra sem ele, e nao mostra com a sessao encerrada. O texto "N em 2º plano" saiu de proposito."""
     node = shutil.which("node")
     assert node
     driver = r"""
 const m = await import(process.argv[1]);
 const strip = (s) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
-const sidebar = (extra) => m.sidebar({ sessions: [{ title: "", working: false, attention: false, exited: false, ...extra }], active: 0, width: 36, rows: 14 }).lines.map(strip);
-const shown = (lines) => lines.find((line) => line.includes("em 2º plano") || line.includes("pronta")) ?? "";
+const gira = (extra) => /[◜◠◝◞◡◟]/.test(m.tabBand({ sessions: [{ title: "", working: false, attention: false, exited: false, ...extra }], active: 0, width: 36, rows: 14 }).lines.map(strip).join("\n"));
 console.log(JSON.stringify({
   signal: [m.backgroundSignal("pink-subagents=3"), m.backgroundSignal("pink-jobs=0"), m.backgroundSignal("pink-subagents=x"), m.backgroundSignal("pink-session=/a.jsonl")],
-  two: shown(sidebar({ subagents: 2 })),
-  sum: shown(sidebar({ subagents: 2, jobs: 1 })),
-  none: shown(sidebar({ subagents: 0, jobs: 0 })),
-  exited: shown(sidebar({ subagents: 2, jobs: 1, exited: true })),
+  two: gira({ subagents: 2 }),
+  sum: gira({ subagents: 2, jobs: 1 }),
+  none: gira({ subagents: 0, jobs: 0 }),
+  exited: gira({ subagents: 2, jobs: 1, exited: true }),
 }));
 """
     done = subprocess.run([node, "--input-type=module", "-e", driver, MUX.as_uri()], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False, stdin=subprocess.DEVNULL)
     assert done.returncode == 0, done.stderr[-600:]
     facts = json.loads(done.stdout)
     assert facts["signal"] == [{"kind": "subagents", "count": 3}, {"kind": "jobs", "count": 0}, None, None]  # so contagem numerica; outro OSC nao conta
-    assert "· 2 em 2º plano" in facts["two"]  # criterio 6
-    assert "· 3 em 2º plano" in facts["sum"]  # subagentes e comandos somados
-    assert "em 2º plano" not in facts["none"]
-    assert "em 2º plano" not in facts["exited"]
+    assert facts["two"] is True, facts  # com subagente em 2º plano: a aba gira
+    assert facts["sum"] is True, facts  # subagente e comando: continua girando
+    assert facts["none"] is False, facts  # sem nada em 2º plano: nao gira
+    assert facts["exited"] is False, facts  # sessao encerrada: nao gira
 
 
 def test_the_built_package_carries_the_background_patches_and_the_ui_branch(package_dir: Path) -> None:

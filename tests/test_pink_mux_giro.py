@@ -16,7 +16,7 @@ const m = await import(process.argv[1]);
 const s = (title, extra = {}) => ({ title, working: false, attention: false, exited: false, ...extra });
 const out = {};
 out.spin = [0, 1, 2, 3, 4, 5, 6].map((f) => m.icon(s("a", { working: true }), f));
-out.parado = JSON.stringify(m.sidebar({ sessions: [s("oi", { cliAgent: "claude" })], active: 0, width: 28, rows: 6 }));
+out.parado = JSON.stringify(m.tabBand({ sessions: [s("oi", { cliAgent: "claude" })], active: 0, width: 28, rows: 6 }).lines);
 console.log(JSON.stringify(out));
 """
 

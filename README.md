@@ -87,7 +87,7 @@ Pink's own agent works with many providers, including Anthropic, OpenAI, Google 
 ## Features
 
 **Screen**
-- Three columns from 150 columns of width, two from 115, just the conversation below that.
+- Conversation and side panel from 115 columns of width; below that, only the conversation. Without the tab strip, sessions go back to a column on the left from 150.
 - Compact transcript: one line per read, edit and command. `ctrl+o` opens the full output and diff, `ctrl+t` opens the reasoning.
 - Side column with context usage, plan, changed files, session tokens, subagents and the Claude and Codex quota.
 
@@ -131,6 +131,7 @@ Some command names are in Portuguese; the table says what they do.
 | `/sessions`, `/themes`, `/mcp` | Switch session, theme, MCP servers |
 | `/tela`, `/microfone` | Screen access, dictation |
 | `/lateral` | Hide or show the side columns |
+| `/sair-do-pink` | Quit Pink: closes all sessions and reopens them next time (`alt+x`) |
 | `/sugestao [text]` | Open an idea on GitHub |
 
 ## Examples
@@ -165,7 +166,7 @@ Pink is for people who want the screen, the parallel sessions and several agents
 - Settings live in `~/.pink/agent/` (or `$PINK_CODING_AGENT_DIR`) and in `.pink/` inside the project.
 - `permissions.json` holds `allow` / `ask` / `deny` rules; `hooks.json` uses the Claude Code format.
 - The interface follows your system language (English, Português, Español). Force it with `PINK_LANG=en`.
-- No session sidebar: `pink --sem-sessoes` or `PINK_NO_MUX=1`.
+- No session tab bar: `pink --sem-sessoes` or `PINK_NO_MUX=1`.
 - Plain look: `PINK_NO_BUILTIN_UI=1 pink --tui-mode regular`.
 - Quota: Pink reads the Claude and Codex 5-hour and weekly quota without calling a model; when there is no answer it says "no reading".
 - [Thoth](https://thothdev.ia.br) is a separate, optional product for governance and memory. Pink works fully without it.
@@ -207,7 +208,7 @@ Pink uses your terminal's background. For the dark `#100d13` of the screenshots,
 
 | Symptom | What to do |
 |---|---|
-| No session sidebar | The optional `node-pty` is missing. Reinstall with `npm install -g --allow-scripts=node-pty @thothdev/pink`. |
+| No session tab bar | The optional `node-pty` is missing. Reinstall with `npm install -g --allow-scripts=node-pty @thothdev/pink`. |
 | A session closed by itself | Pink reopens it. Details are in `~/.pink/agent/crash.log`; attach the relevant lines to an issue, after removing anything private. |
 | `/agente` lists nothing | The agent's command is not on `PATH`. Run it once in the same terminal to confirm. |
 | Wrong interface language | Set `PINK_LANG=en`, `pt` or `es`. |

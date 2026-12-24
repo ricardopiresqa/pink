@@ -604,8 +604,8 @@ export function stageLines(theme, trail, { now = Date.now(), still: stopped = st
 	return done ? [...lines, fit(` ${GREEN(`✓ ${ready}`)}`, width)] : lines;
 }
 const BELOW_BOX = "pink-subagentes-embaixo";
-export const THREE_COLUMNS = 150; // >= 150: sessões, conversa e contexto
-export const TWO_COLUMNS = 115; // 115-149: some a coluna de sessões; < 115: só a conversa
+export const THREE_COLUMNS = 150; // >= 150: coluna de sessões à esquerda (só sem a faixa de abas do mux), conversa e contexto
+export const TWO_COLUMNS = 115; // 115-149: conversa e contexto; < 115: só a conversa
 export const PLACEHOLDER = t("Peça a próxima etapa...", "Pide el siguiente paso...", "Ask for the next step...");
 // enquanto o agente trabalha, como o "esc interrupt" do OpenCode (owner 2026-11-25)
 // mensagem na fila (owner 2026-11-29, como o Claude Code): logo abaixo dela, como mandar já. No modelo logado o Enter já
@@ -2298,6 +2298,17 @@ function registerOpenCodeFunctions(pink) {
 	const themeChoices = () => (session?.ui?.getAllThemes?.() ?? []).map((theme) => ({ value: theme.name }));
 	command("plan", t("Agente Plano: só lê e planeja, não edita (tab troca)", "Agente Plan: solo lee y planifica, no edita (tab cambia)", "Plan agent: reads and plans, does not edit (tab switches)"), async (_args, ctx) => switchAgent(ctx, "plan"));
 	command("build", t("Agente Build: edita e roda comandos (tab troca)", "Agente Build: edita y ejecuta comandos (tab cambia)", "Build agent: edits and runs commands (tab switches)"), async (_args, ctx) => switchAgent(ctx, "build"));
+	// sair do Pink (fecha todas as sessões e reabre na próxima vez): o atalho e o comando mandam o sinal OSC 9 para o multiplexador,
+	// que pede a confirmação de sempre; fora da faixa de abas não há o que fechar, então só avisa
+	const quitAll = (ctx) => {
+		if (process.env.PINK_MUX_CHILD === "1" && process.stdout.isTTY) return void process.stdout.write("\x1b]9;pink-quit-all\x07");
+		ctx?.ui?.notify?.(t("Sair de todas as sessões só existe no Pink com a faixa de abas.", "Salir de todas las sesiones solo existe en Pink con la barra de pestañas.", "Quitting all sessions only exists in Pink with the tab bar."), "info");
+	};
+	pink.registerShortcut?.("alt+x", { description: t("Sai do Pink: fecha todas as sessões e reabre na próxima vez", "Sale de Pink: cierra todas las sesiones y las reabre la próxima vez", "Quit Pink: closes all sessions and reopens them next time"), handler: (ctx) => quitAll(ctx) });
+	pink.registerCommand?.("sair-do-pink", {
+		description: t("Sai do Pink: fecha todas as sessões e reabre na próxima vez (alt+x)", "Sale de Pink: cierra todas las sesiones y las reabre la próxima vez (alt+x)", "Quit Pink: closes all sessions and reopens them next time (alt+x)"),
+		handler: noArgs("/sair-do-pink", async (_args, ctx) => quitAll(ctx)),
+	});
 	pink.registerShortcut?.("alt+m", { description: t("Troca o modo de permissão: pergunta tudo, aceita edições, plano", "Cambia el modo de permisos: pregunta todo, acepta ediciones, plan", "Switches the permission mode: ask everything, accept edits, plan"), handler: (ctx) => setMode(ctx, nextMode()) });
 	pink.registerCommand?.("modo", {
 		description: t("Modo de permissão: perguntar, editar ou plano (sem nome, troca para o próximo; alt+m)", "Modo de permisos: preguntar, editar o plan (sin nombre, pasa al siguiente; alt+m)", "Permission mode: ask, edit or plan (no name, moves to the next; alt+m)"),

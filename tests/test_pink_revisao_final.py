@@ -101,12 +101,13 @@ def test_prazo_da_meta_aborta_o_agente_mesmo_se_o_ctx_lancar(obs: dict) -> None:
 
 
 def test_erro_ou_bloqueio_visto_perde_o_destaque_mas_mantem_a_posicao_e_o_estado(obs: dict) -> None:
-    # 1.0.98: ver a sessão só tira o destaque; a posição na fila (contador do mux) fica até outra subir
-    assert obs["muxBefore"] > 0  # erro novo: sobe
-    assert obs["muxSeen"] == obs["muxBefore"]  # visto: a posição não muda
-    assert obs["muxAttentionSeen"] is False  # o destaque "não visto" saiu
-    assert obs["muxIcon"] == "!"  # o estado continua na lateral
-    assert obs["muxNewBlock"] > obs["muxBefore"]  # um bloqueio novo (estado mudou) sobe acima
-    assert obs["muxBlockedSeen"] == obs["muxNewBlock"]
+    # faixa de abas: a ordem é fixa (o erro não sobe a aba); ver tira só o destaque; o estado continua visível
+    assert obs["muxOrdemFixaComErro"] is True  # criterio 4: a aba não muda de lugar com erro
+    assert obs["muxBefore"] is True  # erro novo: a aba pede atenção
+    assert obs["muxSeen"] is False  # visto: o destaque saiu
+    assert obs["muxAttentionSeen"] is False
+    assert obs["muxIcon"] == "!"  # o estado continua na aba
+    assert obs["muxNewBlock"] is True  # bloqueio novo volta a esperar por você
     assert obs["muxBlockedSeenWaits"] is True  # bloqueado segue mostrando a pergunta pendente
-    assert obs["muxBell"] > obs["muxBlockedSeen"]  # um sino novo sobe acima
+    assert obs["muxBlockedSeen"] is True  # ordem fixa mesmo com bloqueio
+    assert obs["muxBell"] is True  # sino novo volta a destacar

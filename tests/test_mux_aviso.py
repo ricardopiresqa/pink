@@ -26,11 +26,11 @@ out.activeNoAttention = seen.attention;
 const plain = s();
 m.onSignal(plain, "work", false); m.onSignal(plain, "idle", false);
 out.plainDone = plain.attention;
-const draw = (blink) => m.sidebar({ sessions: [s(), s({ attention: true }), s({ program: { state: "blocked", kind: "question" } }), s({ attention: true })], active: 3, width: 30, rows: 40, blink }).lines.join("\n");
+const draw = (blink) => m.tabBand({ sessions: [s(), s({ attention: true }), s({ program: { state: "blocked", kind: "question" } }), s({ attention: true })], active: 3, width: 120, rows: 40, blink }).lines.join("\n");
 const on = draw(true), off = draw(false);
 out.done = on.includes("48;2;92;66;24") && !off.includes("48;2;92;66;24");
 out.ask = on.includes("48;2;104;30;76") && !off.includes("48;2;104;30;76");
-out.activeNotFlashing = on.split("\n").filter((line) => line.includes("48;2;92;66;24")).length;
+out.activeNotFlashing = (on.match(/48;2;92;66;24/g) || []).length; // so a aba 1 pisca em âmbar; a ativa (3) usa o fundo da aba aberta
 console.log(JSON.stringify(out));
 """
 
@@ -58,6 +58,5 @@ def test_done_warning_comes_when_the_last_background_job_ends(facts):
 
 def test_card_flashes_amber_when_done_and_pink_when_asking_but_not_the_open_one(facts):
     assert facts["done"] and facts["ask"]
-    # a sessão ativa (índice 3) também tem attention, mas a que está na tela não pisca: só o card 1 (as 2 linhas dele
-    # mais as 2 de respiro com fundo, 1.0.86: com altura de sobra o card tem 4 linhas com fundo)
-    assert facts["activeNotFlashing"] == 4
+    # a sessão ativa (índice 3) também tem attention, mas a que está na tela não pisca: só a aba 1 pisca em âmbar
+    assert facts["activeNotFlashing"] == 1

@@ -29,12 +29,12 @@ const B = { title: "pink - agente de N", cwd: "C:/outra", file: "b.jsonl", start
 const O = { title: "pink - orfa", cwd: "C:/x", file: "o.jsonl", started: 0, agent: "qa" };
 A.owner = M; B.owner = N;
 const list = [M, A, N, B, O];
-const names = (side) => side.lines.map(strip).join("\n");
-const sideAt = (active) => names(mux.sidebar({ sessions: list, active, width: mux.sidebarWidth(140), rows: 40 }));
-out.activeMain = { agenteM: sideAt(0).includes("agente de M"), agenteN: sideAt(0).includes("agente de N"), orfa: sideAt(0).includes("orfa") };
-out.activeAgentOfM = { agenteM: sideAt(1).includes("agente de M"), agenteN: sideAt(1).includes("agente de N") };
-out.activeIrma = sideAt(2).includes("agente de N") && !sideAt(2).includes("agente de M"); // N é a dona de B
-const hits = mux.sidebar({ sessions: list, active: 0, width: mux.sidebarWidth(140), rows: 40 }).hits.map((h) => h.action);
+const visiveis = (active) => mux.tabOrder(list, active).ids.map((i) => list[i].title);
+const vejo = (active, titulo) => visiveis(active).includes(titulo);
+out.activeMain = { agenteM: vejo(0, A.title), agenteN: vejo(0, B.title), orfa: vejo(0, O.title) };
+out.activeAgentOfM = { agenteM: vejo(1, A.title), agenteN: vejo(1, B.title) };
+out.activeIrma = vejo(2, B.title) && !vejo(2, A.title); // N é a dona de B
+const hits = mux.tabBand({ sessions: list, active: 0, width: 140, rows: 2 }).hits.map((h) => h.action);
 out.hitsOriginalIndex = hits.includes("select:1") && !hits.includes("select:3");
 
 // 2. lista salva: a dona vai pelo arquivo; restauração liga a dona depois de reabrir todas

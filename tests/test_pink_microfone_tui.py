@@ -26,10 +26,12 @@ class Vad {
   close() { this.done.push({ samples: Float32Array.from(this.cur) }); this.cur = []; this.on = false; }
   isDetected() { return this.on; } isEmpty() { return this.done.length === 0; } front() { return this.done[0]; } pop() { this.done.shift(); } flush() { if (this.on) this.close(); }
 }
-const OfflineRecognizer = { createAsync: async () => ({ createStream: () => ({ acceptWaveform(o) { this.n = o.samples.length; } }), decodeAsync: async () => {}, getResult: (s) => ({ text: "fala" + Math.round(s.n / 1600) }) }) };
-module.exports = { Vad, OfflineRecognizer };
+module.exports = { Vad };
 """
 
+TRANSCRIBE = r"""
+export const TranscribeModel = { load: async () => ({ transcribe: async (s) => ({ text: "fala" + Math.round(s.length / 1600) }) }) };
+"""
 DECIBRI = r"""
 const { EventEmitter } = require("node:events");
 class Microphone extends EventEmitter {
@@ -56,11 +58,15 @@ def fake_microphone(home: Path) -> None:
         pkg.mkdir(parents=True, exist_ok=True)
         (pkg / "package.json").write_text(json.dumps({"name": name, "main": "index.js"}), encoding="utf-8")
         (pkg / "index.js").write_text(code, encoding="utf-8")
+    tc = base / "node_modules" / "transcribe-cpp"
+    tc.mkdir(parents=True, exist_ok=True)
+    (tc / "package.json").write_text(json.dumps({"name": "transcribe-cpp", "type": "module", "main": "index.mjs"}), encoding="utf-8")
+    (tc / "index.mjs").write_text(TRANSCRIBE, encoding="utf-8")
     (base / "node_modules" / "decibri" / "models").mkdir(parents=True, exist_ok=True)
     (base / "node_modules" / "decibri" / "models" / "silero_vad.onnx").write_text("x", encoding="utf-8")
-    (base / "model").mkdir(parents=True, exist_ok=True)
-    for name in ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"):
-        (base / "model" / name).write_text("x", encoding="utf-8")
+    (base / "cohere").mkdir(parents=True, exist_ok=True)
+    for name in ("cohere-transcribe-2.0-nano-Q8_0.gguf",):
+        (base / "cohere" / name).write_text("x", encoding="utf-8")
     (base / "package.json").write_text(json.dumps({"name": "pink-microfone", "private": True}), encoding="utf-8")
 
 

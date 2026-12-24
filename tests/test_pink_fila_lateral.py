@@ -19,21 +19,21 @@ def _obs() -> dict:
 def test_fila_da_lateral() -> None:
     o = _obs()
     assert o["semAviso"] == [1, 2, 3, 4]
-    assert o["doisAvisos"] == [4, 2, 1, 3]
-    assert o["erroMaisRecente"] == [3, 4, 2, 1]
-    assert o["vistaNaoMudaOrdem"] == [4, 2, 1, 3]  # ver a sessão 2 não a devolve ao lugar de antes
-    assert o["agenteFicaNoGrupoDele"] == [4, 1, 3, 2]
-    assert o["fechadaNaoSobe"] == [1, 2, 3]  # sessão encerrada fica onde estava
+    assert o["doisAvisos"] == [1, 2, 3, 4]  # o aviso nao reordena
+    assert o["erroMaisRecente"] == [1, 2, 3, 4]
+    assert o["vistaNaoMudaOrdem"] == [1, 2, 3, 4]
+    assert o["agenteFicaNoGrupoDele"] == [1, 3, 4, 2]  # agente depois das principais
+    assert o["fechadaNaoSobe"] == [1, 2, 3]  # sessao encerrada fica onde estava
     assert o["onSignalMarca"] is True
-    assert o["bellMarca"] is True and o["backgroundMarca"] is True  # todo caminho que põe attention grava surfaced
-    assert o["vistaSoTiraDestaque"] is True  # markSeen limpa o aviso e mantém a posição
+    assert o["bellMarca"] is True and o["backgroundMarca"] is True  # sino e segundo plano tambem marcam o aviso
+    assert o["vistaSoTiraDestaque"] is True  # markSeen limpa o aviso e mantem a posicao
 
 
-def test_fila_com_contador_real_ver_nao_muda_e_nova_conclusao_sobe_e_empilha() -> None:
+def test_ordem_fixa_mesmo_com_avisos_em_sequencia() -> None:
     o = _obs()
-    assert o["filaReal"] == [1, 3, 2, 4]  # 2 concluiu, depois 3, depois 1: a última em cima
-    assert o["filaVerNaoMuda"] == [1, 3, 2, 4]  # markSeen na do topo: ordem idêntica
-    assert o["filaVerTiraDestaque"] is True  # o destaque sai e a posição (surfaced) fica
-    assert o["filaNovaSobe"] == [2, 1, 3, 4]  # outra sessão conclui de novo: sobe acima
-    assert o["filaEmpilha"] == [3, 2, 1, 4]  # a seguinte empilha por cima das demais
-    assert o["filaAtivaNaoSobe"] == [3, 2, 1, 4]  # sessão ativa que termina não sobe
+    assert o["filaReal"] == [1, 2, 3, 4]
+    assert o["filaVerNaoMuda"] == [1, 2, 3, 4]
+    assert o["filaVerTiraDestaque"] is True
+    assert o["filaNovaSobe"] == [1, 2, 3, 4]
+    assert o["filaEmpilha"] == [1, 2, 3, 4]
+    assert o["filaAtivaNaoSobe"] == [1, 2, 3, 4]

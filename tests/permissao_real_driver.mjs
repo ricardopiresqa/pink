@@ -84,7 +84,7 @@ try {
     const pid1 = resume.live?.child?.pid ?? null;
     const r2 = vazio();
     await ext.runExternal(codex("gpt-6.1-terra"), "Responda só: ok", trabalho, undefined, r2, () => {}, start, () => undefined, resume);
-    out.luna = { stop: r1.stopReason ?? null, texto: texto(r1).slice(0, 80) };
+    out.luna = { stop: r1.stopReason ?? null, texto: texto(r1).slice(0, 80), erro: String(r1.errorMessage ?? "").slice(0, 160) };
     out.terra = { stop: r2.stopReason ?? null, texto: texto(r2).slice(0, 80), erro: String(r2.errorMessage ?? "").slice(0, 120) };
     out.mesmoPid = pid1 != null && resume.live?.child?.pid === pid1;
     out.pid = pid1;

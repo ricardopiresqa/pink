@@ -59,8 +59,6 @@ def test_seletor_de_pasta_usa_a_cor_do_tema_e_o_rosa_sem_tema(obs: dict) -> None
 
 def test_b7_appearance_light_vira_light_e_a_base_da_mistura_e_preta(obs: dict) -> None:
     assert obs["lightMinusculo"] is True
-    assert obs["lightCardBg"] is True  # 48;2;30;28;35: mistura com preto
-    assert obs["darkCardBg"] is True  # tema escuro segue misturando com branco
 
 
 def test_markseen_nao_grava_seenstate_e_so_tira_o_destaque(obs: dict) -> None:

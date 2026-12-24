@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Pink com várias sessões ao mesmo tempo (owner 2026-11-15, card 1dfwh7kffcu): uma lateral à esquerda lista as sessões e o
+// Pink com várias sessões ao mesmo tempo (owner 2026-11-15, card 1dfwh7kffcu): uma faixa de abas no topo lista as sessões e o
 // resto da tela é a sessão ativa. O modo interativo do Pink segura uma sessão por vez, então cada sessão é um Pink filho num
 // terminal virtual (node-pty + @xterm/headless) e este processo só desenha a lateral, a tela do filho ativo e repassa o teclado.
 // Sem terminal interativo, com comando de uma vez (-p, --help, install...) ou sem node-pty, roda o Pink normal, sem lateral.
@@ -13,9 +13,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // PINK_MUX_CLI só vale como caminho absoluto: um relativo seria resolvido na pasta do projeto aberto (arquivo plantado no repositório)
 const CLI = process.env.PINK_MUX_CLI && path.isAbsolute(process.env.PINK_MUX_CLI) ? process.env.PINK_MUX_CLI : path.join(HERE, "..", "bundle", "cli.js");
-export const SIDEBAR = 26; // largura mínima da lateral, com o separador fora
-const MAX_SIDEBAR = 36;
-const NARROW = 60; // abaixo disso a lateral fica só com número e estado
+// faixa de abas no topo: uma linha de abas e, embaixo, uma fina na cor do tema; janela com menos de 8 linhas fica só com a de abas
+const BAND_MIN_ROWS = 8;
+const TAB_NAME_MAX = 22;
+const TAB_NAME_MIN = 8; // menor nome legível: abaixo disso a faixa mostra só parte das abas
 const MOUSE = /^\x1b\[<(\d+);(\d+);(\d+)([Mm])/; // clique no modo SGR (ESC[?1006h)
 const ACTIVE_BG = "48;2;73;36;61";
 // cliques, roda e arrasto em SGR (a sessão rola e seleciona texto com eles); Shift+arrastar seleciona pelo terminal
@@ -32,7 +33,6 @@ const FIRST_ONLY_VALUE = new Set(["--session", "--session-id", "--fork"]);
 // opções do Pink que recebem valor (pink --help); qualquer outro texto solto é a mensagem inicial, que fica só na primeira sessão
 const TAKES_VALUE = new Set(["--provider", "--model", "--api-key", "--system-prompt", "--append-system-prompt", "--mode", "--session-dir", "--models", "--thinking", "--skill", "--prompt-template", "--theme", "--use-theme", "--export", "--tui-mode", "--extension", "-e", "--tools"]);
 const SPIN = ["◜", "◠", "◝", "◞", "◡", "◟"]; // círculo em linha girando (owner 2026-12-04: nem círculo cheio, nem bola)
-const CARD_BG = "48;2;32;30;38"; // fundo do card das outras sessões (a ativa usa ACTIVE_BG)
 const PINK = "38;2;255;110;180";
 
 // idioma da lateral: a mesma escolha de extensions/pink-i18n.ts (PINK_LANG, idioma de exibição do Windows, LANG, locale)
@@ -77,7 +77,6 @@ export function setMuxLang(value) {
 setMuxLang(LANG);
 export const muxLang = () => LANG;
 const forcedLang = () => Boolean(process.env.PINK_LANG) && process.env.PINK_LANG_AUTO !== process.env.PINK_LANG;
-export const LANGS = ["pt", "es", "en"];
 
 // o lançador põe "--provider thoth --model thoth" antes de tudo; o Pink só reconhece subcomando como 1º argumento
 export function subcommandFirst(argv) {
@@ -110,7 +109,7 @@ export function laterArgs(argv) {
 	return out;
 }
 
-// a lateral é toda por clique (owner 2026-11-15): os cliques saem da entrada e o resto vai para a sessão ativa. Texto colado
+// a faixa de abas e o seletor são só por clique (owner 2026-11-15): os cliques saem da entrada e o resto vai para a sessão ativa. Texto colado
 // (entre ESC[200~ e ESC[201~, mesmo chegando em vários pedaços: `state.pasting`) nunca vira clique
 export function parseKeys(data, state = {}) {
 	const out = [];
@@ -136,7 +135,7 @@ export function parseKeys(data, state = {}) {
 export function charWidth(ch) {
 	const cp = ch.codePointAt(0) ?? 0;
 	if (cp === 0 || (cp >= 0x300 && cp <= 0x36f) || cp === 0x200d || (cp >= 0xfe00 && cp <= 0xfe0f)) return 0;
-	if ((cp >= 0x1100 && cp <= 0x115f) || (cp >= 0x2e80 && cp <= 0xa4cf) || (cp >= 0xac00 && cp <= 0xd7a3) || (cp >= 0xf900 && cp <= 0xfaff) || (cp >= 0xfe30 && cp <= 0xfe4f) || (cp >= 0xff00 && cp <= 0xff60) || (cp >= 0x1f300 && cp <= 0x1faff)) return 2;
+	if ((cp >= 0x1100 && cp <= 0x115f) || (cp >= 0x2e80 && cp <= 0xa4cf) || (cp >= 0xac00 && cp <= 0xd7a3) || (cp >= 0xf900 && cp <= 0xfaff) || (cp >= 0xfe30 && cp <= 0xfe4f) || (cp >= 0xff00 && cp <= 0xff60) || (cp >= 0x1f300 && cp <= 0x1faff) || cp === 0x2705 || cp === 0x26a1 || cp === 0x2b50 || (cp >= 0x20000 && cp <= 0x3fffd)) return 2;
 	return 1;
 }
 
@@ -227,9 +226,9 @@ export function onSignal(session, signal, isActive) {
 		const was = session.working;
 		session.working = false;
 		// subagente ou comando ainda em 2º plano: a sessão segue trabalhando; o aviso vem quando o último terminar
-		if (was && !isActive && !isWorking(session)) (session.attention = true), surface(session);
+		if (was && !isActive && !isWorking(session)) session.attention = true;
 	}
-	if (signal === "bell" && !isActive) (session.attention = true), surface(session);
+	if (signal === "bell" && !isActive) session.attention = true;
 	return session;
 }
 
@@ -304,12 +303,7 @@ export function parseProgramStatus(data) {
 // trabalhando pelo progresso (OSC 9;4) ou pelo estado do programa (OSC 7501): qualquer um dos dois basta
 export const isWorking = (session) => Boolean(session.working || session.program?.state === "working" || (!session.exited && (session.subagents ?? 0) + (session.jobs ?? 0) > 0));
 // terminou ou perguntou e a pessoa ainda não viu: o card pisca até ela abrir a sessão (owner 2026-12-04)
-// fila (owner 2026-12-11): a sessão que terminou, perguntou ou deu erro sobe para o topo do grupo, a mais recente em cima; as
-// outras ficam onde estavam. Ver a sessão (markSeen) só tira o destaque: a posição (surfaced) fica até outra sessão subir ou ela fechar.
-let surfaceSeq = 0; // contador, não Date.now(): dois avisos no mesmo milissegundo não podem empatar
-export const surface = (session) => (session.surfaced = ++surfaceSeq);
-export const surfacedAt = (session) => (session.surfaced && !session.exited ? session.surfaced : 0);
-// ver a sessão: o destaque de "não visto" some; a posição na fila não muda (surfacedAt)
+// o aviso (attention) acende o destaque até a pessoa ver a aba; a ordem das abas não muda com ele
 export const markSeen = (session) => {
 	session.attention = false;
 };
@@ -334,10 +328,6 @@ export function icon(session, frame) {
 	return "·";
 }
 
-// cerca de 20% da tela, como no print do owner
-export function sidebarWidth(columns) {
-	return columns < NARROW ? 5 : Math.min(MAX_SIDEBAR, Math.max(SIDEBAR, Math.round(columns * 0.2)));
-}
 
 // o Pink põe no título "pink - nome - pasta" ou "pink - pasta"; a pasta conhecida vem antes, porque pode ter " - " no nome
 export function sessionLabel(title, index, folder = "") {
@@ -366,7 +356,7 @@ export function openOwnerSignal(data) {
 export function onBackground(session, background, isActive) {
 	const before = isWorking(session);
 	session[background.kind] = background.count;
-	if (before && !isWorking(session) && !isActive) (session.attention = true), surface(session);
+	if (before && !isWorking(session) && !isActive) session.attention = true;
 	return session;
 }
 export function backgroundSignal(data) {
@@ -382,17 +372,15 @@ export function themeSignal(data) {
 	return match ? { accent: match[1], muted: match[2], border: match[3], bg: match[4], error: match[5], appearance: match[6].toLowerCase(), ...(match[7] ? { index: Number(match[7]) } : {}) } : undefined;
 }
 // cores da lateral: a da sessão ativa vem do tema dela; sem tema (ou tema "system" sem hex) valem as constantes
-const DEFAULT_PALETTE = { pink: PINK, activeBg: ACTIVE_BG, cardBg: CARD_BG, askBg: ASK_BG };
+const DEFAULT_PALETTE = { pink: PINK, activeBg: ACTIVE_BG, askBg: ASK_BG };
 const mixHex = (from, to, amount) => [0, 2, 4].map((i) => Math.round(parseInt(from.slice(i, i + 2), 16) * (1 - amount) + parseInt(to.slice(i, i + 2), 16) * amount).toString(16).padStart(2, "0")).join("");
 const rgbCode = (hex, layer) => `${layer};2;${[0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(";")}`;
 export function sidebarPalette(theme) {
 	if (!theme) return DEFAULT_PALETTE;
-	const base = theme.appearance === "light" ? "000000" : "ffffff";
 	return {
 		// mesma forma do sgrOf, para o terminal pintar a lateral e o chat com a mesma entrada da paleta
 		pink: theme.index === undefined ? rgbCode(theme.accent, 38) : theme.index < 8 ? String(30 + theme.index) : theme.index < 16 ? String(82 + theme.index) : `38;5;${theme.index}`,
 		activeBg: rgbCode(mixHex(theme.bg, theme.accent, 0.3), 48),
-		cardBg: rgbCode(mixHex(theme.bg, base, 0.07), 48),
 		askBg: rgbCode(mixHex(theme.bg, theme.accent, 0.45), 48),
 	};
 }
@@ -441,189 +429,124 @@ export function recolherTemasAntigos(base, agora = Date.now()) {
 	} catch { /* base sem leitura: nada a recolher */ }
 }
 
-function status(session, folder) {
-	const text = baseStatus(session, folder);
-	const count = (session.subagents ?? 0) + (session.jobs ?? 0);
-	return count && !session.exited ? `${text} · ${count} ${t("em 2º plano", "en 2º plano", "in background")}` : text;
-}
 
-function baseStatus(session, folder) {
-	if (session.exited) return t("encerrada", "cerrada", "closed");
-	if (session.program?.state === "blocked") return session.program.kind === "permission" ? t("pede permissão · espera você", "pide permiso · te espera", "needs permission · your turn") : t("pergunta · espera você", "pregunta · te espera", "question · your turn");
-	if (session.program?.state === "error") return t("parou com erro", "se detuvo con error", "stopped with error");
-	if (isWorking(session)) return t("trabalhando…", "trabajando…", "working…");
-	if (session.crashes?.length && session.attention) return t("caiu e foi reaberta", "cayó y se reabrió", "crashed, reopened");
-	if (session.attention) return t("terminou · espera você", "terminó · te espera", "done · your turn");
-	return folder || t("pronta", "lista", "ready");
-}
 
 export function hitAt(hits, x, y) {
 	return hits.find((hit) => hit.y === y && x >= hit.from && x < hit.to)?.action;
 }
 
-// sessões fixadas (`pin` = posição): ficam no topo do grupo delas, na ordem da pessoa. ☆/★ fixa no fim das fixadas ou solta
-export function togglePin(sessions, index) {
-	const session = sessions[index];
-	if (session.pin === undefined) session.pin = 1 + Math.max(-1, ...sessions.map((other) => other.pin ?? -1));
-	else delete session.pin;
-}
-
-// arrastar `from` e soltar sobre `to`: fixa na posição dele; sobre uma não fixada, entra depois da última fixada
-export function dropPin(sessions, from, to) {
+// ordem das abas: arrastar `from` sobre `to` põe a aba no lugar dela; só reordena dentro do grupo (principais ou de agente)
+export function moveTab(sessions, from, to) {
 	if (!from || !to || from === to || Boolean(from.agent) !== Boolean(to.agent)) return false;
-	const pinned = sessions.filter((session) => session.pin !== undefined && Boolean(session.agent) === Boolean(from.agent)).sort((a, b) => a.pin - b.pin);
-	const at = pinned.indexOf(to);
-	if (pinned.includes(from)) pinned.splice(pinned.indexOf(from), 1);
-	pinned.splice(at < 0 ? pinned.length : at, 0, from);
-	pinned.forEach((session, rank) => { session.pin = rank; });
+	const group = sessions.filter((session) => Boolean(session.agent) === Boolean(from.agent)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+	const forward = group.indexOf(from) < group.indexOf(to);
+	group.splice(group.indexOf(from), 1);
+	group.splice(group.indexOf(to) + (forward ? 1 : 0), 0, from);
+	group.forEach((session, rank) => { session.order = rank; });
 	return true;
 }
+// "sair do Pink" pelo atalho ou pelo comando de uma sessão: o filho manda este sinal (OSC 9) e a faixa pede a confirmação de sempre
+export const quitSignal = (data) => String(data) === "pink-quit-all";
 
-// a lateral linha a linha (texto com cor, sempre `width` colunas visíveis) e onde cada clique cai (`hits`, base 0):
-// select:N, pin:N (☆/★), close:N (o ✕), new, quit, yes, no
-// `scroll`: primeiro card visível (ordem de exibição), devolvido já limitado; `follow` rola até a sessão ativa aparecer
-export function sidebar({ sessions, active, width, rows, frame = 0, confirm, folder = "", blink = false, palette = DEFAULT_PALETTE, scroll = 0, follow = false }) {
-	const { pink: PINK, activeBg: ACTIVE_BG, cardBg: CARD_BG, askBg: ASK_BG } = palette; // cores do tema da sessão ativa (sidebarPalette)
-	const plain = (text) => fit(text, width);
-	const paint = (code, text) => `\x1b[${code}m${plain(text)}\x1b[0m`;
-	const compact = width < SIDEBAR;
-	const hits = [];
-	const lines = [];
-	const hit = (action, from = 0, to = width) => hits.push({ y: lines.length, from, to, action });
-	// PT ES EN no canto do título: um clique troca o idioma de todas as sessões (bandeira emoji não aparece no terminal do Windows)
-	const title = compact ? " Pk" : t(" SESSÕES", " SESIONES", " SESSIONS");
-	const chips = compact ? "" : LANGS.map((code) => code.toUpperCase()).join(" ");
-	if (chips && width - 1 - title.length > chips.length) {
-		const start = width - 1 - chips.length;
-		LANGS.forEach((code, i) => hit(`lang:${code}`, start + i * 3, start + i * 3 + 2));
-		const painted = LANGS.map((code) => (code === LANG ? `\x1b[1;7;${PINK}m${code.toUpperCase()}\x1b[0m` : `\x1b[2m${code.toUpperCase()}\x1b[0m`)).join(" ");
-		lines.push(`\x1b[1;${PINK}m${fit(title, start)}\x1b[0m${painted} `);
-	} else lines.push(paint(`1;${PINK}`, title));
-	lines.push(plain(""));
-	const asking = confirm && !compact ? wrap(confirm, width - 1) : [];
-	const bottomRows = compact ? 0 : asking.length ? asking.length + 1 : 1;
-	// cada sessão num card de 2 linhas com fundo (nome, ☆ e ✕ em cima; estado e horário embaixo) e um espaço
-	// (owner 2026-11-23, card 1dfwh7kgeyf); sem altura para todas, 1 linha cada
-	// conversas com agentes (MEUS AGENTES) num grupo próprio abaixo das sessões; o índice segue o da lista (clique e atalhos)
-	// cada sessão de agente pertence à principal que a abriu: só aparece com ela (ou com uma irmã) ativa; sem dona na lista, sempre
+
+// ordem das abas: principais na ordem `order` (de abertura, ou a que a pessoa arrastou), depois as de agente da dona ativa.
+// `items` leva undefined no lugar do traço entre os dois grupos; `ids` são só os índices das sessões
+export function tabOrder(sessions, active) {
 	const main = sessions[active]?.agent ? sessions[active].owner : sessions[active];
 	const visible = (session) => !session.agent || !session.owner || !sessions.includes(session.owner) || session.owner === main;
-	const order = [...sessions.keys()].filter((index) => visible(sessions[index])).sort((a, b) => Number(Boolean(sessions[a].agent)) - Number(Boolean(sessions[b].agent)) || (sessions[a].pin ?? Number.MAX_SAFE_INTEGER) - (sessions[b].pin ?? Number.MAX_SAFE_INTEGER) || surfacedAt(sessions[b]) - surfacedAt(sessions[a]));
-	const firstAgent = order.find((index) => sessions[index].agent);
-	const groupRows = firstAgent === undefined ? 0 : 2;
-	// lateral larga: card sempre grande (respiro em cima e embaixo, owner 2026-12-11); sem caber todos, a lista rola
-	const area = rows - bottomRows - 1 - lines.length; // linhas entre o título e o "+"
-	const roomy = !compact && area >= 5 + groupRows;
-	const tall = roomy || (!compact && order.length * 3 + groupRows <= area - 1);
-	let first = 0;
-	let end = order.length;
-	let scrolls = false;
-	if (roomy) {
-		const height = (from, to) => (to - from) * 5 + (order.slice(from, to).includes(firstAgent) ? 2 : 0);
-		let last = 0; // maior rolagem: dali até o fim cabe tudo
-		while (height(last, order.length) > area) last++;
-		scrolls = last > 0;
-		first = Math.max(0, Math.min(scroll, last));
-		const at = order.indexOf(active);
-		if (follow && at >= 0) {
-			first = Math.min(first, at);
-			while (height(first, at + 1) > area) first++;
+	const byOrder = (a, b) => (sessions[a].order ?? 0) - (sessions[b].order ?? 0) || a - b;
+	const indexes = [...sessions.keys()].filter((index) => visible(sessions[index]));
+	const mainTabs = indexes.filter((index) => !sessions[index].agent).sort(byOrder);
+	const agentTabs = indexes.filter((index) => sessions[index].agent).sort(byOrder);
+	const items = [...mainTabs, ...(mainTabs.length && agentTabs.length ? [undefined] : []), ...agentTabs];
+	return { items, ids: items.filter((item) => item !== undefined) };
+}
+
+// a faixa de abas no topo (`rows` linhas: a de abas e, se couber, uma fina na cor do tema) e onde cada clique cai (`hits`,
+// base 0, só na linha de abas): select:N, close:N (só na aberta), tabs:-1 / tabs:1 (‹N e N›, e a roda), new, yes, no.
+// Largura pelo charWidth (acento, CJK e emoji): nome encurtado até TAB_NAME_MIN; depois disso a faixa mostra só parte das abas
+export function tabBand({ sessions, active, width, rows = 2, frame = 0, confirm, blink = false, palette = DEFAULT_PALETTE, folder = "", light = false }) {
+	const { pink: PINK, activeBg: ACTIVE_BG, askBg: ASK_BG } = palette;
+	// tema claro: o âmbar, o texto de espera e o × ficavam ilegíveis; aqui vão versões claras (escuro: igual a antes)
+	const DONE = light ? "48;2;255;236;190" : DONE_BG;
+	const WAIT = light ? "1;38;2;122;72;0" : "1;38;2;240;196;135";
+	const CLOSE = light ? "38;2;24;16;20" : PINK;
+	const hits = [];
+	const lines = [];
+	const cells = (text) => { const chars = [...text]; let sum = 0; chars.forEach((ch, i) => { sum += charWidth(ch) + (chars[i + 1] === "\uFE0F" && charWidth(ch) === 1 ? 1 : 0); }); return sum; }; // VS16 (❤️) pede largura de emoji
+	// uma linha: cada parte é [texto, SGR, ação?]; a ação vira área de clique na coluna onde a parte cai
+	const row = (parts) => {
+		let out = "";
+		let used = 0;
+		for (const [text, sgr, action] of parts) {
+			const w = cells(text);
+			if (used + w > width) break;
+			if (action) hits.push({ y: 0, from: used, to: used + w, action });
+			out += `\x1b[${sgr}m${text}\x1b[0m`;
+			used += w;
 		}
-		end = first;
-		while (end < order.length && height(first, end + 1) <= area) end++;
-		if (first) lines[1] = paint("2", `  ↑ ${first}`);
-	}
-	order.slice(first, end).forEach((index) => {
-		const session = sessions[index];
-		if (index === firstAgent) lines.push(paint(`1;${PINK}`, compact ? " Ag" : t(" SESSÕES DE AGENTES", " SESIONES DE AGENTES", " AGENT SESSIONS")), plain(""));
-		const on = index === active;
-		const bar = on ? `\x1b[${ACTIVE_BG};${PINK}m▌\x1b[0m` : " ";
-		const mark = icon(session, frame);
-		const spin = isWorking(session) && !session.exited && mark !== "!" && mark !== "?";
-		// meio tempo aceso, meio apagado (blink vem do relógio do mux, 600 ms cada fase)
-		const flash = !on && blink && waitsForYou(session) ? (session.program?.state === "blocked" ? ASK_BG : DONE_BG) : undefined;
-		const markText = (bg) => (spin ? `\x1b[${bg}${PINK}m${mark}\x1b[0m\x1b[${bg}1m` : mark);
-		if (compact) {
-			hit(`select:${index}`);
-			const bg = on ? `${ACTIVE_BG};` : flash ? `${flash};` : "";
-			return lines.push(`${bar}\x1b[${bg}1m${fit(`${index < 9 ? index + 1 : " "} ${mark}`, width - 1)}\x1b[0m`);
+		return out + " ".repeat(Math.max(0, width - used));
+	};
+	if (confirm) {
+		const tail = `  ${YES}  ${NO}`;
+		lines.push(row([[fit(` ${confirm}`, Math.max(0, width - cells(tail))), `1;${PINK}`], ["  ", "0"], [YES, "1", "yes"], ["  ", "0"], [NO, "1", "no"]]));
+	} else {
+		const { items } = tabOrder(sessions, active);
+		const plusFull = t(" + nova sessão", " + nueva sesión", " + new session");
+		const plusShort = " +";
+		const SEP = 3; // " ╌ " entre as principais e as de agente
+		// cada aba tem a largura do próprio nome, com teto (cap); a aberta leva " ×" e um espaço sem ação, para o × não encostar no N› nem na aba seguinte
+		const nameOf = new Map(items.filter((item) => item !== undefined).map((item) => [item, sessionLabel(sessions[item].title, item, sessions[item].cwd ? path.basename(sessions[item].cwd) : folder).name]));
+		const tabWidth = (item, cap) => Math.min(cells(nameOf.get(item)), cap) + 4 + (item === active ? 4 : 0); // " ● nome " e, na aberta, " × " e o espaço destacado depois
+		const stripWidth = (list, cap) => list.reduce((sum, item) => sum + (item === undefined ? SEP : tabWidth(item, cap)), 0);
+		let cap = TAB_NAME_MAX;
+		let plus = plusFull;
+		if (stripWidth(items, cap) + cells(plus) > width) plus = plusShort;
+		while (cap > TAB_NAME_MIN && stripWidth(items, cap) + cells(plus) > width) cap--;
+		const windowed = stripWidth(items, cap) + cells(plus) > width;
+		const tabsIn = (from, to) => items.slice(from, to).filter((item) => item !== undefined).length;
+		// a aba escondida que espera a pessoa pinta o contador do lado dela (sem isso a pergunta some na faixa encolhida)
+		const hiddenWait = (from, to) => (items.slice(from, to).some((item) => item !== undefined && item !== active && waitsForYou(sessions[item])) ? WAIT : "2");
+		const markers = (from, to) => (from > 0 ? `‹${tabsIn(0, from)} ` : "") + (to < items.length ? `${tabsIn(to, items.length)}› ` : "");
+		const fits = (from, to) => stripWidth(items.slice(from, to), cap) + cells(markers(from, to)) + cells(plus) <= width;
+		let start = 0;
+		let end = items.length;
+		if (windowed) {
+			// a aberta sempre aparece: a janela cresce para a esquerda e depois para a direita, enquanto couber
+			const at = Math.max(0, items.indexOf(active));
+			start = at;
+			end = at + 1;
+			while (start > 0 && fits(start - 1, end)) start--;
+			while (end < items.length && fits(start, end + 1)) end++;
 		}
-		const { name, folder: where } = sessionLabel(session.title, index, session.cwd ? path.basename(session.cwd) : folder);
-		const tone = (session.attention || session.program?.state === "blocked") && !on ? "38;2;240;196;135;" : "";
-		const star = session.pin === undefined ? "☆" : "★";
-		const bg = tall ? `${on ? ACTIVE_BG : flash ?? CARD_BG};` : on ? `${ACTIVE_BG};` : flash ? `${flash};` : "";
-		const plainBg = bg.slice(0, -1); // bg termina em ";": sem cortar, o "m" vazio vira reset e apaga o fundo
-		// ☆ e × nas 6 últimas colunas, colados à direita: o × cai na mesma coluna do último dígito do horário (linha de baixo);
-		// sem fundo próprio (virava um quadrado). Área de clique: ☆ = 4 colunas, × = o espaço antes dele + ele; registra os cliques
-		const BUTTONS = 6;
-		const MARGIN = 2; // folga à direita: horário e botões não encostam na borda
-		const buttons = (blank = false) => {
-			const from = width - BUTTONS - MARGIN;
-			hit(`select:${index}`, 0, from);
-			hit(`pin:${index}`, from, from + 4);
-			hit(`close:${index}`, from + 4);
-			return `\x1b[${plainBg}m${fit(blank ? "" : `   ${star} ×`, BUTTONS)}${" ".repeat(MARGIN)}\x1b[0m`;
-		};
-		if (!tall) {
-			const right = buttons();
-			return lines.push(`${bar}\x1b[${bg}${tone}1m${fit(` ${mark} ${name}`, width - 1 - BUTTONS - MARGIN)}\x1b[0m${right}`);
+		// janela muito estreita: a aberta encolhe até caber com o + e as setas (sem isso a aba e o + saem da linha)
+		const others = stripWidth(items.slice(start, end).filter((item) => item !== active), cap);
+		const activeCap = Math.max(1, width - cells(plus) - cells(markers(start, end)) - others - 8);
+		const parts = [];
+		if (windowed && start > 0) parts.push([`‹${tabsIn(0, start)} `, hiddenWait(0, start), "tabs:-1"]);
+		for (const item of items.slice(start, end)) {
+			if (item === undefined) {
+				parts.push([" ╌ ", "2"]);
+				continue;
+			}
+			const session = sessions[item];
+			const on = item === active;
+			const waiting = !on && waitsForYou(session);
+			const flash = waiting && blink ? (session.program?.state === "blocked" ? ASK_BG : DONE) : undefined;
+			const sgr = on ? `${ACTIVE_BG};1` : flash ? `${flash};1` : waiting ? WAIT : "2";
+			const label = nameOf.get(item);
+			const name = fit(label, Math.min(cells(label), cap, on ? activeCap : cap)); // sem preenchimento: a aba acaba no nome
+			parts.push([` ${icon(session, frame)} ${name} `, sgr, `select:${item}`]);
+			if (on) parts.push([" ×", `${ACTIVE_BG};1;${CLOSE}`, `close:${item}`], [" ", `${ACTIVE_BG};1`], [" ", "0"]);
 		}
-		const clock = Number.isFinite(session.started) ? ` ${new Date(session.started).toTimeString().slice(0, 5)}` : "";
-		const breathe = () => {
-			hit(`select:${index}`);
-			lines.push(`${bar}\x1b[${plainBg}m${fit("", width - 1)}\x1b[0m`);
-		};
-		// o respiro de cima também é botão (alvo de 2 linhas); estado e respiro de baixo não, para não fechar sem querer
-		if (roomy) {
-			// com respiro: horário, ☆ e × sobem para a linha de cima, e o nome fica com a linha toda
-			const right = buttons();
-			const free = width - 1 - BUTTONS - MARGIN;
-			lines.push(`${bar}\x1b[${plainBg}m${fit("", Math.max(0, free - clock.length))}${clock.slice(0, free)}\x1b[0m${right}`);
-			hit(`select:${index}`);
-			lines.push(`${bar}\x1b[${bg}${tone}1m${fit(` ${mark} ${name}`, width - 1).replace(mark, markText(bg))}\x1b[0m`);
-			hit(`select:${index}`);
-			lines.push(`${bar}\x1b[${bg}2m${fit(`   ${status(session, where)}`, width - 1)}\x1b[0m`);
-			breathe();
-			lines.push(plain(""));
-			return;
-		}
-		const nameRow = fit(` ${mark} ${name}`, width - 1 - BUTTONS - MARGIN).replace(mark, markText(bg));
-		const right = buttons();
-		lines.push(`${bar}\x1b[${bg}${tone}1m${nameRow}\x1b[0m${right}`);
-		hit(`select:${index}`);
-		const state = `   ${status(session, where)}`;
-		const time = state.length <= width - 1 - MARGIN - clock.length ? clock : ""; // o horário cede lugar ao texto do estado
-		const gap = time ? MARGIN : 0; // sem horário o texto do estado usa a largura toda
-		lines.push(`${bar}\x1b[${bg}2m${fit(state, width - 1 - gap - time.length)}${time}${" ".repeat(gap)}\x1b[0m`);
-		if (roomy) breathe();
-		lines.push(plain(""));
-	});
-	if (!tall) lines.push(plain(""));
-	const top = Math.max(0, rows - bottomRows);
-	// rolando, o "+" e o "↓ N" ficam parados no pé
-	if (scrolls) {
-		while (lines.length < top - 1) lines.push(plain(""));
-		if (end < order.length) lines[top - 2] = paint("2", `  ↓ ${order.length - end}`);
+		if (windowed && end < items.length) parts.push([`${tabsIn(end, items.length)}› `, hiddenWait(end, items.length), "tabs:1"]);
+		const lead = plus.length - plus.trimStart().length; // os espaços antes do + não têm ação
+		parts.push([plus.slice(0, lead), "0"], [plus.slice(lead), `1;${PINK}`, "new"]);
+		lines.push(row(parts));
 	}
-	// shortcut: sem rolagem na lateral estreita ou sem altura para um card grande; as de baixo somem, o "+" fica
-	if (lines.length > top - 1) {
-		lines.length = Math.max(0, top - 1);
-		hits.splice(0, hits.length, ...hits.filter((item) => item.y < lines.length));
-	}
-	hit("new");
-	lines.push(paint(`1;${PINK}`, compact ? " +" : t("  + nova sessão", "  + nueva sesión", "  + new session")));
-	while (lines.length < top) lines.push(plain(""));
-	const out = lines.slice(0, top);
-	const kept = hits.filter((item) => item.y < top);
-	if (asking.length) {
-		for (const line of asking) out.push(paint(`1;${PINK}`, ` ${line}`));
-		kept.push({ y: out.length, from: 2, to: 2 + YES.length, action: "yes" }, { y: out.length, from: 4 + YES.length, to: 4 + YES.length + NO.length, action: "no" });
-		out.push(paint("1", `  ${YES}  ${NO}`));
-	} else if (!compact) {
-		kept.push({ y: out.length, from: 0, to: width, action: "quit" });
-		out.push(paint("2", t("  sair do Pink", "  salir de Pink", "  quit Pink")));
-	}
-	return { lines: out.slice(0, rows), hits: kept.filter((item) => item.y < rows), scroll: first };
+	// a linha fina embaixo: na cor do tema, sem clique
+	if (rows > 1) lines.push(`\x1b[${PINK}m${"─".repeat(width)}\x1b[0m`);
+	return { lines: lines.slice(0, rows), hits };
 }
 
 // ---- seletor da nova sessão (owner 2026-11-15, card 1dfwh7kffh8): pasta do projeto, sessões salvas de todas as pastas, excluir
@@ -856,19 +779,6 @@ export async function trashFile(file, root) {
 	return !existsSync(target);
 }
 
-function wrap(text, width) {
-	const out = [];
-	let line = "";
-	for (const word of text.split(" ")) {
-		if (line && (line + " " + word).length > width) {
-			out.push(line);
-			line = word;
-		} else line = line ? `${line} ${word}` : word;
-	}
-	if (line) out.push(line);
-	return out;
-}
-
 // uma linha do terminal virtual em texto com SGR, exatamente `columns` células
 function sgrOf(cell) {
 	const parts = ["0"];
@@ -1027,10 +937,8 @@ async function main() {
 	let frame = 0;
 	let confirm; // { text, yes }
 	let cache = [];
-	let layout = []; // onde cada clique na lateral cai, do último desenho
-	let sideScroll = 0;
-	let followed; // última sessão ativa já trazida para a vista; depois disso a roda manda
-	const folder = path.basename(process.cwd());
+	let layout = []; // onde cada clique na faixa de abas cai, do último desenho
+		const folder = path.basename(process.cwd());
 	let picker; // seletor da nova sessão aberto: { folders, saved, input, scroll, error, hits, room }
 	// sessão salva que está aberta agora: retomada por aqui (mesmo arquivo), aberta com -c/-r/--session (qualquer uma da pasta)
 	// ou gravada por uma sessão aberta desta pasta depois que ela começou. Na dúvida conta como aberta (só impede excluir)
@@ -1039,13 +947,14 @@ async function main() {
 	let modes = {};
 	let pending;
 	let spinner;
+	let orderSeq = 0; // ordem de abertura das abas (arrastar reordena dentro do grupo)
 	let quittingAll = false; // "sair do Pink": as sessões saem, mas a lista de abertas fica para a próxima vez
 	const restore = readOpenList(openListFile());
 	// "pink" sem sessão nem mensagem reabre e mantém a lista; pink -c / --session / "mensagem" não mexe nela (não apaga as salvas)
 	const plainStart = laterArgs(argv).length === argv.length;
 	const saveOpen = () => {
 		if (quittingAll || restore.busy || !plainStart) return; // outro Pink aberto é o dono da lista
-		const list = sessions.filter((session) => session.file).map(({ file, cwd, agent, owner, pin }) => ({ file, cwd, ...(agent ? { agent, ...(owner?.file ? { owner: owner.file } : {}) } : {}), ...(pin === undefined ? {} : { pin }) }));
+		const list = sessions.filter((session) => session.file).map(({ file, cwd, agent, owner, order }) => ({ file, cwd, ...(agent ? { agent, ...(owner?.file ? { owner: owner.file } : {}) } : {}), order: order ?? 0 }));
 		const target = openListFile();
 		try {
 			writeFileSync(`${target}.tmp`, JSON.stringify({ pid: process.pid, sessions: list }));
@@ -1053,11 +962,12 @@ async function main() {
 		} catch { /* sem a lista, o próximo Pink abre só uma sessão */ }
 	};
 
+	// a faixa de abas ocupa o topo (uma linha em janela baixa, duas no resto); o filho recebe a tela toda abaixo dela
 	const size = () => {
 		const columns = out.columns || 100;
 		const rows = out.rows || 30;
-		const side = sidebarWidth(columns);
-		return { columns, rows, side, inner: Math.max(10, columns - side - 1) };
+		const band = rows < BAND_MIN_ROWS ? 1 : 2;
+		return { columns, rows, band, childRows: Math.max(2, rows - band), inner: Math.max(10, columns) };
 	};
 
 	let langChecked = 0;
@@ -1066,24 +976,26 @@ async function main() {
 	let tabDone = false; // terminou e a pessoa ainda não voltou (tecla, clique ou foco limpa)
 	const render = () => {
 		pending = undefined;
-		// /idioma numa sessão grava o arquivo: a lateral relê a cada meio segundo, como as sessões
+		// /idioma numa sessão grava o arquivo: a faixa relê a cada meio segundo, como as sessões
 		if (Date.now() - langChecked > 500 && !forcedLang()) {
 			langChecked = Date.now();
 			const saved = savedLang();
-			if (saved && saved !== LANG) setMuxLang(saved);
+			if (saved && saved !== LANG) {
+				setMuxLang(saved);
+				process.env.PINK_LANG = saved;
+				process.env.PINK_LANG_AUTO = saved;
+				redrawChildren();
+			}
 		}
-		const { rows, side, inner } = size();
-		// lateral estreita: a pergunta vai para a última linha da tela (abaixo), não para a coluna de 5
+		const { rows, columns, band, childRows, inner } = size();
 		if (sessions[active]?.theme) lastTheme = sessions[active].theme;
-		const palette = sidebarPalette(sessions[active]?.theme ?? lastTheme); // a lateral, o seletor e a divisória usam o tema da sessão ativa
-			const { lines, hits, scroll } = sidebar({ scroll: sideScroll, follow: followed !== sessions[active], sessions, active, width: side, rows, frame, folder, palette,blink: Math.floor(Date.now() / 600) % 2 === 0, confirm: side < SIDEBAR ? undefined : confirm?.text });
-		layout = hits;
-		sideScroll = scroll;
-		followed = sessions[active];
+		const palette = sidebarPalette(sessions[active]?.theme ?? lastTheme); // a faixa, o seletor e a linha usam o tema da sessão ativa
+		const bar = tabBand({ sessions, active, width: columns, rows: band, frame, folder, palette, light: (sessions[active]?.theme ?? lastTheme)?.appearance === "light", blink: Math.floor(Date.now() / 600) % 2 === 0, confirm: confirm?.text });
+		layout = bar.hits;
 		const current = sessions[active];
 		const buffer = current?.term.buffer.active;
-		// só as que não estão na lateral (owner 2026-12-04): a aberta já se acha clicando nela
-		const view = picker ? pickerView({ ...picker, saved: picker.saved.filter((item) => !isOpen(item)), width: inner, rows, current: process.cwd(), palette }) : undefined;
+		// só as que não estão na faixa (owner 2026-12-04): a aberta já se acha clicando nela
+		const view = picker ? pickerView({ ...picker, saved: picker.saved.filter((item) => !isOpen(item)), width: inner, rows: childRows, current: process.cwd(), palette }) : undefined;
 		if (view) {
 			picker.scroll = view.scroll;
 			picker.hits = view.hits;
@@ -1091,10 +1003,7 @@ async function main() {
 		}
 		let text = "\x1b[?2026h";
 		for (let y = 0; y < rows; y++) {
-			const right = view ? view.lines[y] ?? " ".repeat(inner) : buffer ? serializeLine(buffer.getLine(buffer.viewportY + y), inner, current.scratch) : " ".repeat(inner);
-			const full = `${lines[y] ?? " ".repeat(side)}\x1b[2;${palette.pink}m│\x1b[0m${right}`;
-			// lateral estreita não cabe a pergunta: ela ocupa a última linha da tela inteira
-			const shown = confirm && side < SIDEBAR && y === rows - 1 ? `\x1b[1;${palette.pink}m${fit(` ${confirm.text}  ${t("s = sim · n = não", "s = sí · n = no", "y = yes · n = no")}`, side + 1 + inner)}\x1b[0m` : full;
+			const shown = y < band ? bar.lines[y] : view ? view.lines[y - band] ?? " ".repeat(inner) : buffer ? serializeLine(buffer.getLine(buffer.viewportY + y - band), inner, current.scratch) : " ".repeat(inner);
 			if (cache[y] !== shown) text += `\x1b[${y + 1};1H${shown}`;
 			cache[y] = shown;
 		}
@@ -1104,8 +1013,8 @@ async function main() {
 		if (want.paste !== modes.paste) text += want.paste ? "\x1b[?2004h" : "\x1b[?2004l";
 		modes = want;
 		const hidden = current?.term._core?.coreService?.isCursorHidden ?? false;
-		if (view && !confirm) text += `\x1b[${view.caret.y + 1};${side + 2 + view.caret.x}H\x1b[?25h`;
-		else if (current && !view && !hidden && !confirm) text += `\x1b[${buffer.cursorY + 1};${side + 2 + buffer.cursorX}H\x1b[?25h`;
+		if (view && !confirm) text += `\x1b[${band + view.caret.y + 1};${view.caret.x + 1}H\x1b[?25h`;
+		else if (current && !view && !hidden && !confirm) text += `\x1b[${band + buffer.cursorY + 1};${buffer.cursorX + 1}H\x1b[?25h`;
 		else text += "\x1b[?25l";
 		// ✳ só quando uma sessão que trabalhava terminou viva; fechar ou cair no meio do trabalho não é "concluiu"
 		const workingNow = sessions.filter((session) => !session.exited && isWorking(session));
@@ -1135,21 +1044,21 @@ async function main() {
 		keys.pasting = false; // um fim de colagem perdido não pode desligar os cliques para sempre
 		const before = sessions[active];
 		active = (index + sessions.length) % sessions.length;
-		markSeen(sessions[active]); // ver a sessão tira só o destaque; a posição na fila fica (surfacedAt)
+		markSeen(sessions[active]); // ver a sessão tira só o destaque; a posição na fila fica (a ordem das abas não muda)
 		if (before && before !== sessions[active]) { sendFocus(before, false); if (outerFocus) sendFocus(sessions[active], true); } // o foco segue a sessão ativa
 		cache = [];
 		schedule();
 	};
 
 	const open = (args, cwd = process.cwd(), file = undefined, extraEnv = {}) => {
-		const { rows, inner } = size();
-		const term = new Terminal({ cols: inner, rows, allowProposedApi: true, scrollback: 0 });
+		const { childRows, inner } = size();
+		const term = new Terminal({ cols: inner, rows: childRows, allowProposedApi: true, scrollback: 0 });
 		const banner = path.join(tmpdir(), `pink-exit-${process.pid}-${++opened}.txt`); // o fechamento (logo e resumo) que a sessão escreve ao sair
 		// opções do node (ex.: --no-maglev do pink24) valem também na sessão
-		const child = pty.spawn(process.execPath, [...process.execArgv, CLI, ...args], { name: "xterm-256color", cols: inner, rows, cwd, env: { ...process.env, ...extraEnv, ...(themeStateFile ? { PINK_THEME_STATE: themeStateFile } : {}), PINK_MUX_CHILD: "1", PINK_MUX_BANNER: banner, PINK_PROGRAM_STATUS: "1", PI_PROGRAM_STATUS: "1" } }); // PINK_ no pacote do Pink (rebrand), PI_ no pi-tui original: o filho informa o estado sem perguntar se o terminal suporta
+		const child = pty.spawn(process.execPath, [...process.execArgv, CLI, ...args], { name: "xterm-256color", cols: inner, rows: childRows, cwd, env: { ...process.env, ...extraEnv, ...(themeStateFile ? { PINK_THEME_STATE: themeStateFile } : {}), PINK_MUX_CHILD: "1", PINK_MUX_BANNER: banner, PINK_PROGRAM_STATUS: "1", PI_PROGRAM_STATUS: "1" } }); // PINK_ no pacote do Pink (rebrand), PI_ no pi-tui original: o filho informa o estado sem perguntar se o terminal suporta
 		// com o arquivo conhecido, a identidade é o arquivo, não a pasta inteira
 		const resumed = !file && args.some((arg) => FIRST_ONLY.has(arg) || FIRST_ONLY_VALUE.has(arg.split("=")[0]));
-		const session = { term, child, cwd, file, resumed, banner, started: Date.now(), title: "", working: false, attention: false, exited: false, scratch: undefined, agent: extraEnv.PINK_OPEN_AGENT };
+		const session = { term, child, cwd, file, resumed, banner, order: ++orderSeq, started: Date.now(), title: "", working: false, attention: false, exited: false, scratch: undefined, agent: extraEnv.PINK_OPEN_AGENT };
 		session.scratch = term.buffer.active.getNullCell?.();
 		const isActive = () => sessions[active] === session;
 		term.onTitleChange((title) => { session.title = title; schedule(); });
@@ -1158,7 +1067,6 @@ async function main() {
 			const program = parseProgramStatus(data);
 			if (program) {
 				const changed = session.program?.state !== program.state;
-				if (changed && ["blocked", "error"].includes(program.state) && !isActive()) surface(session); // sobe na lista (fila: a mais recente em cima)
 				session.program = program.state === "clear" ? undefined : program;
 				tick(); // liga ou desliga o giro
 				schedule();
@@ -1169,6 +1077,8 @@ async function main() {
 			// escolha do /themes: grava o estado para os outros filhos; não escreve no PTY e não mexe na cor da lateral desta sessão
 			const choice = themeChoiceSignal(data);
 			if (choice) { applyThemeChoice(choice); return true; }
+			// sair do Pink só vem da sessão ativa (texto impresso por outra sessão não derruba tudo); act pede a confirmação sempre
+			if (quitSignal(data)) { if (session === sessions[active]) act("quit"); return true; }
 			if (String(data).startsWith("pink-theme=")) {
 					const theme = themeSignal(data); // inválido: ignorado, a lateral segue com o tema anterior
 					if (theme) session.theme = theme;
@@ -1206,7 +1116,8 @@ async function main() {
 		});
 		child._agent?.inSocket?.on("error", () => {}); /* shortcut: API interna do node-pty; EPIPE ao escrever em pty fechado derrubava o mux, trocar se o node-pty expuser o evento */
 			term.onData((data) => { try { child.write(data); } catch { /* pty já fechado */ } }); // respostas às perguntas do Pink ao terminal (posição do cursor, cores)
-		child.onData((data) => term.write(data, () => { if (isActive()) schedule(); }));
+		// C1 (U+0080 a U+009F) vira texto de controle de terminal: um arquivo lido pelo agente não pode mandar um OSC 9 sem o ESC
+		child.onData((data) => term.write(String(data).replace(/[\u0080-\u009f]/g, ""), () => { if (isActive()) schedule(); }));
 		child.onExit(({ exitCode, signal }) => {
 			session.exited = true;
 			if (!session.closing && exitCode !== 0) logChildExit(session, exitCode, signal, undefined, undefined, screenTail(term.buffer.active, 60)); // 60: o erro fatal do V8 põe a linha da causa acima da pilha nativa (~25 linhas)
@@ -1218,8 +1129,7 @@ async function main() {
 				try {
 					open([...laterArgs(argv), "--session", session.file], session.cwd, session.file, { PINK_CRASH_REOPEN: "1" }); // o filho avisa que a queda cortou um pedido (não reenvia)
 					const fresh = sessions.pop();
-					Object.assign(fresh, { crashes, title: session.title, attention: true, agent: session.agent, owner: session.owner, pin: session.pin });
-						surface(fresh); // sobe na fila como os outros avisos: sem isso surfacedAt dá 0 e a sessão reaberta cai para o fim
+					Object.assign(fresh, { crashes, title: session.title, attention: true, agent: session.agent, owner: session.owner, order: session.order });
 					for (const other of sessions) if (other.owner === session) other.owner = fresh; // as sessões de agente desta seguem com ela
 					sessions.splice(index, 1, fresh); // no lugar da que caiu
 					term.dispose();
@@ -1271,7 +1181,7 @@ async function main() {
 		cache = [];
 		schedule();
 	};
-	// sair pela lateral pede /quit à sessão (o Pink grava o fechamento e a última sessão o mostra ao sair); se ela não sair
+	// sair pela faixa de abas pede /quit à sessão (o Pink grava o fechamento e a última sessão o mostra ao sair); se ela não sair
 	// em 4 s, encerra à força como antes, sem o fechamento
 	const quitGently = (target) => {
 		try {
@@ -1284,45 +1194,32 @@ async function main() {
 			try { target.child.kill(); } catch { /* já saiu */ }
 		}, 4000);
 	};
-	// troca de idioma pela lateral: grava a escolha (as sessões releem o arquivo) e, passado o tempo da releitura, faz cada
-	// sessão redesenhar a tela inteira (uma linha a menos e de volta, como num redimensionamento)
-	const chooseLang = (value) => {
-		if (!LANGS.includes(value)) return;
-		if (forcedLang()) return ask(t(`PINK_LANG=${process.env.PINK_LANG} está fixo no ambiente; tire a variável para trocar por aqui.`, `PINK_LANG=${process.env.PINK_LANG} está fijo en el entorno; quita la variable para cambiar desde aquí.`, `PINK_LANG=${process.env.PINK_LANG} is set in the environment; unset it to switch here.`), () => {});
-		if (value === savedLang() && value === LANG) return;
-		try {
-			mkdirSync(path.dirname(langFile()), { recursive: true });
-			writeFileSync(`${langFile()}.${process.pid}.tmp`, value);
-			renameSync(`${langFile()}.${process.pid}.tmp`, langFile());
-		} catch { /* sem gravar, vale só nesta janela */ }
-		process.env.PINK_LANG = value;
-		process.env.PINK_LANG_AUTO = value;
-		setMuxLang(value);
-		cache = [];
-		schedule();
-		setTimeout(() => {
-			const { rows, inner } = size();
-			for (const session of sessions) {
-				try {
-					session.child.resize(inner, Math.max(2, rows - 1));
-					setTimeout(() => { try { session.child.resize(inner, rows); } catch { /* saiu */ } }, 80);
-				} catch { /* saiu */ }
-			}
-		}, 700);
-	};
+	// cada sessão redesenha a tela inteira (uma linha a menos e de volta, como num redimensionamento), depois que as
+	// sessões releram a troca de idioma do arquivo
+	const redrawChildren = () => setTimeout(() => {
+		const { childRows, inner } = size();
+		for (const session of sessions) {
+			try {
+				session.child.resize(inner, Math.max(2, childRows - 1));
+				setTimeout(() => { try { session.child.resize(inner, childRows); } catch { /* saiu */ } }, 80);
+			} catch { /* saiu */ }
+		}
+	}, 700);
 	const act = (action) => {
 		const current = sessions[active];
 		const index = Number(action.split(":")[1]);
 		if (action === "new") return openPicker();
-		if (action.startsWith("lang:")) return chooseLang(action.slice(5));
 		if (action.startsWith("select:")) {
 			picker = undefined;
 			return select(index);
 		}
-		if (action.startsWith("pin:") && sessions[index]) {
-			togglePin(sessions, index);
-			saveOpen();
-			return schedule();
+		if (action.startsWith("tabs:")) {
+			// ‹N, N› e a roda: vai para a aba vizinha (a aberta é a que está na faixa, então fica visível)
+			const ids = tabOrder(sessions, active).ids;
+			const next = ids[ids.indexOf(active) + Number(action.slice(5))];
+			picker = undefined;
+			if (next !== undefined) select(next);
+			return;
 		}
 		if (action.startsWith("close:") && sessions[index]) {
 			const target = sessions[index];
@@ -1332,10 +1229,11 @@ async function main() {
 		if (action === "quit") {
 			const all = () => {
 				quittingAll = true;
+				if (SAIR_MARCA) try { writeFileSync(SAIR_MARCA, ""); } catch { /* sem a marca, uma queda na saída reabre como antes */ }
 				[...sessions].forEach(quitGently);
 			};
 			if (sessions.length > 1) return ask(t(`Sair do Pink com ${sessions.length} sessões abertas?`, `¿Salir de Pink con ${sessions.length} sesiones abiertas?`, `Quit Pink with ${sessions.length} sessions open?`), all);
-			return current?.working ? ask(t("Sair do Pink? A sessão está trabalhando.", "¿Salir de Pink? La sesión está trabajando.", "Quit Pink? The session is working."), all) : all();
+			return ask(current?.working ? t("Sair do Pink? A sessão está trabalhando.", "¿Salir de Pink? La sesión está trabajando.", "Quit Pink? The session is working.") : t("Sair do Pink?", "¿Salir de Pink?", "Quit Pink?"), all);
 		}
 	};
 
@@ -1437,15 +1335,20 @@ async function main() {
 	// a primeira sessão abre antes da tela alternativa: se o terminal virtual falhar aqui (binário sem permissão, sistema sem
 	// suporte), a pessoa recebe o Pink de sempre em vez de uma tela que fecha muda
 	// "pink" sem sessão nem mensagem: reabre as sessões que ficaram abertas da última vez, cada uma na pasta dela
-	for (const item of plainStart ? restore.sessions : []) {
+	// a ordem das abas volta como estava (order); lista antiga com `pin` dá a ordem inicial; sem nenhum dos dois vale a da lista
+	// lista antiga com pin só em parte: as fixadas (sem order) primeiro, pela ordem do pin; as outras depois, na ordem da lista
+	const pinOnly = (item) => !Number.isFinite(item.order) && Number.isFinite(item.pin);
+	const restored = (plainStart ? restore.sessions : []).map((item, position) => ({ item, position })).sort((a, b) => (pinOnly(b.item) - pinOnly(a.item)) || (pinOnly(a.item) ? a.item.pin - b.item.pin : a.position - b.position));
+	for (const [position, { item }] of restored.entries()) {
 		try {
 			// mux reaberto depois de cair (owner 2026-11-29: "parou de novo"): cada sessão retoma o pedido que a queda cortou
 			open([...argv, "--session", item.file], item.cwd, item.file, process.env.PINK_MUX_CRASHED === "1" ? { PINK_CRASH_REOPEN: "1" } : undefined);
 			const agent = openAgentSignal(`pink-open-agent=${item.agent ?? ""}`); // a marca volta ao grupo de agentes (a sessão já está ligada)
-			if (Number.isFinite(item.pin)) sessions[sessions.length - 1].pin = item.pin;
+			sessions[sessions.length - 1].order = Number.isFinite(item.order) ? item.order : position;
 			if (agent) Object.assign(sessions[sessions.length - 1], { agent, ownerFile: typeof item.owner === "string" ? item.owner : undefined });
 		} catch { /* esta não abriu: segue com as outras */ }
 	}
+	orderSeq = Math.max(orderSeq, ...sessions.map((session) => session.order ?? 0)); // as abertas depois ficam no fim
 	// a dona volta pelo arquivo, depois que todas reabriram
 	for (const session of sessions) if (session.ownerFile) session.owner = sessions.find((other) => other.file && samePath(other.file, session.ownerFile));
 	// a pasta atual sempre tem uma sessão (pink numa pasta nova começa ali); se uma reaberta já é dela, fica nessa (não a de um agente)
@@ -1472,7 +1375,8 @@ async function main() {
 	// um clique ou um marcador de colagem partido entre duas leituras espera o resto (até 30 ms) em vez de virar texto
 	let carry = "";
 	let carryTimer;
-	let dragged; // sessão do card apertado na lateral: soltar sobre outro reordena
+	let dragged; // aba apertada na faixa: soltar sobre outra do mesmo grupo reordena
+	let forwarding = false; // clique que começou na conversa: a soltura também vai para o filho
 	const onInput = (chunk) => {
 		if (tabDone) { tabDone = false; schedule(); }
 		clearTimeout(carryTimer);
@@ -1487,6 +1391,7 @@ async function main() {
 		}
 		handle(data);
 	};
+	const clampTo = (value, max) => Math.min(Math.max(1, value), Math.max(1, max)); // coordenada SGR dentro da área do filho
 	const handle = (data) => {
 		if (data.includes(FOCUS_IN) || data.includes(FOCUS_OUT)) { // foco da janela: não é tecla, vai só como foco para a sessão ativa
 			outerFocus = data.lastIndexOf(FOCUS_IN) > data.lastIndexOf(FOCUS_OUT);
@@ -1500,56 +1405,73 @@ async function main() {
 			const mice = parts.filter((part) => part.mouse);
 			const mouse = mice.find((part) => leftPress(part.mouse))?.mouse;
 			if (mice.length && !mouse && mice.length === parts.length) return; // só soltar o botão, roda ou movimento
-			// clique: sim/não da lateral (fora da lateral desiste); tecla: só s/y isolado confirma (Enter por hábito não fecha tudo)
-			const choice = mouse ? (mouse.x <= size().side ? hitAt(layout, mouse.x - 1, mouse.y - 1) : "no") : /^[sSyY]$/.test(data) ? "yes" : "no";
-			if (choice !== "yes" && choice !== "no") return; // clique na lateral fora dos botões
+			// clique: sim/não na linha de abas (fora dela desiste); tecla: só s/y isolado confirma (Enter por hábito não fecha tudo)
+			const choice = mouse ? (mouse.y - 1 < size().band ? hitAt(layout, mouse.x - 1, mouse.y - 1) : "no") : /^[sSyY]$/.test(data) ? "yes" : "no";
+			if (choice !== "yes" && choice !== "no") return; // clique na faixa fora dos botões
 			const { yes } = confirm;
 			confirm = undefined;
 			cache = [];
 			if (choice === "yes") yes();
 			return schedule();
 		}
-		const { side } = size();
+		const { band, inner, childRows } = size();
 		for (const part of parts) {
 			const current = sessions[active];
-			if (dragged && part.mouse && !part.mouse.press && part.mouse.button === 0) {
+			if (part.forward) {
+				if (picker) typeIntoPicker(part.forward);
+				else current?.child.write(part.forward);
+				continue;
+			}
+			const mouse = part.mouse;
+			if (!mouse) continue;
+			const row = mouse.y - 1; // linha da tela, base 0: abaixo de `band` é a conversa
+			if (dragged && !mouse.press && mouse.button === 0) { // soltar a aba apertada: sobre outra do mesmo grupo, ela muda de lugar
 				const from = dragged;
 				dragged = undefined;
-				const over = part.mouse.x <= side ? hitAt(layout, part.mouse.x - 1, part.mouse.y - 1) : undefined;
-				const to = /^(select|pin|close):/.test(over) ? sessions[Number(over.split(":")[1])] : undefined;
-				if (sessions.includes(from) && dropPin(sessions, from, to)) { saveOpen(); schedule(); }
-				if (part.mouse.x <= side) continue;
+				const over = row < band ? hitAt(layout, mouse.x - 1, row) : undefined;
+				const to = over?.startsWith("select:") ? sessions[Number(over.slice(7))] : undefined;
+				if (sessions.includes(from) && moveTab(sessions, from, to)) { saveOpen(); cache = []; schedule(); }
 			}
-			if (picker && part.forward) typeIntoPicker(part.forward);
-			else if (part.forward) current?.child.write(part.forward);
-			else if (picker && part.mouse.x > side + 1) {
+			// o clique que começou na conversa é do filho: a soltura vai para ele mesmo se cair na faixa (sem arraste preso)
+			if (!mouse.press && forwarding) {
+				forwarding = false;
+				current?.child.write(`\x1b[<${mouse.button};${clampTo(mouse.x, inner)};${clampTo(row - band + 1, childRows)}m`);
+				continue;
+			}
+			if (row < band) {
+				if (mouse.button === 64 || mouse.button === 65) { if (!picker) act(`tabs:${mouse.button === 64 ? -1 : 1}`); } // a roda sobre a faixa anda pelas abas (não com o seletor aberto)
+				else if (leftPress(mouse)) {
+					const action = hitAt(layout, mouse.x - 1, row);
+					if (action?.startsWith("select:")) dragged = sessions[Number(action.slice(7))];
+					if (action && picker && action !== "new") { picker = undefined; cache = []; }
+					if (action) act(action);
+				}
+				continue;
+			}
+			if (picker) {
 				// seletor aberto: clique escolhe, roda rola a lista; nada vai para a sessão
-				if (part.mouse.button === 64 || part.mouse.button === 65) {
-					picker.scroll += part.mouse.button === 64 ? -3 : 3;
+				if (mouse.button === 64 || mouse.button === 65) {
+					picker.scroll += mouse.button === 64 ? -3 : 3;
 					schedule();
-				} else if (leftPress(part.mouse)) {
-					const action = hitAt(picker.hits ?? [], part.mouse.x - side - 2, part.mouse.y - 1);
+				} else if (leftPress(mouse)) {
+					const action = hitAt(picker.hits ?? [], mouse.x - 1, row - band);
 					if (action) pickerAct(action);
 				}
-			} else if (part.mouse.x <= side && (part.mouse.button === 64 || part.mouse.button === 65)) {
-				sideScroll += part.mouse.button === 64 ? -1 : 1;
-				schedule();
-			} else if (part.mouse.x <= side) {
-				const action = leftPress(part.mouse) && hitAt(layout, part.mouse.x - 1, part.mouse.y - 1);
-				if (action && action.startsWith("select:")) dragged = sessions[Number(action.slice(7))];
-				if (action) act(action);
-			} else if (part.mouse.x > side + 1 && current && (ALWAYS_FORWARD_MOUSE || current.term.modes.mouseTrackingMode !== "none")) {
-				// shortcut: repassa sempre em SGR; um filho que pedir outro formato de mouse não entende (o Pink não usa mouse)
-				current.child.write(`\x1b[<${part.mouse.button};${part.mouse.x - side - 1};${part.mouse.y}${part.mouse.press ? "M" : "m"}`);
+				continue;
 			}
+			// conversa: repassa o mouse em SGR com a linha ajustada à área do filho (quando ele pede mouse, ou sempre no Windows)
+			if (!current || !(ALWAYS_FORWARD_MOUSE || current.term.modes.mouseTrackingMode !== "none")) continue;
+			if (!mouse.press) continue; // soltura de um clique que a conversa não recebeu
+			if (mouse.button < 3) forwarding = true; // só botão apertado: movimento (32, 35) e roda não prendem a soltura
+			current.child.write(`\x1b[<${mouse.button};${clampTo(mouse.x, inner)};${clampTo(row - band + 1, childRows)}M`);
 		}
 	};
 	process.stdin.on("data", onInput);
 	out.on("resize", () => {
-		const { rows, inner } = size();
+		const { childRows, inner } = size();
 		for (const session of sessions) {
-			session.term.resize(inner, rows);
-			try { session.child.resize(inner, rows); } catch { /* o processo saiu e o aviso de saída ainda não chegou */ }
+			session.term.resize(inner, childRows);
+			try { session.child.resize(inner, childRows); } catch { /* o processo saiu e o aviso de saída ainda não chegou */ }
 		}
 		cache = [];
 		out.write("\x1b[2J");
@@ -1586,16 +1508,26 @@ export function otherNode(env = process.env, current = process.execPath, fromReg
 		return undefined;
 	}
 }
+// marca da saída pedida ("sair do Pink" confirmado): o supervisor não reabre o mux que cai nessa saída; a lista de abertas não muda
+// marca da saída pedida, criada pelo supervisor deste mux (PINK_SAIR_MARCA); tirada do ambiente antes de os filhos das sessões nascerem
+// só a marca que o supervisor cria (sair-pedido-<dígitos> na pasta de sessões); outro caminho é ignorado
+const SAIR_MARCA = (() => {
+	const v = process.env.PINK_SAIR_MARCA;
+	return v && path.dirname(path.resolve(v)) === path.resolve(sessionsDir()) && /^sair-pedido-\d+$/.test(path.basename(v)) ? v : undefined;
+})();
+delete process.env.PINK_SAIR_MARCA;
 // o mux que cai (queda nativa) é reaberto por um processo leve acima dele, com a lista de sessões salva, até 3 vezes em 10 min
 // (owner 2026-11-29: "consigo usar o resto normalmente"; seja node-pty, V8 ou hardware, o trabalho não fecha)
-export function supervise(argv, run, log = () => {}, now = Date.now) {
+export function supervise(argv, run, log = () => {}, now = Date.now, marca = path.join(sessionsDir(), `sair-pedido-${process.pid}`)) {
 	let crashes = [];
 	let args = argv;
 	let crashed = false;
 	for (;;) {
+		rmSync(marca, { force: true });
 		const status = run(args, crashed);
+		if (existsSync(marca)) { rmSync(marca, { force: true }); return 0; } // a pessoa pediu a saída: queda ao fechar não reabre e sai com 0
 		const next = crashRestarts(status, undefined, crashes, now());
-		if (!next) return status;
+		if (!next) { rmSync(marca, { force: true }); return status; }
 		crashes = next;
 		log(`mux caiu (código ${exitCodeText(status)}) e foi reaberto · ${next.length}/3 em 10 min`);
 		crashed = true;
@@ -1606,7 +1538,7 @@ const relaunch = invoked && otherNode();
 const supervised = invoked && process.env.PINK_MUX_SUPERVISED !== "1" && wantsMux(process.argv.slice(2), process.env, Boolean(process.stdin.isTTY && process.stdout.isTTY));
 if (relaunch || supervised) {
 	// PINK_NODE vai junto: o filho já está no node certo e não consulta o registro de novo
-	const env = { ...process.env, ...(relaunch ? { PINK_NODE: relaunch } : {}), ...(supervised ? { PINK_MUX_SUPERVISED: "1" } : {}) };
+	const env = { ...process.env, ...(relaunch ? { PINK_NODE: relaunch } : {}), ...(supervised ? { PINK_MUX_SUPERVISED: "1", PINK_SAIR_MARCA: path.join(sessionsDir(), `sair-pedido-${process.pid}`) } : {}) };
 	// erro fatal do V8 (memória esgotada, 0x80000003) deixa o relatório do Node na pasta do agente; o mux repassa os mesmos
 	// argumentos às sessões, então elas também deixam
 	const reportDir = process.env.PINK_CODING_AGENT_DIR || path.join(homedir(), ".pink", "agent");
@@ -1617,7 +1549,7 @@ if (relaunch || supervised) {
 	const guard = process.env.PINK_V8_GUARD === "0" || Number(process.versions.node.split(".")[0]) < 22 ? [] : ["--no-maglev", "--max-opt=1"].filter((flag) => !has(flag.split("=")[0]));
 	const run = (args, crashed = false) => spawnSync(relaunch || process.execPath, [...process.execArgv, ...guard, ...report, process.argv[1], ...args], { stdio: "inherit", env: crashed ? { ...env, PINK_MUX_CRASHED: "1" } : env }).status ?? 1;
 	process.on("SIGINT", () => {}); // o Ctrl+C é do mux, não deste processo
-	const status = supervised ? supervise(process.argv.slice(2), run, (text) => logMux(text, process.env)) : run(process.argv.slice(2));
+	const status = supervised ? supervise(process.argv.slice(2), run, (text) => logMux(text, process.env), Date.now, env.PINK_SAIR_MARCA) : run(process.argv.slice(2));
 	if (supervised && status) process.stdout.write("\x1b[?7h"); // o mux morreu sem restaurar: religa o autowrap
 	process.exit(status);
 } else if (invoked) await main();

@@ -31,11 +31,11 @@ def test_lixo_hex_curto_cor_com_3_digitos_e_prefixo_errado_sao_ignorados(obs: di
 
 
 def test_sem_tema_valem_as_constantes(obs: dict) -> None:
-    assert obs["paletaSemTema"] == {"pink": "38;2;255;110;180", "activeBg": "48;2;73;36;61", "cardBg": "48;2;32;30;38", "askBg": "48;2;104;30;76"}
+    assert obs["paletaSemTema"] == {"pink": "38;2;255;110;180", "activeBg": "48;2;73;36;61", "askBg": "48;2;104;30;76"}
 
 
 def test_com_tema_as_cores_saem_do_tema_com_as_misturas_esperadas(obs: dict) -> None:
-    assert obs["paletaTema"] == {"pink": "38;2;34;170;68", "activeBg": "48;2;21;68;43", "cardBg": "48;2;33;40;48", "askBg": "48;2;24;90;48"}
+    assert obs["paletaTema"] == {"pink": "38;2;34;170;68", "activeBg": "48;2;21;68;43", "askBg": "48;2;24;90;48"}
 
 
 def test_sidebar_sem_palette_e_igual_a_com_a_palette_padrao(obs: dict) -> None:

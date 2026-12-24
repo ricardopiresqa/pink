@@ -11,7 +11,7 @@ const dir = mic.micDir(env);
 const touch = (file) => (fs.mkdirSync(path.dirname(file), { recursive: true }), fs.writeFileSync(file, "x"));
 for (const name of mic.ENGINE) touch(path.join(dir, "node_modules", name, "package.json"));
 touch(path.join(dir, "node_modules", "decibri", "models", "silero_vad.onnx"));
-for (const name of mic.MODEL_FILES) touch(path.join(dir, "model", name));
+touch(path.join(dir, "cohere", "cohere-transcribe-2.0-nano-Q8_0.gguf"));
 
 const mics = [];
 class Microphone extends EventEmitter {
@@ -34,19 +34,16 @@ class Vad {
 }
 // o reconhecedor só termina de decodificar quando o teste solta: é a transcrição "tardia"
 let hold = null;
-const sherpa = {
-	Vad,
-	OfflineRecognizer: {
-		createAsync: async () => ({
-			createStream: () => ({ acceptWaveform(o) { this.n = o.samples.length; } }),
-			decodeAsync: async () => { if (hold) await hold(); },
-			getResult: (stream) => ({ text: ` fala${Math.round(stream.n / 1600)} ` }),
-		}),
+const sherpa = { Vad };
+// transcribe-cpp (Cohere Transcribe 2.0 Nano): TranscribeModel.load(arquivo) -> m.transcribe(amostras) -> { text }
+const transcribe = {
+	TranscribeModel: {
+		load: async () => ({ transcribe: async (samples) => { if (hold) await hold(); return { text: ` fala${Math.round(samples.length / 1600)} ` }; } }),
 	},
 };
 
 let clock = 10_000;
-const m = mic.createMicrofone({ env, load: () => ({ sherpa, decibri: { Microphone } }), now: () => clock, every: () => ({}), stopEvery: () => {} });
+const m = mic.createMicrofone({ env, load: () => ({ sherpa, decibri: { Microphone }, transcribe }), now: () => clock, every: () => ({}), stopEvery: () => {} });
 const pcm = (seconds, loud) => {
 	const b = Buffer.alloc(Math.round(seconds * 16000) * 2);
 	if (loud) for (let i = 0; i < b.length / 2; i++) b.writeInt16LE(i % 2 ? 20000 : -20000, i * 2);
